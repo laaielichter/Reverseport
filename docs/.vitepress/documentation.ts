@@ -68,6 +68,11 @@ export const documentationSections = [
         source: "walkthrough-godot-to-threejs.md",
         route: "/walkthrough-godot-to-threejs",
       },
+      {
+        text: "Translate a small Godot game",
+        source: "guides/games/translate-a-game.md",
+        route: "/translate-a-game",
+      },
     ],
   },
   {

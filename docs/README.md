@@ -176,6 +176,7 @@ the exact commit messages and references from the release they describe.
 - [Android and iOS packages, property lists and Steam files](android-ios.md)
 - [GameMaker games](gamemaker.md)
 - [Godot PCK archives](godot-pck.md)
+- [Translate a small Godot game](guides/games/translate-a-game.md)
 - [Turn a GDScript file into a C# first draft](gdscript-to-csharp.md)
 - [Static CUDA and HIP code objects](gpu-code-objects.md)
 - [Intel HEX and S-record images](hex-records.md)
