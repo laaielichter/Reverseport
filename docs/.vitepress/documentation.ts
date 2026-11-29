@@ -54,6 +54,11 @@ export const documentationSections = [
         route: "/gamemaker",
       },
       {
+        text: "Find missing Unity references",
+        source: "guides/games/unity-missing-references.md",
+        route: "/unity-missing-references",
+      },
+      {
         text: "Unreal Engine files",
         source: "unreal.md",
         route: "/unreal",
