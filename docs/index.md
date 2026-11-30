@@ -55,6 +55,8 @@ turn a GDScript file into a C# first draft, see
 [connect any agent](connect-any-agent.md). [Capabilities](capabilities.md) lists every supported format with what
 is read and what is only reported.
 
+To localize a project, follow [Translate a small Godot game](guides/games/translate-a-game.md).
+
 Two things work on every target: [`re_struct`](re-struct.md) works out an unknown binary format from sample
 files, and the [injection shield](injection-shield.md) flags text in a target that is written for the AI agent
 reading it.
