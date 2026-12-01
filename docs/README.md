@@ -199,5 +199,6 @@ the exact commit messages and references from the release they describe.
 - [Reverse-engineering tool integrations](reverse-engineering-tools.md)
 - [Rust binary dependency metadata](rust-binaries.md)
 - [U-Boot legacy uImage containers](uimage.md)
+- [Find missing Unity references](guides/games/unity-missing-references.md)
 - [UnityFS AssetBundle archives](unityfs.md)
 - [Unreal Engine files](unreal.md)
