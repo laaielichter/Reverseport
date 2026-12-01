@@ -1,7 +1,7 @@
 REA third-party npm runtime copyright, license and NOTICE texts
 Collected from integrity-verified locked npm archives. Release-specific supplements and upstream notice gaps are identified in their entries.
 External engines are separately obtained; see THIRD_PARTY_NOTICES.md.
-Runtime dependency fingerprint (SHA-256): 33e6c475fdee6636910b545ba109ad00ff43fda789e1acfd113695d9905afe3f
+Runtime dependency fingerprint (SHA-256): c5df81278085dcf0ba3a66b75c8e91c95891c4156666ae761950b7e209c5190c
 
 ===== @babel/helper-string-parser@8.0.6 =====
 Declared license: MIT
@@ -5311,10 +5311,10 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
 
-===== glob@14.0.3 =====
+===== glob@14.0.7 =====
 Declared license: BlueOak-1.0.0
-Archive: https://registry.npmjs.org/glob/-/glob-14.0.3.tgz
-Integrity: sha512-A1vjIwC3qpdCso45Iw127gnp7sPhqgY8lUQhDrArIs+GbmfaaVPFuoyy7WyLT9EPZCRZ7j7aLdwUhQmHWesEow==
+Archive: https://registry.npmjs.org/glob/-/glob-14.0.7.tgz
+Integrity: sha512-ob8P0VbyEjcLG2ycNYmzYhZj65kkcN5b7tt5moGhTq3rkXtuU8MB+i0GIzPtLnSHVF2DkK4M+nQRojDvsOGVJw==
 Scope: npm runtime dependency, including optional platform packages.
 
 --- package/LICENSE.md ---
