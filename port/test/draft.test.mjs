@@ -63,6 +63,45 @@ test('Godot C#: the fixture player becomes a partial class with typed nodes, sig
   assert.deepEqual(r.facts.scenes, ['actors/player.tscn']);
 });
 
+test('Godot C#: export annotations become PropertyHint attributes, an annotation without a verified hint keeps its marker', () => {
+  const rows = [
+    ['@export_enum("Easy", "Normal", "Hard") var v: int', '[Export(PropertyHint.Enum, "Easy,Normal,Hard")]'],
+    ['@export_enum("Slow:30", "Very Fast:200") var v: int', '[Export(PropertyHint.Enum, "Slow:30,Very Fast:200")]'],
+    ['@export_flags("Fire", "Water") var v: int = 0', '[Export(PropertyHint.Flags, "Fire,Water")]'],
+    ['@export_color_no_alpha var v: Color', '[Export(PropertyHint.ColorNoAlpha)]'],
+    ['@export_exp_easing var v: float', '[Export(PropertyHint.ExpEasing)]'],
+    ['@export_exp_easing("attenuation", "positive_only") var v: float', '[Export(PropertyHint.ExpEasing, "attenuation,positive_only")]'],
+    ['@export_node_path("Node2D") var v: NodePath', '[Export(PropertyHint.NodePathValidTypes, "Node2D")]'],
+    ['@export_node_path("Node2D", "Sprite2D") var v: NodePath', '[Export(PropertyHint.NodePathValidTypes, "Node2D,Sprite2D")]'],
+    ['@export_file("*.tscn") var v: String', '[Export(PropertyHint.File, "*.tscn")]'],
+    ['@export_file("*.png", "*.jpg") var v: String', '[Export(PropertyHint.File, "*.png,*.jpg")]'],
+    ['@export_file var v: String', '[Export(PropertyHint.File)]'],
+    ['@export_global_file("*.png") var v: String', '[Export(PropertyHint.GlobalFile, "*.png")]'],
+    ['@export_dir var v: String', '[Export(PropertyHint.Dir)]'],
+    ['@export_global_dir var v: String', '[Export(PropertyHint.GlobalDir)]'],
+    ['@export_multiline var v: String', '[Export(PropertyHint.MultilineText)]'],
+    ['@export_placeholder("Name") var v: String', '[Export(PropertyHint.PlaceholderText, "Name")]'],
+    ['@export_flags_2d_render var v: int', '[Export(PropertyHint.Layers2DRender)]'],
+    ['@export_flags_2d_physics var v: int', '[Export(PropertyHint.Layers2DPhysics)]'],
+    ['@export_flags_2d_navigation var v: int', '[Export(PropertyHint.Layers2DNavigation)]'],
+    ['@export_flags_3d_render var v: int', '[Export(PropertyHint.Layers3DRender)]'],
+    ['@export_flags_3d_physics var v: int', '[Export(PropertyHint.Layers3DPhysics)]'],
+    ['@export_flags_3d_navigation var v: int', '[Export(PropertyHint.Layers3DNavigation)]'],
+    ['@export_flags_avoidance var v: int', '[Export(PropertyHint.LayersAvoidance)]'],
+    ['@export_range(0, 10) var v: int', '[Export(PropertyHint.Range, "0,10")]'],
+  ];
+  for (const [src, attr] of rows) {
+    const { content, markers } = gd(`extends Node\n\n${src}\n`);
+    assert.ok(content.includes(`    ${attr}\n`), `${src} -> ${attr}\n${content}`);
+    assert.equal(markers.length, 0, `${src}: ${JSON.stringify(markers)}`);
+  }
+  for (const src of ['@export_something var v: int', '@export_enum(Easy) var v: int', '@export_enum("a", FOO) var v: int', '@export_color_no_alpha("x") var v: Color']) {
+    const { content, markers } = gd(`extends Node\n\n${src}\n`);
+    assert.match(content, /\[Export\] \/\/ PORT: @export_\w+.*: add the matching PropertyHint/, src);
+    assert.equal(markers.length, 1, src);
+  }
+});
+
 test('Godot C#: own signals emit through SignalName, other objects keep a marker', async () => {
   const global = await draftFile(path.join(MINI, 'global.gd'), { to: 'godot-csharp' });
   assert.match(global.content, /EmitSignal\(SignalName\.ScoreChanged, Score\); \/\/ notify the HUD/, 'the source comment stays on its line');
