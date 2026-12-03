@@ -1294,7 +1294,7 @@ function annotationStrings(args) {
   if (!inner.startsWith('(') || !inner.endsWith(')')) return null;
   const out = [];
   const re = /\s*"((?:[^"\\]|\\.)*)"\s*(,|$)/y;
-  const body = inner.slice(1, -1);
+  const body = inner.slice(1, -1).trim();
   let m;
   for (let at = 0; at < body.length; at = re.lastIndex) {
     re.lastIndex = at;
@@ -1302,13 +1302,15 @@ function annotationStrings(args) {
     out.push(m[1]);
     if (!m[2]) break;
   }
-  return out;
+  // GDScript and C# agree on \n \t \" \\ \uXXXX ...; GDScript's \UXXXXXX has six digits, C#'s has eight.
+  return out.some(x => /\\[^abfnrtv"'\\u]/.test(x.replace(/\\\\/g, ''))) ? null : out;
 }
 
-/** The attribute arguments, such as `(PropertyHint.Enum, "A,B")`, or null when the annotation or its arguments are not covered. */
-function exportHint(ann) {
+/** The attribute arguments, such as `(PropertyHint.Enum, "A,B")`, or null when the annotation or its arguments are not covered.
+ *  On an Array or a Packed...Array the hint belongs to the elements: Godot's C# generator writes a TypeString hint for that, so the marker stays. */
+function exportHint(ann, gdType) {
   const entry = EXPORT_HINTS[ann.name];
-  const strings = entry ? annotationStrings(ann.args) : null;
+  const strings = entry && !/^(Array\b|Packed\w+Array\b)/.test(gdType ?? '') ? annotationStrings(ann.args) : null;
   if (!strings || (!entry.str && strings.length)) return null;
   return `(PropertyHint.${entry.hint}${strings.length ? `, "${strings.join(',')}"` : ''})`;
 }
@@ -1363,7 +1365,7 @@ function emitField(n, m, ann, ctx, em, ind, inject) {
       em.push(ind, `${name.startsWith('_') ? '[SerializeField] private' : 'public'} ${type} ${cs}${value ? ` = ${value}` : ''};`);
     } else {
       const range = exportAnn.name === 'export_range' ? exportAnn.args.slice(1, -1).replace(/\s+/g, '').replace(/"/g, '') : null;
-      const hint = range !== null ? `(PropertyHint.Range, "${range}")` : exportHint(exportAnn);
+      const hint = range !== null ? `(PropertyHint.Range, "${range}")` : exportHint(exportAnn, gdType);
       if (exportAnn.name !== 'export' && !hint) ctx.mark(`@${exportAnn.name}${exportAnn.args}: add the matching PropertyHint`);
       em.push(ind, `[Export${hint ?? ''}]`);
       em.push(ind, `public ${type} ${cs} { get; set; }${value ? ` = ${value};` : ''}`);

@@ -88,6 +88,8 @@ test('Godot C#: export annotations become PropertyHint attributes, an annotation
     ['@export_flags_3d_physics var v: int', '[Export(PropertyHint.Layers3DPhysics)]'],
     ['@export_flags_3d_navigation var v: int', '[Export(PropertyHint.Layers3DNavigation)]'],
     ['@export_flags_avoidance var v: int', '[Export(PropertyHint.LayersAvoidance)]'],
+    ['@export_multiline( ) var v: String', '[Export(PropertyHint.MultilineText)]'],
+    ['@export_placeholder("a\\tb \\"c\\" \\\\U") var v: String', '[Export(PropertyHint.PlaceholderText, "a\\tb \\"c\\" \\\\U")]'],
     ['@export_range(0, 10) var v: int', '[Export(PropertyHint.Range, "0,10")]'],
   ];
   for (const [src, attr] of rows) {
@@ -95,7 +97,7 @@ test('Godot C#: export annotations become PropertyHint attributes, an annotation
     assert.ok(content.includes(`    ${attr}\n`), `${src} -> ${attr}\n${content}`);
     assert.equal(markers.length, 0, `${src}: ${JSON.stringify(markers)}`);
   }
-  for (const src of ['@export_something var v: int', '@export_enum(Easy) var v: int', '@export_enum("a", FOO) var v: int', '@export_color_no_alpha("x") var v: Color']) {
+  for (const src of ['@export_something var v: int', '@export_enum(Easy) var v: int', '@export_enum("a", FOO) var v: int', '@export_color_no_alpha("x") var v: Color', '@export_placeholder("\\U01F600") var v: String', '@export_enum("a", "b") var v: Array[int]', '@export_file("*.png") var v: PackedStringArray']) {
     const { content, markers } = gd(`extends Node\n\n${src}\n`);
     assert.match(content, /\[Export\] \/\/ PORT: @export_\w+.*: add the matching PropertyHint/, src);
     assert.equal(markers.length, 1, src);
