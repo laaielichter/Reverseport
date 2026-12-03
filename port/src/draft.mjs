@@ -1302,15 +1302,16 @@ function annotationStrings(args) {
     out.push(m[1]);
     if (!m[2]) break;
   }
-  // GDScript and C# agree on \n \t \" \\ \uXXXX ...; GDScript's \UXXXXXX has six digits, C#'s has eight.
-  return out.some(x => /\\[^abfnrtv"'\\u]/.test(x.replace(/\\\\/g, ''))) ? null : out;
+  // Godot's C# generator copies the decoded hint string into its output unescaped, so a literal with an escape keeps the marker.
+  return out.some(x => x.includes('\\')) ? null : out;
 }
 
 /** The attribute arguments, such as `(PropertyHint.Enum, "A,B")`, or null when the annotation or its arguments are not covered.
- *  On an Array or a Packed...Array the hint belongs to the elements: Godot's C# generator writes a TypeString hint for that, so the marker stays. */
+ *  On an Array or a Packed...Array the hint belongs to the elements (Godot's C# generator writes a TypeString hint for that), and a Variant
+ *  drops the hint; those keep the marker. */
 function exportHint(ann, gdType) {
   const entry = EXPORT_HINTS[ann.name];
-  const strings = entry && !/^(Array\b|Packed\w+Array\b)/.test(gdType ?? '') ? annotationStrings(ann.args) : null;
+  const strings = entry && !/^(Array\b|Packed\w+Array\b|Variant$)/.test(gdType ?? '') ? annotationStrings(ann.args) : null;
   if (!strings || (!entry.str && strings.length)) return null;
   return `(PropertyHint.${entry.hint}${strings.length ? `, "${strings.join(',')}"` : ''})`;
 }
