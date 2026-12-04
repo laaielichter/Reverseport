@@ -137,7 +137,7 @@ test('descriptors: embedded FileDescriptorProto blobs become .proto source', asy
     ['legacy.proto', 100 + SAVE_PROTO.length + 10, LEGACY_PROTO.length, undefined, 'proto2', 1, 0, 0, 0]]);
   assert.equal(r.consumed, SAVE_PROTO.length + LEGACY_PROTO.length + EVIL_PROTO.length);
   assert.equal(r.trailing, BINARY.length - r.consumed);
-  assert.ok(r.files[0].path.startsWith(path.join(dir, 'home', 'proto')));
+  assert.ok(r.files[0].path.startsWith(path.join(dir, 'home', 'wire')));
   assert.equal(await fs.readFile(r.files[0].path, 'utf8'), EXPECTED_SAVE);
   const legacy = await fs.readFile(r.files[1].path, 'utf8');
   assert.match(legacy, /syntax = "proto2";\n\nmessage Old \{\n {2}required int32 id = 1;\n {2}optional string tag = 2 \[default = "x"\];\n\}\n$/);
@@ -311,4 +311,27 @@ test('random bytes never crash any decoder', async () => {
       for (const format of ['auto', 'protobuf', 'msgpack', 'cbor', 'bson', 'descriptors']) await wireTool({ hex: noisy.toString('hex'), format }).catch(e => assert.equal(e.code, 'BAD_FORMAT', e.stack));
     }
   }
+});
+
+test('descriptors: bytes defaults stay C-escaped, string defaults are escaped once, editions have no optional label', async () => {
+  const proto2 = cat(L(1, 'defaults.proto'), L(4, cat(L(1, 'D'),
+    L(2, field('raw', 5, 1, 12, L(7, '\\001\\377'))), L(2, field('quote', 6, 1, 9, L(7, 'say "hi"\\now'))))));
+  const ed = cat(L(1, 'ed.proto'), L(2, 'ed'), L(4, cat(L(1, 'E'), L(2, field('a', 1, 1, 5)), L(2, field('b', 2, 2, 9)), L(2, field('c', 3, 3, 5)))), L(12, 'editions'), V(14, 1000));
+  const file = await write('defaults.bin', cat(junk(16, 0xee), proto2, junk(8), ed, junk(8)));
+  const r = await wireTool({ file, format: 'descriptors' });
+  const [d, e] = await Promise.all(r.files.map(f => fs.readFile(f.path, 'utf8')));
+  assert.match(d, /optional bytes raw = 5 \[default = "\\001\\377"\];/);
+  assert.match(d, /optional string quote = 6 \[default = "say \\"hi\\"\\\\now"\];/);
+  assert.match(e, /edition = "2023";/);
+  assert.match(e, /\n {2}int32 a = 1;\n {2}string b = 2 \[features\.field_presence = LEGACY_REQUIRED\];\n {2}repeated int32 c = 3;\n/);
+  assert.doesNotMatch(e, /optional|required /);
+});
+
+test('descriptors: many lone ".proto" candidates cost linear time', async () => {
+  const unit = Buffer.from('\n\x07a.proto', 'latin1');
+  const file = await write('candidates.bin', Buffer.concat(Array(Math.floor(1024 * 1024 / unit.length)).fill(unit)));
+  const started = Date.now();
+  const r = await wireTool({ file, format: 'descriptors' });
+  assert.equal(r.counts.files, 0);
+  assert.ok(Date.now() - started < 20000, `took ${Date.now() - started} ms`); // was about two minutes
 });
