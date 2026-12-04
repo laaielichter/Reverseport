@@ -143,6 +143,20 @@ export async function detectEngines(root, files) {
     else if (/\bFNA\b/.test(t)) add({ id: 'fna', name: 'FNA', kind: 'project', evidence: [f.rel] });
     else if (/Godot\.NET\.Sdk/i.test(t)) { /* part of a Godot .NET project */ }
   }
+  // JVM game libraries, named by their Maven group in a build file (root and sub-projects)
+  const JVM_GAME_LIBS = [
+    ['libgdx', 'libGDX', /(?<![\w.-])com\.badlogicgames\.gdx(?![\w])/],
+    ['lwjgl', 'LWJGL', /(?<![\w.-])org\.lwjgl(?![\w])/],
+    ['jmonkeyengine', 'jMonkeyEngine', /(?<![\w.-])org\.jmonkeyengine(?![\w])/],
+  ];
+  const jvmFound = new Map();
+  for (const f of find(/(^|\/)(build\.gradle(\.kts)?|pom\.xml|libs\.versions\.toml)$/i).sort((a, b) => depth(a.rel) - depth(b.rel)).slice(0, 20)) {
+    const t = await readText(f.abs);
+    for (const [id, , re] of JVM_GAME_LIBS) if (re.test(t)) jvmFound.set(id, [...(jvmFound.get(id) ?? []), f.rel]);
+  }
+  // libGDX's desktop backend pulls LWJGL in, so LWJGL is only named when libGDX was not found
+  if (jvmFound.has('libgdx')) jvmFound.delete('lwjgl');
+  for (const [id, name] of JVM_GAME_LIBS) if (jvmFound.has(id)) add({ id, name, kind: 'project', evidence: jvmFound.get(id).slice(0, 5) });
   const pkgFiles = find(/(^|\/)package\.json$/).filter(f => !f.rel.includes('node_modules')).sort((a, b) => a.rel.split('/').length - b.rel.split('/').length);
   const PKG_MAX = 60;
   for (const f of pkgFiles.slice(0, PKG_MAX)) {
