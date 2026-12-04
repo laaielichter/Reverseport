@@ -471,6 +471,8 @@ test('an investigation unpacks at most 512 MiB in all; deep:true raises that and
 
 test('the route ranks source trees by their real file count, not the 30 names kept of the port order', async () => {
   const root = await tree({ 'src.zip': buildZip({ 'x.txt': 'x' }), 'main.gd': 'extends Node\n' });
+  const real = await fs.realpath(root); // macOS: the temp folder is reached through a symlink, and targets are resolved
+  const isRoot = p => p === root || p === real;
   const order = n => Array.from({ length: 40 }, (_, i) => `${n}${i}.gd`);
   const door = stubDoor({
     re_scan: () => ({ languages: { gdscript: { files: 2, lines: 2 } } }),
@@ -479,13 +481,13 @@ test('the route ranks source trees by their real file count, not the 30 names ke
       await fs.mkdir(args.out, { recursive: true }); await fs.writeFile(path.join(args.out, 'x.gd'), 'extends Node\n');
       return { action: 'extract', outputDir: args.out, extracted: 1, bytes: 13 };
     },
-    re_graph: args => (args.path === root ? { fileCount: 31, portOrder: order('a') } : { fileCount: 2000, portOrder: order('b') }),
+    re_graph: args => (isRoot(args.path) ? { fileCount: 31, portOrder: order('a') } : { fileCount: 2000, portOrder: order('b') }),
   });
   const r = await investigateTool({ path: root, maxSteps: 200 }, door);
   const { route } = await investigateTool({ id: r.id, action: 'report' });
   const plans = route.filter(x => x.call?.tool === 'port_plan');
   assert.equal(plans.length, 2);
-  assert.notEqual(plans[0].call.arguments.source, root, 'the tree of 2000 files first');
+  assert.ok(!isRoot(plans[0].call.arguments.source), 'the tree of 2000 files first');
   assert.match(plans[1].why, /with 31 files/);
 });
 
