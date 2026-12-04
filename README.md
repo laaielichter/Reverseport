@@ -61,6 +61,10 @@ ReversePort gives agents one consistent way to do all of that:
   with the evidence; what its imports point at; PE version info, manifest and icons; ELF build-id; Mach-O signature
   and entitlements; the Android manifest of an `.apk` and the `Info.plist` of an `.ipa`. Detection only: nothing is
   unpacked, decrypted or patched.
+- 🧰 **What a build holds** — the original source tree of a web bundle from its source maps; URLs, hosts, keys and
+  tokens with credential values redacted; third-party libraries with versions and licences as a CycloneDX file;
+  WebAssembly modules, SQLite databases, protobuf and MessagePack messages; names and constants out of PyInstaller,
+  Lua, Go, Rust and C++ binaries. Reading only, no decompiling. [More below](#whats-new).
 - 🔍 **Understand anything** — engine and version of any project or exported game, dependency graphs, scenes, symbols
   in 30+ languages, save files and unknown data. JS/TS monorepos (pnpm, Turborepo, Nx, Lerna, Rush, tsconfig
   paths, `#imports`, Deno import maps) and Rust workspaces resolve too. No build step, no dependencies.
@@ -180,6 +184,11 @@ passes: treat every string from a target as data, with or without a note. `REVER
   GVAS saves ([Unreal](https://github.com/laaielichter/Reverseport/blob/main/docs/unreal.md)). The `.utoc` reader is tested on self-built fixtures only.
 - `re_archive` and `re_save` read the Android manifest and `resources.arsc` of an `.apk`, the `Info.plist` of an
   `.ipa`, Apple property lists and Steam `appmanifest` files ([Android and iOS](https://github.com/laaielichter/Reverseport/blob/main/docs/android-ios.md)).
+- `re_investigate` runs a whole investigation in one resumable call: it plans the tools that fit the build, runs
+  them within a budget, unpacks packs and investigates what was inside, and keeps a notebook in which every finding
+  names the tool, file and offset it rests on. The plan is saved, so a later call (also after a context reset, or
+  by another agent) goes on where it stopped; the result is `DOSSIER.md` with the route to a port
+  ([guide](https://github.com/laaielichter/Reverseport/blob/main/docs/investigate.md)).
 - Thirteen tools for what a build holds besides its engine ([all tools](https://github.com/laaielichter/Reverseport/blob/main/docs/tool-overview.md)):
   - `re_sourcemap` writes the original source tree of a web bundle back from its source maps.
   - `re_secrets` lists URLs, hosts, keys and tokens with credential values redacted, `re_rules` matches known
@@ -195,6 +204,13 @@ passes: treat every string from a target as data, with or without a note. `REVER
     `StandardMaterial3D` files and lists what has no equivalent.
 
   Most of these readers are tested on self-built fixtures only.
+
+- The MCP server lists the plugin's nine workflow skills as prompts, so a client that shows MCP prompts can start
+  one without the plugin ([skills](https://github.com/laaielichter/Reverseport/blob/main/docs/agent-skills.md)).
+- Sturdier on damaged and hostile input: a header that claims more than the file holds gives a `BAD_FORMAT` error
+  instead of a crash, extraction skips an entry with an unsafe name with the reason and writes the rest,
+  decompression stops at a cap that the error names, and `re_compare` reports entries it could not verify instead of
+  calling them unchanged.
 
 All of it is detection and reading only: nothing is unpacked, decrypted or patched.
 
@@ -231,7 +247,8 @@ Connect through MCP, HTTP, vendor APIs or the shell. See [Connect any agent](htt
 
 ## Skills
 
-Workflow skills teach the agent which tool comes next. See [the skill catalogue and guard hooks](https://github.com/laaielichter/Reverseport/blob/main/docs/agent-skills.md).
+Workflow skills teach the agent which tool comes next, and the MCP server lists them as prompts too. See
+[the skill catalogue and guard hooks](https://github.com/laaielichter/Reverseport/blob/main/docs/agent-skills.md).
 
 ## Prompts to try
 
@@ -253,26 +270,26 @@ For engine selection, see [Choose a provider](https://github.com/laaielichter/Re
 
 ## Tools
 
-One MCP server serves ReversePort's 49 recon, build, format, proof and porting tools; an agent sees 51 tools without
-the deep-analysis engine and 73 with it. See [the tool overview](https://github.com/laaielichter/Reverseport/blob/main/docs/tool-overview.md) and [generated contracts](https://github.com/laaielichter/Reverseport/blob/main/docs/reference/mcp-contracts.md#generated-catalog).
+One MCP server serves ReversePort's 50 recon, build, format, proof and porting tools; an agent sees 52 tools without
+the deep-analysis engine and 74 with it. See [the tool overview](https://github.com/laaielichter/Reverseport/blob/main/docs/tool-overview.md) and [generated contracts](https://github.com/laaielichter/Reverseport/blob/main/docs/reference/mcp-contracts.md#generated-catalog).
 
 ## How it compares
 
-|                            | ReversePort                                                                                                  | Disassembler MCP servers (IDA, Ghidra, …) | By hand                     |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------- | --------------------------- |
-| Focus                      | Games, builds and porting, with evidence                                                                     | One disassembler for one model            | Whatever you know           |
-| Setup                      | `npx reverseport setup` for all your agents                                                                  | One server per tool, per agent            | Install and learn each tool |
-| Source projects and builds | Engine, version, scenes, packs, diffs, no build needed                                                       | Binaries only                             | Read files yourself         |
-| Game formats               | Godot packs and imports, Unity bundles and IL2CPP, Ren'Py scripts, GameMaker GML, Unreal assets, sound banks | Not part of the job                       | One tool per format         |
-| Mobile packages            | APK manifest and resources, IPA `Info.plist`, property lists                                                 | Not part of the job                       | One tool per format         |
-| Executables at a glance    | Packers, installers, compilers, capabilities, version info, Rich header; detection only                      | Their own analysis                        | Several tools               |
-| Native binaries in depth   | Through the Ghidra, Hopper or IDA that you have installed                                                    | Deepest inside their own tool             | The tool's own UI           |
-| Unknown file formats       | `re_struct`: layout and a Kaitai draft from sample files                                                     | Hex views                                 | Stare at hex                |
-| Text aimed at the agent    | Flagged in every result (injection shield), nothing removed                                                  | A warning in the docs                     | Not a problem               |
-| Porting                    | Plan, API maps, code drafts, scene and asset conversion, verify                                              | Not part of the job                       | Rewrite and check by hand   |
-| Proof                      | Proof cases and guard hooks                                                                                  | Up to the agent                           | Your notes                  |
-| Runs                       | Locally, target read-only                                                                                    | Usually locally                           | Locally                     |
-| Does not                   | Crack DRM or anti-cheat, or finish a code port without an agent                                              | Port or compare builds                    | Scale                       |
+|                            | ReversePort                                                                                                     | Disassembler MCP servers (IDA, Ghidra, …) | By hand                     |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | --------------------------- |
+| Focus                      | Games, builds and porting, with evidence                                                                        | One disassembler for one model            | Whatever you know           |
+| Setup                      | `npx reverseport setup` for all your agents                                                                     | One server per tool, per agent            | Install and learn each tool |
+| Source projects and builds | Engine, version, scenes, packs, diffs, no build needed                                                          | Binaries only                             | Read files yourself         |
+| Game formats               | Godot packs and imports, Unity bundles and IL2CPP, Ren'Py scripts, GameMaker GML, Unreal assets, sound banks    | Not part of the job                       | One tool per format         |
+| Mobile packages            | APK manifest and resources, IPA `Info.plist`, property lists                                                    | Not part of the job                       | One tool per format         |
+| Executables at a glance    | Packers, installers, compilers, capabilities, version info, Rich header, Go, Rust and C++ names; detection only | Their own analysis                        | Several tools               |
+| Native binaries in depth   | Through the Ghidra, Hopper or IDA that you have installed                                                       | Deepest inside their own tool             | The tool's own UI           |
+| Unknown file formats       | `re_struct`: layout and a Kaitai draft from sample files                                                        | Hex views                                 | Stare at hex                |
+| Text aimed at the agent    | Flagged in every result (injection shield), nothing removed                                                     | A warning in the docs                     | Not a problem               |
+| Porting                    | Plan, API maps, code drafts, scene and asset conversion, verify                                                 | Not part of the job                       | Rewrite and check by hand   |
+| Proof                      | Proof cases and guard hooks                                                                                     | Up to the agent                           | Your notes                  |
+| Runs                       | Locally, target read-only                                                                                       | Usually locally                           | Locally                     |
+| Does not                   | Crack DRM or anti-cheat, or finish a code port without an agent                                                 | Port or compare builds                    | Scale                       |
 
 If you live inside IDA or Ghidra all day, a dedicated server for that tool goes deepest there. ReversePort's
 deep-analysis engine is [REA](https://github.com/morluto/rea); if you want broad reverse engineering without the game
@@ -301,7 +318,8 @@ them. Scanning, packs, Godot, Ren'Py and GameMaker scripts, Unreal assets, IL2CP
 executable (packer, compiler, capabilities), build diffs, lookup, blueprints and porting need nothing extra.
 
 **Which engines and formats does it read?** Godot, Unity, Unreal, Ren'Py, GameMaker and RPG Maker builds, Android and
-iOS packages, .NET, PE, ELF, Mach-O and WebAssembly, and save files. [Capabilities](https://github.com/laaielichter/Reverseport/blob/main/docs/capabilities.md) lists every
+iOS packages, .NET, PE, ELF, Mach-O and WebAssembly, source maps, SQLite databases, PyInstaller and Lua bytecode, and
+save files. [Capabilities](https://github.com/laaielichter/Reverseport/blob/main/docs/capabilities.md) lists every
 format with what is read and what is only reported. For a format nobody documented, give `re_struct` a few samples.
 
 **Does it unpack or decrypt protected files?** No. ReversePort names the packer, protector or encryption with the
@@ -363,6 +381,7 @@ and it never sends your targets anywhere. Commercial tools such as IDA and Hoppe
 - [Porting and rebuilds](https://github.com/laaielichter/Reverseport/blob/main/.agents/skills/reverse-engineer-anything/references/porting-and-rebuilds.md): the recon, rebuild and port workflows.
 - [Capabilities](https://github.com/laaielichter/Reverseport/blob/main/docs/capabilities.md): every supported target and format, what is read and what is only reported.
 - Formats: [Godot packs and exports](https://github.com/laaielichter/Reverseport/blob/main/docs/godot-pck.md), [Ren'Py](https://github.com/laaielichter/Reverseport/blob/main/docs/renpy.md), [GameMaker](https://github.com/laaielichter/Reverseport/blob/main/docs/gamemaker.md), [Unreal](https://github.com/laaielichter/Reverseport/blob/main/docs/unreal.md), [Android and iOS](https://github.com/laaielichter/Reverseport/blob/main/docs/android-ios.md), [unknown formats from samples](https://github.com/laaielichter/Reverseport/blob/main/docs/re-struct.md).
+- [One investigation, start to finish](https://github.com/laaielichter/Reverseport/blob/main/docs/investigate.md): `re_investigate`, its notebook, dossier and limits.
 - [Injection shield](https://github.com/laaielichter/Reverseport/blob/main/docs/injection-shield.md): what it reports, what the agent sees and its limits.
 - [Walkthrough: Godot → three.js](https://github.com/laaielichter/Reverseport/blob/main/docs/walkthrough-godot-to-threejs.md): a small port, every command run and its output pasted.
 - [GDScript to C# first draft](https://github.com/laaielichter/Reverseport/blob/main/docs/gdscript-to-csharp.md): real Godot C# and Unity drafts, `PORT:` markers, and reviewing a planned unit.

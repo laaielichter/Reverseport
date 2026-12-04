@@ -21,6 +21,8 @@ No files, only a name, store page, site or repo? Start with `re_lookup {query | 
 where the files live and how they are structured, from public sources — and use the rebuild skill to recreate it.
 
 ```text
+re_investigate {path}          → the whole target in one resumable call: plans and runs the tools below within a budget,
+                                 findings with tool + file + offset, DOSSIER.md, port route; call again with {id} to go on
 re_scan {path}                 → engine/stack (+ version), languages + lines, entry points, biggest files, binaries
 ```
 
