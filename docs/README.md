@@ -193,6 +193,7 @@ the exact commit messages and references from the release they describe.
 - [PE TLS callbacks and load configuration](pe-load-config.md)
 - [Python packaged applications](python-packaged-applications.md)
 - [CPython pyc inspection](python-pyc.md)
+- [One investigation, start to finish](investigate.md)
 - [An unknown format, from sample files](re-struct.md)
 - [Reconstruction coverage](reconstruction-coverage.md)
 - [Ren'Py games](renpy.md)

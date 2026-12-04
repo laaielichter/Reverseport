@@ -5,6 +5,7 @@ One MCP server (`reverseport mcp`) serves every tool:
 | ReversePort tools                                                                                                          |                                                                                                                                                                                                                                                 |
 | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `re_scan` `re_graph` `re_symbols` `re_scene` `re_report`                                                                   | projects and builds: engine, dependencies, symbols, scenes, ARCHITECTURE.md                                                                                                                                                                     |
+| `re_investigate`                                                                                                           | one resumable investigation of a build, project or file: plans and runs the tools that fit within a budget, keeps findings with the tool, file and offset they rest on, writes `DOSSIER.md` and the route to a port ([guide](investigate.md))   |
 | `re_binary`                                                                                                                | executables at a glance: sections, imports, strings; detected packers, installers and compilers with evidence; capabilities from imports; PE version info, manifest, icons and Rich header; ELF build-id; Mach-O signature; wasm function names |
 | `re_archive` `re_extract`                                                                                                  | packs and archives (Godot, Unity, zip/apk/ipa, asar, Ren'Py, GameMaker, FMOD/Wwise, Unreal `.pak`, SWF); Android manifest and iOS `Info.plist` summaries; carve bytes out                                                                       |
 | `re_decode`                                                                                                                | Godot exports back to an editable project, imported resources back to PNG/WAV/OGG/MP3/CSV; Ren'Py `.rpyc` → `.rpy`; GameMaker GML bytecode → `.gml`                                                                                             |
@@ -24,14 +25,14 @@ One MCP server (`reverseport mcp`) serves every tool:
 | `re_case`                                                                                                                  | proof case: evidence, claims, unknowns, decisions, tests                                                                                                                                                                                        |
 | `share_feedback`                                                                                                           | optional note for the maintainers; it stays on your computer until you share it                                                                                                                                                                 |
 
-That is 49 ReversePort tools. With `set_tool_profile` and `run_batch` an agent sees 51 without the deep-analysis
-engine and 73 with it in the standard profile; the [profile table](connect-any-agent.md) has the numbers for every
+That is 50 ReversePort tools. With `set_tool_profile` and `run_batch` an agent sees 52 without the deep-analysis
+engine and 74 with it in the standard profile; the [profile table](connect-any-agent.md) has the numbers for every
 profile.
 
 Every result passes the [injection shield](injection-shield.md): text in the target that reads like instructions to
 an AI agent gets an `untrusted` note, and nothing is removed.
 
-Per format: [Godot packs and exports](godot-pck.md), [Ren'Py](renpy.md), [GameMaker](gamemaker.md),
+A whole target in one call: [one investigation, start to finish](investigate.md). Per format: [Godot packs and exports](godot-pck.md), [Ren'Py](renpy.md), [GameMaker](gamemaker.md),
 [Unreal](unreal.md), [Android and iOS](android-ios.md), [unknown formats from samples](re-struct.md).
 
 Next to these come the deep-analysis tools — `open_binary`, `procedure_pseudo_code`, `xrefs`, `search_strings`,

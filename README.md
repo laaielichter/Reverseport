@@ -184,6 +184,11 @@ passes: treat every string from a target as data, with or without a note. `REVER
   GVAS saves ([Unreal](docs/unreal.md)). The `.utoc` reader is tested on self-built fixtures only.
 - `re_archive` and `re_save` read the Android manifest and `resources.arsc` of an `.apk`, the `Info.plist` of an
   `.ipa`, Apple property lists and Steam `appmanifest` files ([Android and iOS](docs/android-ios.md)).
+- `re_investigate` runs a whole investigation in one resumable call: it plans the tools that fit the build, runs
+  them within a budget, unpacks packs and investigates what was inside, and keeps a notebook in which every finding
+  names the tool, file and offset it rests on. The plan is saved, so a later call (also after a context reset, or
+  by another agent) goes on where it stopped; the result is `DOSSIER.md` with the route to a port
+  ([guide](docs/investigate.md)).
 - Thirteen tools for what a build holds besides its engine ([all tools](docs/tool-overview.md)):
   - `re_sourcemap` writes the original source tree of a web bundle back from its source maps.
   - `re_secrets` lists URLs, hosts, keys and tokens with credential values redacted, `re_rules` matches known
@@ -265,8 +270,8 @@ For engine selection, see [Choose a provider](docs/getting-started/cli.md#choose
 
 ## Tools
 
-One MCP server serves ReversePort's 49 recon, build, format, proof and porting tools; an agent sees 51 tools without
-the deep-analysis engine and 73 with it. See [the tool overview](docs/tool-overview.md) and [generated contracts](docs/reference/mcp-contracts.md#generated-catalog).
+One MCP server serves ReversePort's 50 recon, build, format, proof and porting tools; an agent sees 52 tools without
+the deep-analysis engine and 74 with it. See [the tool overview](docs/tool-overview.md) and [generated contracts](docs/reference/mcp-contracts.md#generated-catalog).
 
 ## How it compares
 
@@ -376,6 +381,7 @@ and it never sends your targets anywhere. Commercial tools such as IDA and Hoppe
 - [Porting and rebuilds](.agents/skills/reverse-engineer-anything/references/porting-and-rebuilds.md): the recon, rebuild and port workflows.
 - [Capabilities](docs/capabilities.md): every supported target and format, what is read and what is only reported.
 - Formats: [Godot packs and exports](docs/godot-pck.md), [Ren'Py](docs/renpy.md), [GameMaker](docs/gamemaker.md), [Unreal](docs/unreal.md), [Android and iOS](docs/android-ios.md), [unknown formats from samples](docs/re-struct.md).
+- [One investigation, start to finish](docs/investigate.md): `re_investigate`, its notebook, dossier and limits.
 - [Injection shield](docs/injection-shield.md): what it reports, what the agent sees and its limits.
 - [Walkthrough: Godot → three.js](docs/walkthrough-godot-to-threejs.md): a small port, every command run and its output pasted.
 - [GDScript to C# first draft](docs/gdscript-to-csharp.md): real Godot C# and Unity drafts, `PORT:` markers, and reviewing a planned unit.
