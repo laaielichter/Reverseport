@@ -427,3 +427,34 @@ test('a WAL-mode database from the real engine reports its uncheckpointed frames
     assert.match(r.notes[0], /write-ahead log/);
   } finally { db.close(); }
 });
+
+test('where on 64-bit integers compares exactly, past 2^53 too', async () => {
+  const b = new Builder();
+  b.alloc();
+  b.schema([{ type: 'table', name: 't', root: 2, sql: 'CREATE TABLE t (id INTEGER PRIMARY KEY, big INTEGER)' }]);
+  const base = 1n << 62n;
+  b.leaf(2, Array.from({ length: 20 }, (unused, i) => [i + 1, [null, base + BigInt(i)]]));
+  const file = await write('bigints.db', b.build());
+  const wanted = (base + 7n).toString();
+  const r = await sqliteTool({ file, action: 'rows', table: 't', where: { column: 'big', op: '=', value: wanted } });
+  assert.deepEqual(plain(r.rows.items ?? r.rows).map(row => row.big), [wanted], 'one row, not every value that rounds to the same double');
+  const over = await sqliteTool({ file, action: 'rows', table: 't', where: { column: 'big', op: '>', value: (base + 17n).toString() } });
+  assert.deepEqual(plain(over.rows.items ?? over.rows).map(row => row.big), [(base + 18n).toString(), (base + 19n).toString()]);
+  const id = await sqliteTool({ file, action: 'rows', table: 't', where: { column: 'id', op: '=', value: '3' } });
+  assert.equal((id.rows.items ?? id.rows).length, 1);
+});
+
+test('rows written before ALTER TABLE ADD COLUMN read the column DEFAULT', async () => {
+  const b = new Builder();
+  b.alloc();
+  b.schema([{ type: 'table', name: 't', root: 2, sql: "CREATE TABLE t(a, b, c TEXT DEFAULT 'dflt', d INT DEFAULT -5, e DEFAULT NULL, f DEFAULT (x'0102'))" }]);
+  b.leaf(2, [[1, [1, 2]], [2, [3, 4, 'x', 9, 'y', Buffer.from('ff', 'hex')]]]);
+  const file = await write('altered.db', b.build());
+  const r = await sqliteTool({ file, action: 'rows', table: 't' });
+  const rows = plain(r.rows.items ?? r.rows);
+  assert.deepEqual([rows[0].c, rows[0].d, rows[0].e], ['dflt', -5, null]);
+  assert.equal(rows[0].f.hex, '0102');
+  assert.deepEqual([rows[1].c, rows[1].d], ['x', 9]);
+  const found = await sqliteTool({ file, action: 'rows', table: 't', where: { column: 'c', op: '=', value: 'dflt' } });
+  assert.equal((found.rows.items ?? found.rows).length, 1);
+});
