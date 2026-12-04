@@ -1,7 +1,7 @@
 REA third-party npm runtime copyright, license and NOTICE texts
 Collected from integrity-verified locked npm archives. Release-specific supplements and upstream notice gaps are identified in their entries.
 External engines are separately obtained; see THIRD_PARTY_NOTICES.md.
-Runtime dependency fingerprint (SHA-256): c5df81278085dcf0ba3a66b75c8e91c95891c4156666ae761950b7e209c5190c
+Runtime dependency fingerprint (SHA-256): ce78c01de7659ba6e7aae62836ef193bbfb93952781b17124c1ecb0ad8e03821
 
 ===== @babel/helper-string-parser@8.0.6 =====
 Declared license: MIT
@@ -3611,10 +3611,10 @@ Scope: npm runtime dependency, including optional platform packages.
    limitations under the License.
 
 
-===== cross-spawn@7.0.6 =====
+===== cross-spawn@7.1.2 =====
 Declared license: MIT
-Archive: https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz
-Integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==
+Archive: https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.2.tgz
+Integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==
 Scope: npm runtime dependency, including optional platform packages.
 
 --- package/LICENSE ---
@@ -11051,10 +11051,10 @@ THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH RE
 
 
 
-===== ws@8.21.0 =====
+===== ws@8.23.0 =====
 Declared license: MIT
-Archive: https://registry.npmjs.org/ws/-/ws-8.21.0.tgz
-Integrity: sha512-Vsp28b7DRcimFQvrqu2Wek3z1iYxDCWqHYB8Qsnk/S4RfaCQzPGPyBNuVjJV3cd6UiKtUtp6sNM77gWvzcCH+g==
+Archive: https://registry.npmjs.org/ws/-/ws-8.23.0.tgz
+Integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==
 Scope: npm runtime dependency, including optional platform packages.
 
 --- package/LICENSE ---
