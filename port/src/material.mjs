@@ -56,11 +56,16 @@ export function parseUnityMaterial(text) {
       section = null; list = null;
       if (top[1] === 'm_Name') mat.name = top[2].replace(/^["']|["']$/g, '');
       else if (top[1] === 'm_Shader') { const s = flowMap(top[2]); if (s) mat.shader = { fileID: num(s.fileID), guid: /^[0-9a-f]{32}$/.test(s.guid ?? '') ? s.guid : null }; }
-      else if (top[1] === 'm_ShaderKeywords') for (const k of top[2].split(/\s+/)) { if (k) mat.keywords.add(k); }
+      else if (top[1] === 'm_ShaderKeywords') { for (const k of top[2].split(/\s+/)) { if (k) mat.keywords.add(k); } list = 'wrapped-keywords'; }
       else if (top[1] === 'm_ValidKeywords') list = 'keywords';
       continue;
     }
     if (list === 'keywords') { const k = /^ {2}- (\S+)\s*$/.exec(line); if (k) { mat.keywords.add(k[1]); continue; } }
+    // Unity's YAML writer folds a long plain scalar onto deeper-indented lines: they continue the keyword list.
+    if (list === 'wrapped-keywords') {
+      if (/^ {3,}\S/.test(line) && !/^\s*(?:- |[\w.]+:(?:\s|$))/.test(line)) { for (const k of line.trim().split(/\s+/)) mat.keywords.add(k); continue; }
+      list = null;
+    }
     const head = /^ {4}(m_TexEnvs|m_Floats|m_Colors|m_Ints):/.exec(line);
     if (head) { section = head[1] === 'm_Ints' ? 'm_Floats' : head[1]; pendingName = null; currentTexture = null; continue; }
     if (!section) continue;

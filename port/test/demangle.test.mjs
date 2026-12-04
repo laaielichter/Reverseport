@@ -96,8 +96,7 @@ const CLASS_VT = '_ZTVN10__cxxabiv117__class_type_infoE', SI_VT = '_ZTVN10__cxxa
  * Itanium typeinfo for game::Entity, game::Player : Entity, game::Drawable, game::Sprite : Player, Drawable and
  * game::Boss : ext::Base (a base in another library). pie: pointers are zero on disk and come from .rela.dyn.
  */
-function buildTypeinfoElf({ pie = false, sectionHeaders = true } = {}) {
-  const typeNames = ['N4game6EntityE', 'N4game6PlayerE', 'N4game8DrawableE', 'N4game6SpriteE', 'N4game4BossE'];
+function buildTypeinfoElf({ pie = false, sectionHeaders = true, typeNames = ['N4game6EntityE', 'N4game6PlayerE', 'N4game8DrawableE', 'N4game6SpriteE', 'N4game4BossE'] } = {}) {
   const rodataAddr = 0x400200, dataAddr = 0x401000;
   const nameAddr = [];
   let rodata = Buffer.alloc(0);
@@ -367,4 +366,34 @@ test('re_classes demangle: mangled names stored in the file, with offsets', asyn
   assert.equal(r.names[0].demangled, 'vtable for game::Player');
   assert.equal(r.names[0].name, '_ZTVN4game6PlayerE');
   assert.equal(typeof r.names[0].offset, 'number');
+});
+
+test('re_classes: typeinfo records keep their hierarchy when the class names are one or two characters', async () => {
+  // struct L; struct Ab : L; struct R; struct D : Ab, R; struct E : (external) — names a string scan would call noise.
+  const file = await write('short.elf', buildTypeinfoElf({ typeNames: ['1L', '2Ab', '1R', '1D', '1E'] }));
+  const r = await classesTool({ file, action: 'classes' });
+  const bases = Object.fromEntries(r.classes.map(c => [c.name, c.bases]));
+  assert.deepEqual([bases.L, bases.Ab, bases.R, bases.D], [[], ['L'], [], ['Ab', 'R']]);
+});
+
+test('Itanium: reference collapsing in forwarding-reference instantiations', () => {
+  assert.equal(text('_Z3fooIRiEvOT_'), 'void foo<int&>(int&)');
+  assert.equal(text('_Z3fooIRKiEvOT_'), 'void foo<int const&>(int const&)');
+  assert.equal(text('_Z3barIOiEvRT_'), 'void bar<int&&>(int&)');
+  assert.equal(text('_Z3bazIOiEvOT_'), 'void baz<int&&>(int&&)');
+  assert.equal(demangle('_Z3fooIRiEvOT_').partial, undefined);
+});
+
+test('Itanium and MSVC: substitutions that double the text stop at a fixed size, partial, without a memory blow-up', () => {
+  const ref = i => (i === 0 ? 'S_' : `S${(i - 1).toString(36).toUpperCase()}_`);
+  let bomb = '_Z1f1A1BIS_S_E', last = 2;
+  for (let k = 0; k < 30; k++) { bomb += `S0_I${ref(last)}${ref(last)}E`; last++; }
+  const started = Date.now();
+  for (let i = 0; i < 40; i++) { const d = demangle(bomb); assert.equal(d.partial, true); assert.ok(d.demangled.length < 20000); }
+  // MSVC: each template argument names the previous template twice through the back-reference table.
+  let inner = 'V?$A@H@@';
+  for (let k = 0; k < 30; k++) inner = `V?$A${k}@${inner}V1@V1@V1@@@`;
+  const ms = demangle(`?f@@YAX${inner}@Z`);
+  assert.deepEqual([ms.partial, ms.demangled.length < 20000], [true, true]);
+  assert.ok(Date.now() - started < 10000, `took ${Date.now() - started} ms`);
 });

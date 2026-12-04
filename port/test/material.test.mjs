@@ -244,3 +244,10 @@ test('a material name cannot steer the output path or break the .tres', async ()
   assert.ok(r.materials[0].tres.includes('resource_name = "../../evil\\" = 1\\\\"'));
   assert.deepEqual(await fs.readdir(outDir), ['Assets']);
 });
+
+test('a keyword list that Unity wrapped onto a second line is read whole', () => {
+  const text = mat({ keywords: ['_ALPHAPREMULTIPLY_ON _GLOSSYREFLECTIONS_OFF _METALLICGLOSSMAP _NORMALMAP\n    _EMISSION _ALPHATEST_ON'] });
+  const m = parseUnityMaterial(text);
+  for (const k of ['_ALPHAPREMULTIPLY_ON', '_NORMALMAP', '_EMISSION', '_ALPHATEST_ON']) assert.ok(m.keywords.has(k), k);
+  assert.equal(m.keywords.size, 6);
+});

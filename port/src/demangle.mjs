@@ -8,6 +8,8 @@ import { RPError, requireFile, readAt, compileMatcher, hex } from './util.mjs';
 
 class Stop extends Error {}
 const MAX_DEPTH = 48, MAX_STEPS = 20000, MAX_NAME = 4096;
+// Substitutions and back-references can double the text at each use: stop once any piece of output passes this length.
+const MAX_OUT = 16384;
 const cut = (s, n = 300) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
 // ------------------------------------------------------------------------------------------------ Itanium
@@ -34,7 +36,8 @@ class Itanium {
   eat(str) { if (this.s.startsWith(str, this.p)) { this.p += str.length; return true; } return false; }
   need(str) { if (!this.eat(str)) this.fail(); }
   enter() { if (++this.depth > MAX_DEPTH || ++this.steps > MAX_STEPS) this.fail(); }
-  add(entry) { this.subs.push(entry); }
+  add(entry) { this.grow(entry.t); this.subs.push(entry); }
+  grow(t) { if (t.length > MAX_OUT) this.fail(); return t; }
   digits() {
     let n = 0, any = false;
     for (let c; (c = this.s.charCodeAt(this.p)) >= 48 && c <= 57; this.p++) { n = n * 10 + c - 48; any = true; if (n > 1e9) this.fail(); }
@@ -80,14 +83,16 @@ class Itanium {
   templateArgs() {
     this.need('I'); this.enter();
     const args = []; // { t, pack }: a pack (J … E) is one argument that T_ names as a whole
+    let total = 0;
+    const take = t => { total += t.length + 2; if (total > MAX_OUT) this.fail(); return t; };
     while (!this.eat('E')) {
       if (this.p >= this.s.length || args.length > 256) this.fail();
       if (this.peek() === 'J') {
         this.p++;
         const items = [];
-        while (!this.eat('E')) { if (this.p >= this.s.length || items.length > 256) this.fail(); items.push(this.templateArg()); }
+        while (!this.eat('E')) { if (this.p >= this.s.length || items.length > 256) this.fail(); items.push(take(this.templateArg())); }
         args.push({ t: items.join(', '), pack: true });
-      } else args.push({ t: this.templateArg(), pack: false });
+      } else args.push({ t: take(this.templateArg()), pack: false });
     }
     this.depth--;
     if (this.inType === 0) this.tmpl = args;
@@ -151,7 +156,17 @@ class Itanium {
       else t = bind(t, words);
       this.add({ t }); return t;
     }
-    if (c === 'P' || c === 'R' || c === 'O') { this.p++; const t = bind(this.type(), c === 'P' ? '*' : c === 'R' ? '&' : '&&'); this.add({ t }); return t; }
+    if (c === 'P' || c === 'R' || c === 'O') {
+      this.p++;
+      const inner = this.type();
+      const head = inner.includes(HOLE) ? inner.slice(0, inner.indexOf(HOLE)) : inner;
+      const innerRef = c === 'P' ? '' : head.endsWith('&&') ? '&&' : head.endsWith('&') ? '&' : '';
+      let t;
+      if (!innerRef) t = bind(inner, c === 'P' ? '*' : c === 'R' ? '&' : '&&');
+      else if (innerRef === '&' || c === 'O') t = inner; // reference collapsing: & & = &, && & = &, & && = &, && && = &&
+      else t = head.slice(0, -2) + '&' + inner.slice(head.length); // && then & collapses to &
+      this.add({ t }); return t;
+    }
     if (c === 'C' || c === 'G') { this.p++; const t = `${fin(this.type())} ${c === 'C' ? '_Complex' : '_Imaginary'}`; this.add({ t }); return t; }
     if (c === 'F') { // <function-type> ::= F [Y] <return type> <parameter types> [R|O] E
       this.p++; this.eat('Y');
@@ -202,11 +217,13 @@ class Itanium {
   /** Parameter types up to `end` (not consumed); a lone `v` is an empty list. */
   parameters(end) {
     const list = [];
-    let empty = 0;
+    let empty = 0, total = 0;
     while (this.p < this.s.length && this.peek() !== end && this.peek() !== '.') {
       if ((this.peek() === 'R' || this.peek() === 'O') && this.peek(1) === end) { this.p++; break; } // ref-qualifier of a function type
       if (list.length > 256) this.fail();
       const t = fin(this.type());
+      total += t.length + 2;
+      if (total > MAX_OUT) this.fail();
       if (t) list.push(t); // an empty pack expands to nothing
       else if (++empty > 256) this.fail();
     }
@@ -313,12 +330,13 @@ class Itanium {
     const two = this.s.slice(this.p, this.p + 2);
     if ((this.peek() === 'T' || this.peek() === 'G') && /^(T[VTISHWChvc]|G[VR])$/.test(two)) { const t = this.special(two); this.depth--; return t; }
     const n = this.name();
+    this.grow(n.text);
     if (top || this.prefix) this.best = this.prefix + n.text;
     let text = n.text;
     if (this.p < this.s.length && this.peek() !== 'E' && this.peek() !== '.') {
       // A template function's signature starts with its return type; constructors, destructors and conversions have none.
       const ret = n.isTemplate && !n.noReturn ? `${fin(this.type())} ` : '';
-      text = `${ret}${n.text}(${this.parameters('E')})${n.cv ?? ''}`;
+      text = this.grow(`${ret}${n.text}(${this.parameters('E')})${n.cv ?? ''}`);
       if (top) this.kind ??= 'function';
     } else if (top) this.kind ??= 'data';
     this.depth--;
@@ -367,11 +385,13 @@ function demangleItanium(name) {
 }
 
 /** A typeinfo name string (`N3foo3BarE`, `3Foo`, `St9exception`) → class name, or null when it is not one. */
-function typeinfoClassName(text) {
-  if (text.length < 4 || text.length > 1024 || !/^(N|St|[1-9])/.test(text)) return null;
+function typeinfoClassName(text, { structural = false } = {}) {
+  // A name found by scanning strings needs a minimum length to tell it from noise; a name a typeinfo record points at
+  // (its vptr is one of the __cxxabiv1 typeinfo vtables) is a class name whatever its length (struct A, class Ab).
+  if (text.length < (structural ? 2 : 4) || text.length > 1024 || !/^(N|St|[1-9])/.test(text)) return null;
   const d = new Itanium(text, true);
   try {
-    if (/^[1-9]/.test(text)) { const save = d.p, n = d.digits(); d.p = save; if (n < 3) return null; } // too short to tell from noise
+    if (!structural && /^[1-9]/.test(text)) { const save = d.p, n = d.digits(); d.p = save; if (n < 3) return null; } // too short to tell from noise
     const t = fin(d.type());
     return d.p === text.length ? t : null;
   } catch (e) {
@@ -396,7 +416,8 @@ class Msvc {
   peek(n = 0) { return this.s[this.p + n]; }
   eat(str) { if (this.s.startsWith(str, this.p)) { this.p += str.length; return true; } return false; }
   enter() { if (++this.depth > MAX_DEPTH || ++this.steps > MAX_STEPS) this.fail(); }
-  remember(n) { if (this.names.length < 10 && !this.names.includes(n)) this.names.push(n); } // back-reference table: first 10 distinct names
+  remember(n) { if (n.length > MAX_OUT) this.fail(); if (this.names.length < 10 && !this.names.includes(n)) this.names.push(n); } // back-reference table: first 10 distinct names
+  grow(t) { if (t.length > MAX_OUT) this.fail(); return t; }
 
   /** Encoded number: `0`–`9` are 1–10; otherwise hex digits written A–P and closed by `@`; a leading `?` negates. */
   number() {
@@ -449,7 +470,14 @@ class Msvc {
 
   /** Fragments up to the closing `@`, innermost first; pushed to `into` as they are read so a partial answer keeps them. */
   qualified(into = [], allowEmpty = false) {
-    while (!this.eat('@')) { if (this.p >= this.s.length || into.length > 64) this.fail(); into.push(this.fragment()); }
+    let total = into.reduce((n, x) => n + x.length + 2, 0);
+    while (!this.eat('@')) {
+      if (this.p >= this.s.length || into.length > 64) this.fail();
+      const f = this.fragment();
+      total += f.length + 2;
+      if (total > MAX_OUT) this.fail();
+      into.push(f);
+    }
     if (!into.length && !allowEmpty) this.fail();
     return into;
   }
@@ -463,7 +491,7 @@ class Msvc {
       else if (this.peek() === '$' && this.peek(1) !== '$') this.fail(); // address, member pointer and float arguments
       else args.push(this.type(false));
     }
-    return args.join(', ');
+    return this.grow(args.join(', '));
   }
 
   type(allowBackref = true) {
@@ -517,12 +545,15 @@ class Msvc {
     else if (this.eat('?')) { const cv = MS_CV[this.peek()] ?? this.fail(); this.p++; ret = cv + this.type(false); }
     else ret = this.type(false);
     const params = [];
+    let paramTotal = 0;
     if (!this.eat('X')) {
       while (!this.eat('@')) {
         if (this.p >= this.s.length || params.length > 256) this.fail();
         if (this.peek() === 'Z') { this.p++; params.push('...'); break; }
         const start = this.p;
         const t = this.type(true);
+        paramTotal += t.length + 2;
+        if (paramTotal > MAX_OUT) this.fail();
         if (this.p - start > 1 && this.types.length < 10 && !this.types.includes(t)) this.types.push(t); // only multi-character types are back-referenced
         params.push(t);
       }
@@ -885,13 +916,14 @@ function readElfTypeinfo(buf, elf, classes, warnings) {
   const pointer = va => relValue.get(va) ?? u64(buf, vaToOff(va));
   const lowest = Math.min(...alloc.map(s => s.addr)), highest = Math.max(...alloc.map(s => s.addr + s.size));
   const nameCache = new Map();
-  const typeName = va => {
+  const typeName = (va, structural) => {
     if (!(va >= lowest && va < highest)) return null;
-    if (nameCache.has(va)) return nameCache.get(va);
+    const key = structural ? -va - 1 : va;
+    if (nameCache.has(key)) return nameCache.get(key);
     let s = cString(buf, vaToOff(va), 1024);
     if (s?.startsWith('*')) s = s.slice(1); // GCC marks names of internal-linkage types with *
-    const name = s ? typeinfoClassName(s) : null;
-    nameCache.set(va, name);
+    const name = s ? typeinfoClassName(s, { structural }) : null;
+    nameCache.set(key, name);
     return name;
   };
   const records = new Map(); // typeinfo VA → { name, kind, va }
@@ -901,11 +933,11 @@ function readElfTypeinfo(buf, elf, classes, warnings) {
       const o = s.off + (va - s.addr);
       const namePtr = relValue.size ? relValue.get(va + 8) ?? u64(buf, o + 8) : u64(buf, o + 8);
       if (namePtr < lowest || namePtr >= highest) continue;
-      const name = typeName(namePtr);
-      if (!name || name.startsWith('__cxxabiv1::')) continue;
       const symbol = relSymbol.get(va);
       const kind = symbol ? TYPEINFO_KINDS[symbol] ?? null : kindByVptr.get(pointer(va)) ?? null;
       if (symbol && !kind) continue; // relocated against something that is not a typeinfo vtable
+      const name = typeName(namePtr, !!kind);
+      if (!name || name.startsWith('__cxxabiv1::')) continue;
       if (records.size >= MAX_CLASSES) break;
       records.set(va, { name: cut(name), kind, va, offset: o });
     }

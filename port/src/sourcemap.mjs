@@ -282,12 +282,15 @@ function locate(flat, request, sourcePaths) {
   if (request.source === undefined) {
     const want = column ?? 0;
     let best = null, first = null, onLine = 0;
-    eachSegment(flat, (gl, gc, source, ol, oc, name) => {
-      if (gl !== line - 1 || source < 0) return;
+    eachSegment(flat, (gl, gc, source, ol, oc, name, bad) => {
+      if (gl !== line - 1 || bad) return;
+      // A 1-field segment (source < 0) marks generated code that maps to nothing: it still ends the segment before it.
+      if (gc <= want && (!best || gc >= best.gc)) best = { gc, source, ol, oc, name };
+      if (source < 0) return;
       onLine++;
       if (!first || gc < first.gc) first = { gc, source, ol, oc, name };
-      if (gc <= want && (!best || gc >= best.gc)) best = { gc, source, ol, oc, name };
     });
+    if (best && best.source < 0) return { direction: 'generated → original', generated: { line, column: want }, mappingColumn: best.gc, original: null, note: 'This column is in generated code that the map marks as unmapped (bundler glue): it has no original position.' };
     const hit = best ?? first;
     if (!hit) return { direction: 'generated → original', generated: { line, column: want }, original: null, note: 'No mapping on this generated line: it is bundler glue or the map does not cover it.' };
     return {

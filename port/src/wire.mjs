@@ -6,6 +6,7 @@ import path from 'node:path';
 import { RPError, requireFile, MiB, sha256, fingerprint } from './util.mjs';
 import { workspaceDir, safeJoin, extractionName } from './workspace.mjs';
 
+const MAX_CANDIDATES = 200000, MAX_REREAD = 1024 * MiB; // descriptor scan budget: candidates looked at, bytes read again past a chunk
 const MAX_WINDOW = 64 * MiB;   // most bytes decoded in one call (descriptor scans read any size in chunks)
 const TEXT_CAP = 300;
 const HARD_DEPTH = 200;        // recursion guard, independent of the `depth` shown
@@ -382,9 +383,19 @@ const SCALAR = [null, 'double', 'float', 'int64', 'uint64', 'int32', 'fixed64', 
 const LABEL = [null, 'optional', 'required', 'repeated'];
 const ident = s => String(s ?? '').replace(/[\u0000-\u001f\u007f]/g, '_').slice(0, 200);
 
+/** A .proto string literal: quotes, backslashes and control characters escaped the way protoc reads them. */
+const protoString = text => `"${String(text).replace(/[\\"\u0000-\u001f\u007f]/g, c => (c === '\\' || c === '"' ? `\\${c}` : `\\${c.charCodeAt(0).toString(8).padStart(3, '0')}`))}"`;
+/** default_value as source: bytes defaults are stored C-escaped already (emit them as they are), string defaults raw. */
+function defaultLiteral(f) {
+  const v = String(f.defaultValue);
+  if (f.type === 12) return /^(?:[^"\\\u0000-\u001f\u007f]|\\.)*$/.test(v) ? `"${v}"` : protoString(v);
+  if (f.type === 9) return protoString(v);
+  return ident(v);
+}
+
 /** Readable .proto source for one recovered file descriptor. */
 function renderProto(file) {
-  const proto3 = file.syntax === 'proto3';
+  const proto3 = file.syntax === 'proto3', editions = file.syntax === 'editions';
   const lines = [`// Recovered by re_wire from an embedded FileDescriptorProto: ${ident(file.name)}`, '// Comments, option statements, reserved ranges and extension ranges are not reproduced.'];
   if (file.edition !== undefined && file.syntax === 'editions') lines.push(file.edition === 1000 ? 'edition = "2023";' : `// edition enum value ${file.edition}`);
   else lines.push(`syntax = "${proto3 ? 'proto3' : 'proto2'}";`);
@@ -401,14 +412,15 @@ function renderProto(file) {
       if (key && value) return `${pad}map<${typeOf(key)}, ${typeOf(value)}> ${ident(f.name)} = ${f.number};`;
     }
     let label = '';
+    const options = [];
     if (!inOneof) {
       if (f.label === 3) label = 'repeated ';
       else if (proto3) label = f.proto3Optional ? 'optional ' : '';
+      else if (editions) { if (f.label === 2) options.push('features.field_presence = LEGACY_REQUIRED'); } // editions have no optional/required labels: presence is a feature
       else label = `${LABEL[f.label] ?? 'optional'} `;
     }
-    const isText = f.type === 9 || f.type === 12;
-    const fallback = f.defaultValue !== undefined && !proto3 ? ` [default = ${isText ? JSON.stringify(f.defaultValue.slice(0, 200)) : ident(f.defaultValue)}]` : '';
-    return `${pad}${label}${typeOf(f)} ${ident(f.name)} = ${f.number}${fallback};${f.type === 10 ? ' // group' : ''}`;
+    if (f.defaultValue !== undefined && !proto3) options.unshift(`default = ${defaultLiteral(f)}`);
+    return `${pad}${label}${typeOf(f)} ${ident(f.name)} = ${f.number}${options.length ? ` [${options.join(', ')}]` : ''};${f.type === 10 ? ' // group' : ''}`;
   };
   const emitEnum = (e, pad) => {
     lines.push(`${pad}enum ${ident(e.name)} {`);
@@ -464,7 +476,7 @@ async function scanDescriptors(read, from, to, root) {
   const CHUNK = 8 * MiB, BACK = 300; // a name is at most 255 bytes plus tag and length
   const needle = Buffer.from('.proto');
   const found = [], skipped = [], seenHash = new Map(), usedPaths = new Set();
-  let consumed = 0, lastEnd = from, duplicates = 0, candidates = 0;
+  let consumed = 0, lastEnd = from, duplicates = 0, candidates = 0, reread = 0;
   for (let pos = from; pos < to; pos += CHUNK) {
     const chunkStart = Math.max(from, pos - BACK);
     const chunk = await read(chunkStart, Math.min(to, pos + CHUNK + needle.length) - chunkStart);
@@ -481,10 +493,15 @@ async function scanDescriptors(read, from, to, root) {
       if (blobAt < 0) continue;
       const absolute = chunkStart + blobAt;
       if (absolute < lastEnd) continue; // inside a blob that was already recovered
-      candidates++;
-      let window = await read(absolute, Math.min(to - absolute, MiB));
+      if (++candidates > MAX_CANDIDATES || reread > MAX_REREAD) return { all: found, skipped, consumed, duplicates, candidates: candidates - 1, stopped: `stopped after ${candidates - 1} ".proto" candidates and ${Math.round(reread / MiB)} MiB re-read; narrow offset/length to scan the rest` };
+      // Parse from the chunk already in memory; read a larger window only when the descriptor runs past it.
+      let window = chunk.subarray(blobAt);
       let parsed = readFileDescriptor(window, 0);
-      if (parsed.cutByWindow && to - absolute > window.length) { window = await read(absolute, Math.min(to - absolute, MAX_WINDOW)); parsed = readFileDescriptor(window, 0); }
+      if (parsed.cutByWindow && to - absolute > window.length) {
+        window = await read(absolute, Math.min(to - absolute, MAX_WINDOW));
+        reread += window.length;
+        parsed = readFileDescriptor(window, 0);
+      }
       const file = parsed.file;
       // A lone "x.proto" string is not a descriptor: something else from the file must follow it.
       if (!file.name?.endsWith('.proto') || parsed.fieldsSeen < 2) continue;
@@ -951,7 +968,7 @@ export async function wireTool({ file, hex, base64, format = 'auto', offset, len
     const read = abs
       ? async (pos, n) => { const b = Buffer.alloc(Math.max(0, n)); const { bytesRead } = await fh.read(b, 0, b.length, pos); return b.subarray(0, bytesRead); }
       : async (pos, n) => inline.subarray(pos, pos + n);
-    const root = await outRoot('proto');
+    const root = await outRoot('wire');
     let r;
     try {
       if (abs) fh = await fs.open(abs, 'r');

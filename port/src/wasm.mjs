@@ -494,7 +494,7 @@ function cap(text, max = TEXT_CAP) {
 }
 
 const SECRET = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\bAKIA[0-9A-Z]{16}\b|\b(?:sk|pk|rk)[-_](?:live|test|proj)?[-_]?[A-Za-z0-9]{20,}|\bgh[pousr]_[A-Za-z0-9]{30,}|\bxox[abprs]-[A-Za-z0-9-]{10,}|\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+/;
-/** Text that looks like a credential is shown as its first 4 characters, its length and a hash prefix. */
+/** Text that looks like a credential is shown as its first 4 characters, its length and a per-run id. */
 function redact(text) {
   return SECRET.test(text) ? `${text.slice(0, 4)}…[redacted secret, ${text.length} chars, id ${fingerprint(Buffer.from(text))}]` : text;
 }
