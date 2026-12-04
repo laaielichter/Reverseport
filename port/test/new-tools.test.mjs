@@ -245,7 +245,8 @@ test('every tool: brief, description within the limits, annotations; the MCP lis
     assert.ok(t.description.length <= 1000, `${t.name}: description is ${t.description.length} characters`);
     assert.match(t.description, /Limits: /, `${t.name}: the description says what it does not do`);
   }
-  for (const name of NEW) assert.equal(tools.find(t => t.name === name).annotations.readOnlyHint, name !== 'port_material', name);
+  // A tool that can write files (an out folder) is not read-only.
+  for (const name of NEW) { const t = tools.find(x => x.name === name); assert.equal(t.annotations.readOnlyHint, !('out' in t.inputSchema.properties), name); }
   for (const profile of Object.keys(PROFILES)) {
     const relay = createRelay({}, { engine: false, profile });
     try {

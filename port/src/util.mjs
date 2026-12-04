@@ -61,7 +61,7 @@ export const MAX_READ = 0x7fffffff;
  */
 export async function readAt(file, offset, length) {
   for (const [what, v] of [['offset', offset], ['length', length]]) {
-    if (!Number.isSafeInteger(v) || v < 0) throw new RPError('BAD_FORMAT', `Could not read ${path.basename(String(file))}: its header gives an impossible ${what} (${v}). The file looks damaged or is not the expected format; check it with re_identify.`, { offset, length });
+    if (!Number.isSafeInteger(v) || v < 0) throw new RPError('BAD_FORMAT', `Could not read ${path.basename(String(file))}: its header gives an impossible ${what} (${v}). The file looks damaged or is not the expected format; check it with re_probe.`, { offset, length });
   }
   const fh = await fs.open(file, 'r');
   try {
