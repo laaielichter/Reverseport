@@ -683,6 +683,8 @@ export async function portScene({ planId, unit, file, to, out } = {}) {
   if (target === 'godot-csharp') return swapToCsharp(plan, u, abs, resolveRef => resolveRef);
   if (/\.(anim|controller)$/i.test(abs)) return portUnityAnimation({ plan, u, abs, target, out });
   const { engine, parsed } = await sceneTree(abs);
+  // A scene file without a single node (empty, cut short, or only a header) has nothing to convert.
+  if (!parsed?.root) throw new RPError('BAD_FORMAT', `${path.basename(abs)} has no nodes: the scene file is empty, cut short or only a header. Check it with re_scene {file}, or save it again from the editor.`);
   const resolveFromPlan = (srcRef, kindWanted) => {
     if (!plan || !srcRef) return null;
     let rel = srcRef;

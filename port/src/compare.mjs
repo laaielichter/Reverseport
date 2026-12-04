@@ -4,8 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
-import crypto from 'node:crypto';
-import { RPError, readAt, requireFile, statOrNull, walk, MiB, sha256File, limit, pascalCase } from './util.mjs';
+import { RPError, readAt, requireFile, statOrNull, walk, MiB, limit, pascalCase } from './util.mjs';
 import { identify, findSignatures, entropyProfile, strideGuess } from './formats.mjs';
 import { parseMetadata, SYSTEM_ASM, typeName } from './il2cpp.mjs';
 import { inspectBinary } from './binary.mjs';
@@ -63,11 +62,50 @@ export async function carve({ file, offset, length, name } = {}) {
   return { file: dest, bytes: len, identified: kind, from: { file: abs, offset } };
 }
 
-async function quickHash(file, size) {
-  if (size <= 64 * MiB) return sha256File(file);
-  const h = crypto.createHash('sha256');
-  h.update(await readAt(file, 0, MiB)); h.update(await readAt(file, Math.floor(size / 2), MiB)); h.update(await readAt(file, size - MiB, MiB));
-  return `sampled:${h.digest('hex')}`;
+/**
+ * Are `length` bytes at `offA` in fileA the same as at `offB` in fileB? Reads both in full (no sampling) and stops
+ * at the first difference, so "unchanged" always means every byte was compared.
+ */
+async function sameRange(fileA, offA, fileB, offB, length) {
+  const fa = await fs.open(fileA, 'r');
+  try {
+    const fb = await fs.open(fileB, 'r');
+    try {
+      const ba = Buffer.alloc(Math.min(MiB, Math.max(1, length))), bb = Buffer.alloc(ba.length);
+      for (let done = 0; done < length;) {
+        const want = Math.min(ba.length, length - done);
+        const [ra, rb] = await Promise.all([fa.read(ba, 0, want, offA + done), fb.read(bb, 0, want, offB + done)]);
+        if (ra.bytesRead !== rb.bytesRead || !ba.subarray(0, ra.bytesRead).equals(bb.subarray(0, rb.bytesRead))) return false;
+        if (!ra.bytesRead) return false; // a range that ends before its declared length: cannot be called equal
+        done += ra.bytesRead;
+      }
+      return true;
+    } finally { await fb.close(); }
+  } finally { await fa.close(); }
+}
+
+/** An entry whose bytes sit as-is at `offset` in the archive file, so two of them can be compared directly. */
+const storedPlain = e => Number.isSafeInteger(e.offset) && Number.isSafeInteger(e.size) && !e.produce && !e.zlibBlocks && !e.inflated && !e.inMemory && !e.unpacked && !e.link && !e.encrypted && !e.gunzip && e.extractable !== false && e.method === undefined;
+
+/**
+ * Same-size entries of two archives: 'changed', 'same', or 'unverified' when the format keeps no checksum and the
+ * bytes cannot be read straight from the file. Uses what the containers store (Godot md5, ZIP CRC-32, Unreal SHA-1).
+ */
+async function entryState(arcA, ea, arcB, eb) {
+  if (ea.size !== eb.size) return 'changed';
+  for (const k of ['md5', 'crc32', 'sha1']) {
+    const x = ea[k], y = eb[k];
+    if (x == null || y == null || (typeof x === 'string' && (/^0+$/.test(x) || /^0+$/.test(y)))) continue;
+    // A stored (uncompressed, unencrypted) zip entry with an equal CRC is as good as it gets; CRC-32 differing is certain.
+    return x === y ? 'same' : 'changed';
+  }
+  if (storedPlain(ea) && storedPlain(eb)) {
+    const pa = Buffer.from(ea.prefix ?? []), pb = Buffer.from(eb.prefix ?? []);
+    if (!pa.equals(pb)) return 'changed';
+    const body = ea.size - pa.length;
+    return body <= 0 || await sameRange(arcA.abs, ea.offset, arcB.abs, eb.offset, body) ? 'same' : 'changed';
+  }
+  return 'unverified';
 }
 
 function usableType(t) {
@@ -227,7 +265,7 @@ export async function compare({ a, b, limit: max = 300 } = {}) {
       const fb = mb.get(rel);
       if (!fb) continue;
       if (fa.size !== fb.size) changed.push({ file: rel, sizeA: fa.size, sizeB: fb.size, delta: fb.size - fa.size });
-      else if (fa.size && (await quickHash(fa.abs, fa.size)) !== (await quickHash(fb.abs, fb.size))) changed.push({ file: rel, sizeA: fa.size, sizeB: fb.size, delta: 0 });
+      else if (fa.size && !(await sameRange(fa.abs, 0, fb.abs, 0, fa.size))) changed.push({ file: rel, sizeA: fa.size, sizeB: fb.size, delta: 0 });
     }
     changed.sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta));
     const metaFile = changed.find(c => c.file.endsWith('global-metadata.dat'));
@@ -252,9 +290,17 @@ export async function compare({ a, b, limit: max = 300 } = {}) {
     const ea = new Map(arcA.entries.map(e => [e.path, e])), eb = new Map(arcB.entries.map(e => [e.path, e]));
     const added = [...eb.keys()].filter(k => !ea.has(k)).map(k => ({ path: k, size: eb.get(k).size }));
     const removed = [...ea.keys()].filter(k => !eb.has(k)).map(k => ({ path: k, size: ea.get(k).size }));
-    const changed = [...ea.keys()].filter(k => eb.has(k) && (ea.get(k).size !== eb.get(k).size || (ea.get(k).md5 && eb.get(k).md5 && ea.get(k).md5 !== eb.get(k).md5))).map(k => ({ path: k, sizeA: ea.get(k).size, sizeB: eb.get(k).size, delta: eb.get(k).size - ea.get(k).size }));
+    const changed = [], unverified = [];
+    for (const [k, x] of ea) {
+      const y = eb.get(k);
+      if (!y) continue;
+      const state = await entryState(arcA, x, arcB, y);
+      if (state === 'changed') changed.push({ path: k, sizeA: x.size, sizeB: y.size, delta: (y.size ?? 0) - (x.size ?? 0) });
+      else if (state === 'unverified') unverified.push(k);
+    }
     changed.sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta));
-    return { kind: 'archives', format: [arcA.format, arcB.format], a: A, b: Bp, ...(arcA.godotVersion ? { godotVersion: [arcA.godotVersion, arcB.godotVersion] } : {}), summary: { added: added.length, removed: removed.length, changed: changed.length, entriesA: ea.size, entriesB: eb.size }, added: limit(added, cap), removed: limit(removed, cap), changed: limit(changed, cap) };
+    return { kind: 'archives', format: [arcA.format, arcB.format], a: A, b: Bp, ...(arcA.godotVersion ? { godotVersion: [arcA.godotVersion, arcB.godotVersion] } : {}), summary: { added: added.length, removed: removed.length, changed: changed.length, ...(unverified.length ? { unverified: unverified.length } : {}), entriesA: ea.size, entriesB: eb.size }, added: limit(added, cap), removed: limit(removed, cap), changed: limit(changed, cap),
+      ...(unverified.length ? { unverified: limit(unverified, Math.min(cap, 100)), note: `${unverified.length} entr${unverified.length === 1 ? 'y has' : 'ies have'} the same size in both and this format stores no checksum for them, so their content was not compared: they are neither "changed" nor "unchanged". Extract both archives (re_archive action "extract") and run re_compare on the two folders for a byte-by-byte answer.` } : {}) };
   }
   // Executables
   if (ka.category === 'executable' && kb.category === 'executable') {

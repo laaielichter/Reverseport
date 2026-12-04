@@ -5,8 +5,9 @@
 // Everything here is a faithful re-serialisation of what the file stores; comments and formatting are gone for good.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import zlib from 'node:zlib';
-import { RPError, requireFile, requireDir, walk, statOrNull } from './util.mjs';
+import { RPError, requireFile, requireDir, walk, statOrNull, decompress } from './util.mjs';
+
+const GDC_MAX = 64 * 1024 * 1024, RSCC_BLOCK_MAX = 256 * 1024 * 1024;
 import { workspaceDir, safeJoin } from './workspace.mjs';
 import { IMPORTED_RE, isImported, convertImported, parseImportFile, importedDest, keysInText, keysInCsv } from './godot-import.mjs';
 import { isRpyc, decodeRpycFile, summarizeRpyc } from './renpy.mjs';
@@ -205,8 +206,8 @@ function decodeGdc4(buf, version) {
   let c;
   if (decompressedSize === 0) c = buf.subarray(12);
   else {
-    if (typeof zlib.zstdDecompressSync !== 'function') throw new RPError('UNSUPPORTED', 'This .gdc is zstd-compressed and this Node version has no zstd (needs Node 22.15+ / 23.8+).');
-    c = zlib.zstdDecompressSync(buf.subarray(12));
+    if (decompressedSize > GDC_MAX) throw new RPError('TOO_LARGE', `This .gdc says it unpacks to ${decompressedSize} bytes, over the ${GDC_MAX / 1048576} MiB cap for one script. It is damaged or not a GDScript file.`);
+    c = decompress('zstd', buf.subarray(12), { max: decompressedSize, what: 'This zstd-compressed .gdc' });
     if (c.length !== decompressedSize) throw new RPError('BAD_FORMAT', 'zstd output size does not match the header.');
   }
   // v100 (Godot 4.3/4.4): token count at 16, data at 20 (offset 12 unused); v101 (4.5+): token count at 12, data at 16.
@@ -404,9 +405,9 @@ function inflateRscc(buf) {
     const chunk = buf.subarray(p, p + sizes[i]); p += sizes[i];
     const want = Math.min(blockSize, total - i * blockSize);
     if (want <= 0) continue; // the empty last block of a whole number of blocks
-    if (mode === 1) out.push(zlib.inflateSync(chunk));
-    else if (mode === 2) { if (typeof zlib.zstdDecompressSync !== 'function') throw new RPError('UNSUPPORTED', 'RSCC zstd needs Node 22.15+'); out.push(zlib.zstdDecompressSync(chunk)); }
-    else if (mode === 3) out.push(zlib.gunzipSync(chunk));
+    // A block never unpacks to more than the block size its header declares.
+    const kind = { 1: 'inflate', 2: 'zstd', 3: 'gunzip' }[mode];
+    if (kind) out.push(decompress(kind, chunk, { max: Math.min(want, RSCC_BLOCK_MAX), what: `RSCC block ${i}` }));
     else throw new RPError('UNSUPPORTED', `RSCC compression mode ${mode}${mode === 0 ? ' (FastLZ)' : ''} is not supported here`);
   }
   const data = Buffer.concat(out);
