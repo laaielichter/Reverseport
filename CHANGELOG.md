@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.30.2](https://github.com/laaielichter/Reverseport/compare/reverseport-1.30.1...reverseport-1.30.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** bump ws to 8.23.0 and cross-spawn to 7.1.2 ([#214](https://github.com/laaielichter/Reverseport/issues/214)) ([0e7370e](https://github.com/laaielichter/Reverseport/commit/0e7370eb69243e383a337d812e669082364a3931))
+* **deps:** pin tar 8.1.2 for the verify-only Skills CLI ([#204](https://github.com/laaielichter/Reverseport/issues/204)) ([0be1b06](https://github.com/laaielichter/Reverseport/commit/0be1b06f0daed0915f328db5f1bc64b06acd1c1f))
+* **rules:** a slow user /regex/ can no longer hang the server ([#215](https://github.com/laaielichter/Reverseport/issues/215)) ([74c5c4b](https://github.com/laaielichter/Reverseport/commit/74c5c4beb3c3bda8f7643f2310f65a4eea2f6318))
+
 ## [1.30.1](https://github.com/laaielichter/Reverseport/compare/reverseport-1.30.0...reverseport-1.30.1) (2026-12-04)
 
 
