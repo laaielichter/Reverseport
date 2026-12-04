@@ -35,6 +35,7 @@ const ERRORS = {
   ENGINE_RESTART_LIMIT: ['unavailable', false, 'The engine kept stopping and will not restart in this session. Tell the user, suggest `reverseport doctor` and a client restart, and continue with ReversePort\'s own tools.'],
   PLAN_UNREADABLE: ['execution_failure', false, 'Tell the user the plan file is damaged and has no usable backup. A new port_plan into a new output folder starts over; files already written stay where they are.'],
   UNKNOWN_PLAN: ['invalid_input', false, 'port_status {} lists the port plans in this workspace; use one of their planIds.'],
+  UNKNOWN_INVESTIGATION: ['invalid_input', false, 're_investigate {action:"list"} lists the investigations; use one of their ids, or start one with re_investigate {path}.'],
   UNKNOWN_CASE: ['invalid_input', false, 're_case {action:"list"} lists the cases; use one of their caseIds, or init a new one.'],
   GATE_FAILED: ['invalid_input', false, 'Do what the gate names (save evidence, record a decision, a test or limitations), then move the phase again. re_case {action:"check"} shows every finding.'],
   UNKNOWN_UNIT: ['invalid_input', false, 'port_status {planId} lists the units; omit unit to get the next one.'],

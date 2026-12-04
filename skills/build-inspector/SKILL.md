@@ -46,6 +46,7 @@ re_python  {file:"Game.exe"} / re_lua {file:"x.luac"} → PyInstaller scripts an
 re_gosym   {file:"server"} / re_classes {file:"Game.exe"} → Go/Rust versions, modules, function names / C++ classes from RTTI
 re_secrets {path:"<build folder>"}                   → URLs, hosts, keys and tokens (values redacted), with file and offset
 re_rules   {path:"<build folder>"}                   → known middleware, engines, packers and protection markers (presence only)
+re_investigate {path:"<build folder>"}              → all of the above in one resumable call: plan, findings with file + offset, DOSSIER.md
 re_sbom    {path:"<build folder>"}                   → third-party components with versions and licences; format:"cyclonedx" writes a BOM
 re_binary  {file:"Game.exe"}                         → arch, imports (graphics API, Steam, FMOD/Wwise…), hints; detected packer,
                                                        installer or compiler with evidence (named, never unpacked)

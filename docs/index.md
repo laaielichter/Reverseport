@@ -57,6 +57,9 @@ is read and what is only reported.
 
 To localize a project, follow [Translate a small Godot game](guides/games/translate-a-game.md).
 
+To have a whole build examined in one resumable call, with every finding traced to a tool, file and offset, see
+[one investigation, start to finish](investigate.md) (`re_investigate`).
+
 For what a build holds besides its engine, the [tool overview](tool-overview.md) lists thirteen readers: source
 maps (`re_sourcemap`), endpoints and keys with credential values redacted (`re_secrets`), rules (`re_rules`),
 components (`re_sbom`), WebAssembly (`re_wasm`), protobuf and other wire formats (`re_wire`), SQLite (`re_sqlite`),

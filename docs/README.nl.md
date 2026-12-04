@@ -118,6 +118,11 @@ voorbeelden staan in [prompts-to-try.md](prompts-to-try.md) (Engels).
   zelfgebouwde voorbeelden getest.
 - `re_archive` en `re_save` lezen het Android-manifest en `resources.arsc` van een `.apk`, de `Info.plist` van een
   `.ipa`, Apple property lists en Steam-`appmanifest`-bestanden.
+- `re_investigate` doet een heel onderzoek in één hervatbare aanroep: het plant de tools die bij de build passen,
+  draait ze binnen een budget, pakt packs uit en onderzoekt de inhoud, en houdt een notitieboek bij waarin elke
+  bevinding de tool, het bestand en de offset noemt. Het plan wordt bewaard, dus een latere aanroep gaat verder
+  waar de vorige stopte; het resultaat is `DOSSIER.md` met de route naar een port
+  ([uitleg](investigate.md)).
 - Dertien tools voor wat er naast de engine in een build zit:
   - `re_sourcemap` schrijft de oorspronkelijke broncode van een webbundel terug uit de source maps.
   - `re_secrets` toont URL's, hosts, sleutels en tokens (waarden van inloggegevens afgeschermd), `re_rules` herkent
@@ -161,7 +166,7 @@ Alles staat in de [changelog](https://github.com/laaielichter/reverseport/blob/m
 
 ## Tools en skills
 
-Eén MCP-server levert de 49 tools van ReversePort; een agent ziet er 51 zonder de diepe-analyse-engine en 73 met.
+Eén MCP-server levert de 50 tools van ReversePort; een agent ziet er 52 zonder de diepe-analyse-engine en 74 met.
 Zie [tool-overview.md](tool-overview.md) en, voor de commandoregel, [cli.md](getting-started/cli.md) (beide Engels).
 
 Setup en de Claude Code-plugin installeren skills, zodat de agent zelf weet welke stap volgt: `reverse-engineer`

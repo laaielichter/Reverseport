@@ -34,6 +34,11 @@ export const documentationSections = [
         route: "/proof-and-memory",
       },
       {
+        text: "One investigation, start to finish",
+        source: "investigate.md",
+        route: "/investigate",
+      },
+      {
         text: "Injection shield",
         source: "injection-shield.md",
         route: "/injection-shield",

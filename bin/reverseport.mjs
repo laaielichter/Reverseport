@@ -21,7 +21,7 @@ const PORT_COMMANDS = new Set([
   'connect', 'skills', 'refs', 'guids', 'strings', 'i18n', 'l10n', 'apicheck', 'api', 'upgrade', 'godot3to4', 'save',
   'savefile', 'shader', 'trace', 'rpgmaker', 'rpgm', 'decode', 'gdc', 'il2cpp', 'sourcemap', 'sourcemaps', 'secrets', 'rules', 'yara',
   'wasm', 'wire', 'protobuf', 'sqlite', 'python', 'pyinstaller', 'pyc', 'lua', 'luac', 'gosym', 'classes', 'rtti', 'demangle', 'addressables',
-  'sbom', 'material', 'materials',
+  'sbom', 'material', 'materials', 'investigate', 'investigation',
 ]);
 // ReversePort's own tools by name (re_scan, port_plan, share_feedback, run_batch, …): answered without the engine.
 const LOCAL_TOOL = /^((re|port)_[a-z_]+|share_feedback|run_batch|set_tool_profile)$/;
@@ -63,6 +63,7 @@ Start
 
 Understand anything (no build needed)
   reverseport scan <folder>          engine + version, languages, entry points — projects and exported games
+  reverseport investigate <path>     one resumable investigation: plans and runs the right tools, notebook with provenance, dossier + port route
   reverseport lookup "<name>"        no files: engine, stack, structure, remakes from public sources (--url, --github)
   reverseport binary <file>          PE/.NET/ELF/Mach-O/wasm/class/dex: packer, installer, compiler, capabilities, version info
   reverseport archive <file>         Godot .pck (also inside .exe), zip/apk/ipa/jar, tar.gz, asar — list or extract

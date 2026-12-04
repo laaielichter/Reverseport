@@ -43,6 +43,9 @@ routes in the main skill and cite their Evidence.
 - `.apk` and `.ipa`: `re_archive` adds the decoded manifest or `Info.plist`.
 - An unknown format with 2+ sample files: `re_struct` returns fields with
   evidence and a Kaitai `.ksy` draft; it is a hypothesis from those samples.
+- A whole build in one resumable call: `re_investigate {path}` plans and runs
+  the tools that fit, keeps findings with tool, file and offset, and writes
+  `DOSSIER.md` with the port route; call again with `id` to go on.
 - What a build holds besides its engine: `re_sourcemap` (web bundle → the
   original sources), `re_secrets` (URLs, hosts, keys; values redacted),
   `re_rules` (known middleware and packers), `re_sbom` (components, versions,
