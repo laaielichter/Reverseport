@@ -9,7 +9,7 @@ import { tempDir, buildPck, buildPe, buildDotNetDll, buildZip, buildAsar, buildW
 
 process.env.REVERSEPORT_HOME = await tempDir('rp-investigate-home-');
 const { callTool, tools } = await import('../src/tools.mjs');
-const { FINDING_KINDS, ACTIONS, investigateTool, investigationId } = await import('../src/investigate.mjs');
+const { FINDING_KINDS, ACTIONS, investigateTool, investigationId, mdCell } = await import('../src/investigate.mjs');
 const { FORMATS, formatTools } = await import('../src/agent.mjs');
 const { shieldValue } = await import('../src/shield.mjs');
 
@@ -537,4 +537,11 @@ test('resume by path: on Windows the same folder spelled with another case or dr
   assert.equal(win('c:\\Games\\Tiny'), win('C:\\games\\TINY\\'));
   assert.match(win('C:\\Games\\Tiny'), /^tiny-[0-9a-f]{6}$/);
   assert.notEqual(investigationId('/games/Tiny', 'linux'), investigationId('/games/tiny', 'linux'), 'case counts where file names have case');
+});
+
+test('a table cell escapes backslashes before pipes, so a Windows path cannot end the cell', () => {
+  assert.equal(mdCell('dir\\sub\\file'), 'dir\\\\sub\\\\file');
+  assert.equal(mdCell('a|b'), 'a\\|b');
+  assert.equal(mdCell('end\\|x'), 'end\\\\\\|x');
+  assert.equal(mdCell('two\nlines'), 'two lines');
 });

@@ -38,6 +38,8 @@ const safeName = (s, n = 50) => String(s).replace(/[^A-Za-z0-9._-]+/g, '_').slic
 /** One line of markdown out of text that may come from the target: no line breaks or control characters, so a file
  * name cannot start a heading or a list item of its own in DOSSIER.md. */
 const md1 = s => String(s ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ');
+/** One line of text for a Markdown table cell: backslashes first, then pipes, so neither can end the cell. */
+export const mdCell = s => md1(s).replace(/[\\|]/g, '\\$&');
 /** A URL path with what looks like a credential masked: a Telegram bot token, a Discord webhook token, or any long
  * segment that mixes letters and digits (a file name with an extension is kept). re_secrets masks the known forms itself; this keeps the notebook safe too. */
 const safeUrlPath = p => String(p ?? '').split('/').map(seg => (/^bot\d{5,}:[A-Za-z0-9_-]{20,}$/.test(seg) || (seg.length >= 24 && /[A-Za-z]/.test(seg) && /\d/.test(seg) && /^[A-Za-z0-9_:+=~-]+$/.test(seg)) ? `[redacted, ${seg.length} chars]` : seg)).join('/');
@@ -579,7 +581,7 @@ async function writeDossier(dir, state) {
   const pending = order(state);
   if (pending.length) L.push('', '## Still planned', '', ...pending.slice(0, 30).map(s => `- ${s.id} \`${s.tool}\`: ${md1(s.why)}`), ...(pending.length > 30 ? [`- … ${pending.length - 30} more`] : []), '', `Resume: \`re_investigate {"id":"${state.id}"}\``);
   L.push('', '## Steps', '', '| Step | Tool | On | Status | Findings | ms |', '| --- | --- | --- | --- | --- | --- |',
-    ...state.steps.filter(s => !['pending', 'deferred'].includes(s.status)).map(s => `| ${s.id} | ${s.tool} | ${md1(rel(s.scope, s.args.file ?? s.args.path)).replace(/\|/g, '\\|')} | ${s.status}${s.error ? ` (${s.error.code})` : ''} | ${s.findings ?? 0}${s.confirmed ? ` (+${s.confirmed} confirmed)` : ''} | ${s.ms ?? ''} |`), '');
+    ...state.steps.filter(s => !['pending', 'deferred'].includes(s.status)).map(s => `| ${s.id} | ${s.tool} | ${mdCell(rel(s.scope, s.args.file ?? s.args.path))} | ${s.status}${s.error ? ` (${s.error.code})` : ''} | ${s.findings ?? 0}${s.confirmed ? ` (+${s.confirmed} confirmed)` : ''} | ${s.ms ?? ''} |`), '');
   const file = path.join(dir, 'DOSSIER.md');
   await fs.writeFile(file, L.join('\n'));
   await writeJson(path.join(dir, 'dossier.json'), { id: state.id, target: state.target, goal: state.goal, status: byStatus.pending ? 'partial' : 'complete', stack, route, limitations, steps: byStatus, findings: rankFindings(state.findings).map(publicFinding) });
