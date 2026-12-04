@@ -39,6 +39,10 @@ Iets gemaakt of geport met ReversePort? [Laat zien wat je hebt gedaan](https://g
   maakte, met het bewijs; waar de imports op wijzen; versie-info, manifest en iconen van een PE; het Android-manifest
   van een `.apk` en de `Info.plist` van een `.ipa`. Alleen herkennen: er wordt niets uitgepakt, ontsleuteld of
   gepatcht.
+- **Wat er in een build zit** — de oorspronkelijke broncode van een webbundel uit de source maps; URL's, hosts,
+  sleutels en tokens, met de waarden van inloggegevens afgeschermd; bibliotheken van derden met versie en licentie
+  als CycloneDX-bestand; WebAssembly-modules, SQLite-databases, protobuf- en MessagePack-berichten; namen en
+  constanten uit PyInstaller-, Lua-, Go-, Rust- en C++-binaries. Alleen lezen, niet decompileren. Zie [Nieuw](#nieuw).
 - **Verkennen** — engine en versie van elk project en elke geëxporteerde build, afhankelijkheden, scènes, klassen en
   signalen in meer dan 30 talen, savebestanden en verschillen tussen twee builds. Ook JS/TS-monorepo's en
   Rust-workspaces.
@@ -130,6 +134,13 @@ voorbeelden staan in [prompts-to-try.md](prompts-to-try.md) (Engels).
 
   De meeste van deze lezers zijn alleen op zelfgebouwde voorbeelden getest.
 
+- De MCP-server biedt de negen workflow-skills van de plugin ook aan als prompts; een client die MCP-prompts toont,
+  kan er zo een starten zonder de plugin.
+- Steviger bij beschadigde en kwaadwillige invoer: een header die meer belooft dan het bestand bevat, geeft een
+  `BAD_FORMAT`-fout in plaats van een crash; uitpakken slaat een onderdeel met een onveilige naam over, met de reden
+  erbij, en schrijft de rest; decompressie stopt bij een grens die de foutmelding noemt; en `re_compare` meldt
+  onderdelen die het niet kon controleren in plaats van ze ongewijzigd te noemen.
+
 **1.23** — `port_draft` vertaalt GDScript naar C# voor Godot C# of Unity als eerste versie; elke regel die een keuze
 vraagt, krijgt `PORT:`. Zie [gdscript-to-csharp.md](gdscript-to-csharp.md) (Engels).
 
@@ -156,7 +167,7 @@ Zie [tool-overview.md](tool-overview.md) en, voor de commandoregel, [cli.md](get
 Setup en de Claude Code-plugin installeren skills, zodat de agent zelf weet welke stap volgt: `reverse-engineer`
 (hoe werkt dit), `build-inspector` (geëxporteerde builds), `rebuild` (nabouwen zonder bestanden), `port-project`,
 `godot-port` en `unity-to-godot` (porten), `port-verify` (de eindcontrole), `proof-case` (bewijs bijhouden) en
-`troubleshoot` (fouten oplossen). De plugin voegt ook de agent `port-architect` en de bewakers-hooks toe.
+`troubleshoot` (fouten oplossen). De MCP-server biedt dezelfde negen skills aan als prompts. De plugin voegt ook de agent `port-architect` en de bewakers-hooks toe.
 `reverseport skills get <naam>` toont de skill die bij jouw versie hoort. Meer in
 [agent-skills.md](agent-skills.md) (Engels).
 

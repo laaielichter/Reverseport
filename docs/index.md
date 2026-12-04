@@ -18,7 +18,7 @@ features:
     details: Connect ReversePort to your coding agent, describe the app or feature you want to understand, and follow the evidence.
     link: /mcp-prompts
   - title: Inspect across formats
-    details: Explore Godot, Unity, Unreal, Ren'Py and GameMaker builds, native binaries, JavaScript and Electron apps, .NET assemblies, Android and iOS packages, firmware, and websites.
+    details: Explore Godot, Unity, Unreal, Ren'Py and GameMaker builds, native binaries, JavaScript and Electron apps, source maps, WebAssembly, SQLite databases, .NET assemblies, Android and iOS packages, firmware, and websites.
     link: /capabilities
   - title: Keep the evidence
     details: Analysis runs locally and returns observations, limitations, and unknowns through the CLI and MCP.
@@ -56,6 +56,12 @@ turn a GDScript file into a C# first draft, see
 is read and what is only reported.
 
 To localize a project, follow [Translate a small Godot game](guides/games/translate-a-game.md).
+
+For what a build holds besides its engine, the [tool overview](tool-overview.md) lists thirteen readers: source
+maps (`re_sourcemap`), endpoints and keys with credential values redacted (`re_secrets`), rules (`re_rules`),
+components (`re_sbom`), WebAssembly (`re_wasm`), protobuf and other wire formats (`re_wire`), SQLite (`re_sqlite`),
+Python and Lua bytecode (`re_python`, `re_lua`), Go, Rust and C++ names (`re_gosym`, `re_classes`), Unity
+Addressables (`re_addressables`) and Unity materials to Godot (`port_material`).
 
 Two things work on every target: [`re_struct`](re-struct.md) works out an unknown binary format from sample
 files, and the [injection shield](injection-shield.md) flags text in a target that is written for the AI agent
