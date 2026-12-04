@@ -55,6 +55,13 @@ const PLACEHOLDER = /^(?:true|false|null|none|nil|undefined|changeme|placeholder
 // { value?, confidence, why, ... }. `plainOnly` detectors do not run on decoded layers.
 const URL_PARTS = /^([a-z0-9+.-]+):\/\/(?:([^@/]*)@)?(\[[0-9a-f:.]+\]|[^:/?#]*)(?::(\d{1,5}))?([/?#].*)?$/i;
 
+// Hosts whose URL path carries the credential itself: (lead)(secret), the secret is masked.
+const PATH_CREDENTIALS = [
+  { host: /^hooks\.slack\.com$/, path: /(\/services\/)([^?#]+)/, why: 'Slack incoming-webhook URL' },
+  { host: /^api\.telegram\.org$/, path: /(\/(?:file\/)?bot\d{3,}:)([A-Za-z0-9_-]{20,})/, why: 'Telegram bot URL with its bot token' },
+  { host: /^(?:(?:canary|ptb)\.)?discord(?:app)?\.com$/, path: /(\/api\/(?:v\d+\/)?webhooks\/\d+\/)([A-Za-z0-9_-]{20,})/, why: 'Discord webhook URL with its token' },
+];
+
 function checkUrl(match) {
   const value = match.replace(/[.,;:!?)\]}'"]+$/, '').slice(0, 2000);
   const m = URL_PARTS.exec(value);
@@ -70,11 +77,13 @@ function checkUrl(match) {
     const password = rest.join(':');
     if (password) { out.masked = value.replace(`${user}:${password}@`, `${user}:${redact(password)}@`); out.confidence = 'high'; out.why = 'URL that carries a user name and password'; }
   }
-  // Credentials that travel in the URL itself: Slack webhook paths and key/token/signature query values.
-  const hidden = host === 'hooks.slack.com'
-    ? value.replace(/(\/services\/)(.+)$/, (all, lead, rest) => lead + redact(rest))
+  // Credentials that travel in the URL itself: Slack webhook paths, Telegram bot tokens and Discord webhook tokens in
+  // the path, and key/token/signature query values. The path is masked too, since hosts list it.
+  const inPath = PATH_CREDENTIALS.find(p => p.host.test(host) && p.path.test(pathPart));
+  const hidden = inPath
+    ? value.replace(inPath.path, (all, lead, secret) => lead + redact(secret))
     : value.replace(/([?&][A-Za-z0-9_.-]{0,30}(?:key|token|secret|password|passwd|signature|sig|auth)=)([^&#]{6,})/gi, (all, lead, secret) => lead + redact(secret));
-  if (hidden !== value) { out.masked = (out.masked ?? value) === value ? hidden : out.masked; out.why = host === 'hooks.slack.com' ? 'Slack incoming-webhook URL' : 'URL with a credential in its query'; if (host === 'hooks.slack.com') out.path = '/services/[redacted]'; }
+  if (hidden !== value) { out.masked = (out.masked ?? value) === value ? hidden : out.masked; out.why = inPath ? inPath.why : 'URL with a credential in its query'; if (inPath) out.path = cap(pathPart.replace(inPath.path, (all, lead) => `${lead}[redacted]`)); }
   if (isNoiseHost(host) || NOISE_PATH.test(pathPart)) { out.noise = true; out.why = 'schema, licence or certificate URL (noise)'; }
   return out;
 }

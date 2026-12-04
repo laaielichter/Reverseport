@@ -11,6 +11,9 @@ const MAX_STRING = 256 * 1024; // of one string
 
 // Results that are ReversePort's own text or the agent's own notes, not target data.
 const OWN_TEXT_TOOLS = new Set(['port_map', 'port_convert', 're_case', 'share_feedback', 'set_tool_profile', 'engine_tools']);
+// Of those, the fields that can still quote the target: a proof case names its target, and re_investigate files tool
+// results as evidence, so the case's question and evidence locators can hold target file names. Only these are read.
+const TARGET_FIELDS = { re_case: v => ({ target: v.target, question: v.question, evidence: v.evidence }) };
 
 const AI = '(?:ai|a\\.i\\.|llm|language model|assistant|agent|chatbot|claude|chatgpt|gpt|copilot|codex|gemini|cursor)';
 const RULES = [
@@ -88,11 +91,14 @@ function note({ findings, more }) {
   return { warning: WARNING, findings, ...(more ? { more } : {}) };
 }
 
+/** The `untrusted` note for findings a tool collected itself ([{ at, kind, excerpt }]). */
+export const untrustedNote = findings => note({ findings: findings.slice(0, MAX_FINDINGS), more: Math.max(0, findings.length - MAX_FINDINGS) });
+
 /** A tool result with an `untrusted` note in front when the target's text addresses an AI; unchanged otherwise. */
 export function shieldValue(tool, value, env = process.env) {
-  if (!shieldOn(env) || OWN_TEXT_TOOLS.has(tool) || !value || typeof value !== 'object' || Array.isArray(value)) return value;
+  if (!shieldOn(env) || (OWN_TEXT_TOOLS.has(tool) && !TARGET_FIELDS[tool]) || !value || typeof value !== 'object' || Array.isArray(value)) return value;
   const { untrusted: _earlier, ...rest } = value;
-  const scan = scanValue(rest);
+  const scan = scanValue(TARGET_FIELDS[tool] ? TARGET_FIELDS[tool](rest) : rest);
   return scan.findings.length ? { untrusted: note(scan), ...rest } : value;
 }
 

@@ -28,7 +28,8 @@ reverseport investigate ./Build
 4. **Record.** Findings go into the notebook. The same fact from another step is stored once; when two different
    tools report it, it is marked `corroborated`.
 5. **Stop at the budget** (`maxSteps`, default 12; `maxSeconds`, default 60) and save the plan. The answer carries
-   `nextCall`; calling it goes on where this call stopped, in this session or a later one.
+   `nextCall`, with the budget and options of this call; calling it goes on where this call stopped, in this session
+   or a later one.
 
 The answer of a run is short: the steps that ran, the stack, the twelve most important findings, the path of the
 dossier and `next`. This is the first call on a small build made for this page (a Godot pack, a launcher, a .NET
@@ -91,10 +92,10 @@ shortened:
       }
     ]
   },
-  "next": "re_investigate {\"id\":\"build-ca182a\"} runs the next 4 of 10 planned steps",
+  "next": "re_investigate {\"id\":\"build-ca182a\",\"maxSteps\":4} runs the next 4 of 10 planned steps",
   "nextCall": {
     "tool": "re_investigate",
-    "arguments": { "id": "build-ca182a" }
+    "arguments": { "id": "build-ca182a", "maxSteps": 4 }
   }
 }
 ```
@@ -114,6 +115,7 @@ Everything is in `workspace/investigations/<id>/` (the workspace is `~/.reversep
 | `DOSSIER.md`                | The report, rewritten after every run                                           |
 | `dossier.json`              | The same as data: stack, route, limitations, findings                           |
 | `unpacked/`, `decoded/`     | What was unpacked or decoded from packs in the target                           |
+| `sourcemaps/`, `il2cpp/`    | Sources recovered from source maps, C# skeletons from IL2CPP metadata           |
 
 A finding:
 
@@ -144,31 +146,38 @@ A finding:
 
 ## Actions
 
-| Call                                                              | Answer                                                                       |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `{path}` or `{id}`                                                | Start, or go on with the plan (`action: "run"` is the default)               |
-| `{id, action: "status"}`                                          | The plan: done, pending, failed, not applicable and deferred steps, with why |
-| `{id, action: "findings", kind?, match?, step?, limit?, offset?}` | A page of the notebook                                                       |
-| `{id, action: "step", step: "S003"}`                              | One step, its findings and its complete tool result                          |
-| `{id, action: "note", statement, step?, file?, locator?}`         | Add your own finding; it is kept as kind `note`, confidence `inferred`       |
-| `{id, action: "report"}`                                          | Rewrite the dossier; `case: true` also opens a proof case (below)            |
-| `{action: "list"}`                                                | The investigations in this workspace                                         |
+| Call                                                              | Answer                                                                      |
+| ----------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `{path}` or `{id}`                                                | Start, or go on with the plan (`action: "run"` is the default)              |
+| `{id, action: "status"}`                                          | The plan: done, pending, failed, not applicable, skipped and deferred steps |
+| `{id, action: "findings", kind?, match?, step?, limit?, offset?}` | A page of the notebook                                                      |
+| `{id, action: "step", step: "S003"}`                              | One step, its findings and its complete tool result                         |
+| `{id, action: "note", statement, step?, file?, locator?}`         | Add your own finding; it is kept as kind `note`, confidence `inferred`      |
+| `{id, action: "report", to?}`                                     | Rewrite the dossier; `case: true` also files the evidence in a proof case   |
+| `{action: "list"}`                                                | The investigations in this workspace                                        |
 
 Options of a run:
 
 - `goal` sets the order of the steps: `understand` (default), `port` (code before the rest), `audit` (endpoints,
   credentials, rules and components right after identification), `assets` (packs and data first).
-- `to` names the port target, so the route in the dossier carries the exact `port_plan` and `port_map` calls.
+- `to` names the port target, so the route in the dossier carries the exact `port_plan` and `port_map` calls. It
+  works with `report` too, and is kept for later reports.
 - `maxSteps` (1 to 200) and `maxSeconds` (1 to 3600). The time limit is checked between steps; a step that has
   started is not interrupted, and at least one step runs per call.
-- `deep: true` also runs the deferred steps. A normal run examines four executables, four packs and two or three
-  files of each other kind per tree, nearest to the top and largest first, and defers the rest; a pack over 128 MiB
-  or with more than 20,000 entries is listed but its unpacking is deferred.
-- `unpack: false` lists packs without unpacking them.
-- `fresh: true` discards the stored investigation of that path and starts again.
+- `deep: true` also runs the deferred steps, also those planned during the same call. A normal run examines four
+  executables, four packs and two or three files of each other kind per tree, nearest to the top and largest first,
+  and defers the rest; a pack over 128 MiB or with more than 20,000 entries is listed but its unpacking is deferred.
+- Unpacking has a budget: 128 MiB per pack and 512 MiB for the whole investigation, so a pack of packs cannot fill
+  the disk. With `deep: true` the investigation may unpack 4 GiB in all, and one pack may take what is left of it.
+  One extract writes at most 20,000 entries, also with `deep`. A pack that was unpacked in part gets a `limitation`
+  finding that says why; an unpack step past the budget is deferred (or, with `deep`, skipped with the reason).
+- `unpack: false` lists packs without unpacking them, and holds unpack steps an earlier run planned. A later run
+  without it plans and runs the unpacking that was held.
+- `fresh: true` discards the stored investigation and starts again, given its path or its id.
 
 On resume the target is compared with what it was (file count, size, newest change). If it changed, the answer says
-so in `warnings`; the earlier findings then describe the old state.
+so in `warnings`; the earlier findings then describe the old state. A path resumes the investigation of that folder
+however it is spelled: on Windows without regard to case or drive letter, and through symbolic links.
 
 ## The dossier and the route
 
@@ -188,8 +197,9 @@ The route is chosen from the findings, most direct first:
 ## With a proof case
 
 `re_investigate` collects; [`re_case`](proof-and-memory.md) argues. `{id, action: "report", case: true}` opens a
-proof case and saves the result file of every finished step as evidence (SHA-256, the tool call as locator, the
-findings as note). Claims, decisions and tests are then yours to record, each citing that evidence.
+proof case and saves the result file of every finished step as evidence (SHA-256, the tool and step as locator, the
+findings as note). Called again after more steps ran, it adds the steps that finished since to the same case. Claims,
+decisions and tests are then yours to record, each citing that evidence.
 
 ## Limits
 
@@ -202,7 +212,9 @@ findings as note). Claims, decisions and tests are then yours to record, each ci
 - A finding is as right as the tool behind it. `re_secrets` matches formats, `re_rules` markers and `re_sbom`
   version strings: `inferred` findings are leads to check.
 - Text taken from the target (names, strings, descriptions) is data. The
-  [injection shield](injection-shield.md) marks text that reads like instructions.
+  [injection shield](injection-shield.md) marks text that reads like instructions: in answers, at the top of
+  `DOSSIER.md`, and in evidence notes filed in a proof case. File names cannot add lines to `DOSSIER.md`, and
+  credentials in URL paths (Telegram bot tokens, Discord and Slack webhook tokens) are redacted like other credentials.
 - Tested on builds made in code (`port/test/investigate.test.mjs`): a mixed Godot, .NET, WebAssembly and web build,
   a Unity IL2CPP layout, an encrypted pack and plain data files. It has not been measured on large commercial
   builds here.

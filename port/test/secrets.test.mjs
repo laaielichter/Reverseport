@@ -150,6 +150,21 @@ test('URLs with credentials inside are masked', async () => {
   assert.equal(open.hits.items.some(h => h.value.includes('Sup3rS3cretPw')), true);
 });
 
+test('tokens in URL paths are masked in the hit and in the host table: Telegram bot, Discord webhook', async () => {
+  const bot = ['AAH', 'dqTcvCH1vGWJxfSeofSAs0K5PALDsawQ'].join(''), hook = ['Zx9', '_testWebhookToken0123456789abcdef'].join('');
+  const file = await put('pathcreds.js', `a("https://api.telegram.org/bot123456789:${bot}/sendMessage")\nb("https://discord.com/api/webhooks/112233445566778899/${hook}")\n`);
+  const r = await secretsTool({ path: file, kinds: ['url'] });
+  const tg = r.hits.items.find(h => h.host === 'api.telegram.org'), dc = r.hits.items.find(h => h.host === 'discord.com');
+  assert.equal(tg.value, `https://api.telegram.org/bot123456789:${redact(bot)}/sendMessage`);
+  assert.deepEqual([tg.redacted, tg.why], [true, 'Telegram bot URL with its bot token']);
+  assert.equal(dc.value, `https://discord.com/api/webhooks/112233445566778899/${redact(hook)}`);
+  assert.deepEqual(r.hosts.items.find(h => h.host === 'api.telegram.org').paths, ['/bot123456789:[redacted]/sendMessage']);
+  assert.deepEqual(r.hosts.items.find(h => h.host === 'discord.com').paths, ['/api/webhooks/112233445566778899/[redacted]']);
+  assert.ok(!JSON.stringify(r).includes(bot) && !JSON.stringify(r).includes(hook));
+  const open = await secretsTool({ path: file, kinds: ['url'], reveal: true });
+  assert.ok(open.hits.items.some(h => h.value.includes(bot)), 'reveal shows them');
+});
+
 test('UTF-16LE and base64 layers', async () => {
   const wideUrl = 'https://telemetry.wide-game.net/report';
   const hidden = `{"endpoint":"https://hidden.b64-game.net/config","key":"${FAKE.aws}"}`;
