@@ -426,7 +426,7 @@ test('MCP: an engine that never answers does not hold up initialize, and ping an
 });
 
 test('MCP: a slow engine arrives later with tools/list_changed; a call to it meanwhile waits for it', async () => {
-  const s = session({ REVERSEPORT_ENGINE_COMMAND: JSON.stringify([process.execPath, '-e', `setTimeout(() => import(${JSON.stringify(FAKE)}), 2500)`]), REVERSEPORT_ENGINE_WAIT_MS: '100' });
+  const s = session({ REVERSEPORT_ENGINE_COMMAND: JSON.stringify([process.execPath, '-e', 'setTimeout(() => import(process.env.RP_TEST_ENGINE), 2500)']), RP_TEST_ENGINE: FAKE, REVERSEPORT_ENGINE_WAIT_MS: '100' });
   try {
     const init = await s.call(1, 'initialize', INIT);
     assert.ok(init.result.capabilities.prompts, 'what the engine will bring is advertised');
