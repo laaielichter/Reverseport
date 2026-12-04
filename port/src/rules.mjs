@@ -493,20 +493,40 @@ function buildAutomaton(patterns) {
 }
 
 // ---------------------------------------------------------------- matching
-function forward(buf, tokens, k, pos) {
+// Jumps are tried shortest first. A (token, position) pair that failed once fails again, so it is remembered:
+// without that, k jumps of up to n bytes each cost n^k tries.
+function forward(buf, tokens, k, pos, failed = new Set()) {
   for (; k < tokens.length; k++) {
     const t = tokens[k];
-    if (t.min !== undefined) { for (let j = t.min; j <= t.max; j++) { const r = forward(buf, tokens, k + 1, pos + j); if (r >= 0) return r; } return -1; }
+    if (t.min !== undefined) {
+      for (let j = t.min; j <= t.max; j++) {
+        const key = (pos + j) * tokens.length + k + 1;
+        if (failed.has(key)) continue;
+        const r = forward(buf, tokens, k + 1, pos + j, failed);
+        if (r >= 0) return r;
+        failed.add(key);
+      }
+      return -1;
+    }
     if (pos >= buf.length || (buf[pos] & t.m) !== t.v) return -1;
     pos++;
   }
   return pos;
 }
 /** Match tokens[k], tokens[k-1], … 0 so that they end just before `pos`; returns the start or -1. */
-function backward(buf, tokens, k, pos) {
+function backward(buf, tokens, k, pos, failed = new Set()) {
   for (; k >= 0; k--) {
     const t = tokens[k];
-    if (t.min !== undefined) { for (let j = t.min; j <= t.max; j++) { const r = backward(buf, tokens, k - 1, pos - j); if (r >= 0) return r; } return -1; }
+    if (t.min !== undefined) {
+      for (let j = t.min; j <= t.max; j++) {
+        const key = (pos - j) * tokens.length + k; // (token k - 1, position pos - j), offset by one like forward
+        if (failed.has(key)) continue;
+        const r = backward(buf, tokens, k - 1, pos - j, failed);
+        if (r >= 0) return r;
+        failed.add(key);
+      }
+      return -1;
+    }
     pos--;
     if (pos < 0 || (buf[pos] & t.m) !== t.v) return -1;
   }

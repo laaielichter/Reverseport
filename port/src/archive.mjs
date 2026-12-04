@@ -324,7 +324,7 @@ async function describeGzip(abs, size, head, inner) {
   return {
     format: 'gzip', inner: { name, format: what.id, description: what.name }, entries: [{ path: name, size: isize, compressedSize: size, gunzip: true }],
     note: 'A gzip file holds one compressed file, not a file list.',
-    next: `This is one gzip-compressed file (${what.name}), not an archive: call re_archive {file, action: "extract"} to unpack it, then run re_identify (or re_archive, when it is an archive itself) on the unpacked file.`,
+    next: `This is one gzip-compressed file (${what.name}), not an archive: call re_archive {file, action: "extract"} to unpack it, then run re_probe (or re_archive, when it is an archive itself) on the unpacked file.`,
   };
 }
 

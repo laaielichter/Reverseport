@@ -76,14 +76,18 @@ function checkUrl(match) {
     const [user, ...rest] = m[2].split(':');
     const password = rest.join(':');
     if (password) { out.masked = value.replace(`${user}:${password}@`, `${user}:${redact(password)}@`); out.confidence = 'high'; out.why = 'URL that carries a user name and password'; }
+  } else if (m[2] && m[2].length >= 20) {
+    // A long user part without a password is a token (https://<token>@github.com/…), not a user name.
+    out.masked = value.replace(`${m[2]}@`, `${redact(m[2])}@`); out.confidence = 'high'; out.why = 'URL that carries a token as its user name';
   }
   // Credentials that travel in the URL itself: Slack webhook paths, Telegram bot tokens and Discord webhook tokens in
   // the path, and key/token/signature query values. The path is masked too, since hosts list it.
   const inPath = PATH_CREDENTIALS.find(p => p.host.test(host) && p.path.test(pathPart));
+  const base = out.masked ?? value;
   const hidden = inPath
-    ? value.replace(inPath.path, (all, lead, secret) => lead + redact(secret))
-    : value.replace(/([?&][A-Za-z0-9_.-]{0,30}(?:key|token|secret|password|passwd|signature|sig|auth)=)([^&#]{6,})/gi, (all, lead, secret) => lead + redact(secret));
-  if (hidden !== value) { out.masked = (out.masked ?? value) === value ? hidden : out.masked; out.why = inPath ? inPath.why : 'URL with a credential in its query'; if (inPath) out.path = cap(pathPart.replace(inPath.path, (all, lead) => `${lead}[redacted]`)); }
+    ? base.replace(inPath.path, (all, lead, secret) => lead + redact(secret))
+    : base.replace(/([?&][A-Za-z0-9_.-]{0,30}(?:key|token|secret|password|passwd|signature|sig|auth|jwt)=)([^&#]{6,})/gi, (all, lead, secret) => lead + redact(secret));
+  if (hidden !== base) { out.masked = hidden; out.why = inPath ? inPath.why : 'URL with a credential in its query'; if (inPath) out.path = cap(pathPart.replace(inPath.path, (all, lead) => `${lead}[redacted]`)); }
   if (isNoiseHost(host) || NOISE_PATH.test(pathPart)) { out.noise = true; out.why = 'schema, licence or certificate URL (noise)'; }
   return out;
 }
@@ -170,6 +174,11 @@ const DETECTORS = [
   { kind: 'email', re: /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63}){0,4}\.[A-Za-z]{2,24}(?![A-Za-z0-9])/g, check: checkEmail },
   { kind: 'high_entropy', re: /(?<![A-Za-z0-9+/_=-])[A-Za-z0-9+/_-]{32,256}={0,2}(?![A-Za-z0-9+/_=-])/g, check: checkEntropy, plainOnly: true },
 ];
+
+// Fixed-format credentials (keys, tokens, JWTs) can sit inside other hits: a URL, an endpoint or an e-mail address.
+// Without reveal they are masked there too, so a credential never shows in full in any hit.
+const TOKEN_FORMATS = DETECTORS.filter(d => ['aws_access_key', 'google_api_key', 'github_token', 'gitlab_token', 'slack_token', 'stripe_key', 'sendgrid_key', 'jwt'].includes(d.kind) && !d.re.source.startsWith('https')).map(d => d.re);
+const maskTokens = text => TOKEN_FORMATS.reduce((t, re) => t.replace(re, found => redact(found)), text);
 
 // ---------------------------------------------------------------- layers
 const printable = b => (b >= 0x20 && b <= 0x7e) || b === 9;
@@ -435,7 +444,8 @@ export async function secretsTool({ path: target, kinds, reveal = false, match, 
     if (h.kind === 'url' && h.host) {
       const entry = hosts.get(h.host) ?? { host: cap(h.host), urls: 0, paths: [], ...(h.noise ? { noise: true } : {}) };
       entry.urls++;
-      if (entry.paths.length < 8 && !entry.paths.includes(h.path)) entry.paths.push(h.path);
+      const shownPath = reveal ? h.path : maskTokens(h.path);
+      if (entry.paths.length < 8 && !entry.paths.includes(shownPath)) entry.paths.push(shownPath);
       hosts.set(h.host, entry);
     }
   }
@@ -443,9 +453,10 @@ export async function secretsTool({ path: target, kinds, reveal = false, match, 
 
   const shape = h => {
     const hidden = !reveal && isSecret(h.kind);
-    const value = hidden ? redact(h.value) : !reveal && h.masked ? cap(h.masked) : cap(h.value.replace(/[\r\n]+/g, ' '));
+    const shown = hidden || reveal ? null : maskTokens(h.masked ?? h.value);
+    const value = hidden ? redact(h.value) : reveal ? cap(h.value.replace(/[\r\n]+/g, ' ')) : cap(shown.replace(/[\r\n]+/g, ' '));
     return {
-      kind: h.kind, value, ...(hidden || (!reveal && h.masked) ? { redacted: true } : {}), file: h.file, offset: h.offset, encoding: h.encoding,
+      kind: h.kind, value, ...(hidden || (shown !== null && shown !== h.value) ? { redacted: true } : {}), file: h.file, offset: h.offset, encoding: h.encoding,
       ...(h.key !== undefined ? { key: `0x${h.key.toString(16).padStart(2, '0')}` } : {}),
       confidence: h.confidence, why: h.why, ...(h.host ? { host: cap(h.host) } : {}), ...(h.count > 1 ? { count: h.count } : {}),
       ...(h.alsoAs.length ? { alsoAs: h.alsoAs } : {}), ...(h.noise ? { noise: true } : {}),

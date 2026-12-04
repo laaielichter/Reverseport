@@ -19,7 +19,7 @@ function page(list, offset, limit) {
   return { total: list.length, offset, shown: items.length, truncated: offset + items.length < list.length, items };
 }
 const SECRET = /AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|-----BEGIN [A-Z ]*PRIVATE KEY-----|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/;
-/** Text from the target is data: cut long strings, and show secrets as first 4 chars + length + hash prefix. */
+/** Text from the target is data: cut long strings, and show secrets as first 4 chars + length + a per-run id. */
 function showText(s) {
   if (SECRET.test(s)) return `[redacted secret: ${s.slice(0, 4)}… ${s.length} chars, id ${fingerprint(Buffer.from(s))}]`;
   return s.length > TEXT_CAP ? `${s.slice(0, TEXT_CAP)}… (+${s.length - TEXT_CAP} chars)` : s;

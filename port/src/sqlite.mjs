@@ -260,6 +260,23 @@ const TYPE_END = new Set(['CONSTRAINT', 'PRIMARY', 'NOT', 'NULL', 'UNIQUE', 'CHE
 const TABLE_CONSTRAINT = new Set(['CONSTRAINT', 'PRIMARY', 'UNIQUE', 'CHECK', 'FOREIGN']);
 const joinTokens = tokens => tokens.map(t => (t.kind === 'string' ? `'${t.text}'` : t.text)).join(' ').replace(/\s*\(\s*/g, '(').replace(/\s*\)/g, ')').replace(/\s*,\s*/g, ',');
 
+/** The value a literal DEFAULT gives the rows written before ALTER TABLE ADD COLUMN (SQLite fills them in on read). */
+function defaultLiteral(tokens) {
+  let t = tokens;
+  while (t.length >= 2 && t[0].text === '(' && t[0].kind === 'punct' && t.at(-1).text === ')' && t.at(-1).kind === 'punct') t = t.slice(1, -1);
+  if (t.length === 1 && t[0].kind === 'string') return t[0].text;
+  if (t.length === 2 && t[0].kind === 'word' && /^x$/i.test(t[0].text) && t[1].kind === 'string' && /^(?:[0-9a-f]{2})*$/i.test(t[1].text)) return Buffer.from(t[1].text, 'hex');
+  let text = t.map(x => x.text).join('');
+  if (t.some(x => x.kind !== 'word')) return null;
+  const upper = text.toUpperCase();
+  if (upper === 'TRUE') return 1;
+  if (upper === 'FALSE') return 0;
+  text = text.replace(/^\+/, '');
+  if (/^-?\d+$/.test(text)) { const big = BigInt(text); return big >= BigInt(Number.MIN_SAFE_INTEGER) && big <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(big) : big; }
+  if (/^-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(text) || /^0x[0-9a-f]+$/i.test(text)) return Number(text);
+  return null; // NULL, CURRENT_TIME and expressions
+}
+
 /** Tolerant reading of CREATE TABLE: columns with type and the common constraints, and the table options. */
 function parseCreateTable(sql) {
   const tokens = tokenize(String(sql ?? ''));
@@ -333,6 +350,7 @@ function parseCreateTable(sql) {
           if (d === 0) break;
         }
         column.default = joinTokens(value).slice(0, 80);
+        column.defaultValue = defaultLiteral(value);
       } else if (w === 'AS' || w === 'GENERATED') {
         // A generated column is VIRTUAL (not stored in the record) unless it says STORED.
         column.generated = def.slice(k).some((x, j) => word(k + j) === 'STORED') ? 'stored' : 'virtual';
@@ -497,11 +515,18 @@ function showValue(value) {
   return { bytes: value.fullLength ?? value.length, hex: value.toString('hex', 0, 16) + ((value.fullLength ?? value.length) > 16 ? '…' : ''), kind: blobKind(value) };
 }
 
+const INTEGER_TEXT = /^[-+]?\d+$/;
+
 function matches(cell, op, wanted) {
   if (cell === undefined) cell = null;
   if (Buffer.isBuffer(cell)) return op === '!='; // BLOBs are not compared
   if (op === 'contains') return typeof cell === 'string' && cell.toLowerCase().includes(String(wanted).toLowerCase());
   if (wanted === null || cell === null) return op === '=' ? cell === wanted : op === '!=' ? cell !== wanted : false;
+  if ((typeof cell === 'number' || typeof cell === 'bigint') && INTEGER_TEXT.test(String(wanted).trim()) && (typeof cell === 'bigint' || Number.isInteger(cell))) {
+    // Compare whole numbers exactly: past 2^53 a double cannot tell neighbouring 64-bit integers apart.
+    const a = BigInt(cell), b = BigInt(String(wanted).trim());
+    return op === '=' ? a === b : op === '!=' ? a !== b : op === '>' ? a > b : a < b;
+  }
   const numeric = (typeof cell === 'number' || typeof cell === 'bigint') && wanted !== '' && Number.isFinite(Number(wanted));
   const a = numeric ? Number(cell) : String(cell), b = numeric ? Number(wanted) : String(wanted);
   return op === '=' ? a === b : op === '!=' ? a !== b : op === '>' ? a > b : a < b;
@@ -515,6 +540,8 @@ async function* tableRows(db, table, stats, cap) {
       const record = decodeRecord(data, db.header.encodingCode);
       if (record.incomplete && complete) db.warn(`rowid ${cell.rowid} on page ${cell.page}: the record is shorter than its header says`);
       const alias = table.stored.findIndex(c => c.rowidAlias);
+      // A record shorter than the column list was written before ALTER TABLE ADD COLUMN: the missing columns read as their DEFAULT.
+      if (!record.incomplete) for (let i = record.values.length; i < table.stored.length; i++) record.values[i] = table.stored[i].defaultValue ?? null;
       if (alias >= 0 && (record.values[alias] === null || record.values[alias] === undefined)) record.values[alias] = cell.rowid; // stored as NULL
       yield { rowid: cell.rowid, values: record.values, cell, partial: !complete || undefined };
     }
