@@ -19,5 +19,9 @@ The Claude Code plugin also adds the `port-architect` agent, which runs a whole 
 [guard hooks](proof-and-memory.md) that ask before a tool attaches to a program and stop a "done" while a proof
 case fails its check.
 
+The MCP server also lists these nine skills as prompts (`prompts/list`), with or without the deep-analysis engine.
+Each prompt takes one optional `request` argument, so a client that shows MCP prompts can start a workflow without
+the plugin.
+
 A skill copied into an agent's folder can be older than the installed tool. `reverseport skills` lists the skills of
 the version you have and `reverseport skills get <name>` prints the matching guide.
