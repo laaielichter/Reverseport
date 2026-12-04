@@ -96,6 +96,8 @@ const isGuid = k => typeof k === 'string' && /^[0-9a-f]{32}$/.test(k);
 const shortType = t => (t && typeof t.m_ClassName === 'string' ? t.m_ClassName.split('.').pop() : null);
 const hostOf = url => { try { return new URL(url).host; } catch { return null; } };
 
+const MAX_BUNDLES_PER_ASSET = 32;
+
 /** Build the model the answers are cut from: assets, bundles, labels, providers. */
 function buildModel(catalog, catalogFile, warnings) {
   const { keys, buckets, entries, extra, declaredKeys } = decodeCatalog(catalog);
@@ -132,12 +134,25 @@ function buildModel(catalog, catalogFile, warnings) {
     bundles.push(b); bundleByEntry.set(r.index, b);
   }
   // An asset's dependency key is a bucket whose entries are the bundles to load: its own bundle first, then that bundle's dependencies.
-  const bundlesOf = r => (r.entry.dependencyKey >= 0 ? (buckets[r.entry.dependencyKey] ?? []).map(i => bundleByEntry.get(i)).filter(Boolean) : []);
+  // One shared, deduplicated and capped list per dependency key: a crafted bucket repeated across many assets must not cost assets x bucket size.
+  const byKey = new Map();
+  const bundlesOf = r => {
+    const k = r.entry.dependencyKey;
+    if (!(k >= 0)) return { list: [], names: [], total: 0 };
+    let hit = byKey.get(k);
+    if (!hit) {
+      const seen = new Set(), list = [];
+      for (const i of buckets[k] ?? []) { const b = bundleByEntry.get(i); if (b && !seen.has(b)) { seen.add(b); list.push(b); } }
+      hit = { list, names: list.slice(0, MAX_BUNDLES_PER_ASSET).map(b => b.name), total: list.length };
+      byKey.set(k, hit);
+    }
+    return hit;
+  };
   const assets = [], labelMembers = new Map();
   for (const r of rows) {
     if (r.isBundle) continue;
     const own = bundlesOf(r);
-    if (own[0]) own[0].assets++;
+    if (own.list[0]) own.list[0].assets++;
     const isScene = /SceneProvider$/.test(r.provider ?? '') || r.type === 'SceneInstance' || /\.unity$/i.test(r.id ?? '');
     const guid = r.keys.map(k => keys[k]).find(isGuid) ?? null;
     const labels = [];
@@ -148,7 +163,7 @@ function buildModel(catalog, catalogFile, warnings) {
       if (!labelMembers.has(key)) labelMembers.set(key, new Set());
       labelMembers.get(key).add(r.id ?? `#${r.index}`);
     }
-    assets.push({ address: cut(typeof r.primaryKey === 'string' ? r.primaryKey : r.primaryKey === undefined ? null : String(r.primaryKey)), internalId: cut(r.id), type: r.type, ...(guid ? { guid } : {}), ...(labels.length ? { labels: labels.map(l => cut(l, 120)) } : {}), bundles: own.map(b => b.name), ...(isScene ? { scene: true } : {}), provider: r.provider?.split('.').pop() ?? null, entry: r.index });
+    assets.push({ address: cut(typeof r.primaryKey === 'string' ? r.primaryKey : r.primaryKey === undefined ? null : String(r.primaryKey)), internalId: cut(r.id), type: r.type, ...(guid ? { guid } : {}), ...(labels.length ? { labels: labels.map(l => cut(l, 120)) } : {}), bundles: own.names, ...(own.total > own.names.length ? { bundleCount: own.total } : {}), ...(isScene ? { scene: true } : {}), provider: r.provider?.split('.').pop() ?? null, entry: r.index });
   }
   // A string key that is some entry's primary key is an address, not a label.
   const addresses = new Set(rows.filter(r => typeof r.primaryKey === 'string').map(r => r.primaryKey));
@@ -167,7 +182,9 @@ function buildModel(catalog, catalogFile, warnings) {
       if (skipped.length < 20) skipped.push({ file: b.file, reason: 'unsafe path' });
     }
   }
-  const providers = providerIds.map((id, i) => ({ provider: cut(String(id)), entries: entries.filter(e => e.provider === i).length, index: i }));
+  const perProvider = new Map();
+  for (const e of entries) perProvider.set(e.provider, (perProvider.get(e.provider) ?? 0) + 1);
+  const providers = providerIds.map((id, i) => ({ provider: cut(String(id)), entries: perProvider.get(i) ?? 0, index: i }));
   // The same asset path whose containing bundle differs between entries is packed twice.
   const homes = new Map();
   for (const a of assets) { if (!a.internalId || !a.bundles.length) continue; if (!homes.has(a.internalId)) homes.set(a.internalId, new Set()); homes.get(a.internalId).add(a.bundles[0]); }

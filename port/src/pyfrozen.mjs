@@ -22,7 +22,7 @@ function page(list, offset, limit) {
   return { total: list.length, offset, shown: items.length, truncated: offset + items.length < list.length, items };
 }
 const SECRET = /AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|-----BEGIN [A-Z ]*PRIVATE KEY-----|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/;
-/** Text from the target is data: cut long strings, and show secrets as first 4 chars + length + hash prefix. */
+/** Text from the target is data: cut long strings, and show secrets as first 4 chars + length + a per-run id. */
 function showText(s) {
   if (SECRET.test(s)) return `[redacted secret: ${s.slice(0, 4)}… ${s.length} chars, id ${fingerprint(Buffer.from(s))}]`;
   return s.length > TEXT_CAP ? `${s.slice(0, TEXT_CAP)}… (+${s.length - TEXT_CAP} chars)` : s;
@@ -197,6 +197,7 @@ function readCodeObject(buf, version) {
 function walkCode(root) {
   const out = [];
   const seen = new Set();
+  const scanned = new Set(); // marshal back-references share containers: walk each one once, not once per path to it
   (function visit(code, parentPath, depth) {
     if (seen.has(code) || out.length >= 100000 || depth > 100) return;
     seen.add(code);
@@ -205,9 +206,11 @@ function walkCode(root) {
     out.push({ code, path: pathName, depth });
     (function scan(v, d) {
       if (d > 8) return;
-      if (isCode(v)) visit(v, pathName, depth + 1);
-      else if (Array.isArray(v)) for (const x of v) scan(x, d + 1);
-      else if (v && typeof v === 'object' && Array.isArray(v.items)) for (const x of v.items) scan(x, d + 1);
+      if (isCode(v)) { visit(v, pathName, depth + 1); return; }
+      const items = Array.isArray(v) ? v : v && typeof v === 'object' && Array.isArray(v.items) ? v.items : null;
+      if (!items || scanned.has(items)) return;
+      scanned.add(items);
+      for (const x of items) scan(x, d + 1);
     })(code.consts, 0);
   })(root, '', 0);
   return out;
@@ -242,12 +245,14 @@ function describeCode({ code, path: where, depth }, { constants = 12 } = {}) {
   };
 }
 
-/** Collect string constants from a constants value (tuples and frozensets included, code objects excluded). */
-function stringsOf(v, out, depth = 0) {
+/** Collect string constants from a constants value (tuples and frozensets included, code objects excluded). `seen` holds the containers already walked. */
+function stringsOf(v, out, seen, depth = 0) {
   if (depth > 6) return;
-  if (typeof v === 'string') out.push(v);
-  else if (Array.isArray(v)) for (const x of v) stringsOf(x, out, depth + 1);
-  else if (v && typeof v === 'object' && !isCode(v) && Array.isArray(v.items)) for (const x of v.items) stringsOf(x, out, depth + 1);
+  if (typeof v === 'string') { out.push(v); return; }
+  const items = Array.isArray(v) ? v : v && typeof v === 'object' && !isCode(v) && Array.isArray(v.items) ? v.items : null;
+  if (!items || seen.has(items)) return;
+  seen.add(items);
+  for (const x of items) stringsOf(x, out, seen, depth + 1);
 }
 
 // ------------------------------------------------------------------------------------------------ .pyc
@@ -289,11 +294,11 @@ function loadCode(buf, versionHint) {
 function codeFacts(loaded) {
   const nodes = walkCode(loaded.code);
   const filename = asText(loaded.code.filename);
-  const names = new Set(), strings = [], seenText = new Set(), definitions = [];
+  const names = new Set(), strings = [], seenText = new Set(), definitions = [], walked = new Set();
   for (const n of nodes) {
     for (const name of textList(n.code.names)) names.add(name);
     const found = [];
-    stringsOf(n.code.consts, found);
+    stringsOf(n.code.consts, found, walked);
     for (const s of found) if (s && !seenText.has(s)) { seenText.add(s); strings.push({ text: s, in: n.path, offset: n.code.offset }); }
     if (n.depth > 0) definitions.push({ name: asText(n.code.qualname) ?? n.path.split('/').slice(1).join('.'), firstLine: n.code.firstlineno, offset: n.code.offset });
   }
