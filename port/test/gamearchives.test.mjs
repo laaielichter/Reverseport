@@ -340,7 +340,12 @@ test('Quake .pak: list and extract, subfolder entry; escaping entry refused; bad
   for (const [name, data] of Object.entries(files)) assert.deepEqual(await fs.readFile(path.join(dir, 'out', name)), data);
   // An entry that escapes the output folder is refused, and nothing is written outside it.
   const evil = await buildQuakePak(dir, { 'good.txt': Buffer.from('ok'), '../evil.txt': Buffer.from('x') });
-  await assert.rejects(archiveTool({ file: evil.file, action: 'extract', out: path.join(dir, 'evil-out') }), /unsafe path/i);
+  // The safe entry is still extracted; the unsafe one is skipped with the reason.
+  const refused = await archiveTool({ file: evil.file, action: 'extract', out: path.join(dir, 'evil-out') });
+  assert.deepEqual(refused.files.map(f => f.path), ['good.txt']);
+  assert.deepEqual(refused.skipped.map(s => s.path), ['../evil.txt']);
+  assert.match(refused.skipped[0].reason, /unsafe name/i);
+  assert.equal(await fs.readFile(path.join(dir, 'evil-out', 'good.txt'), 'utf8'), 'ok');
   await assert.rejects(fs.readFile(path.join(dir, 'evil.txt')));
   // A directory that points outside the file is BAD_FORMAT, not a silent empty listing.
   const bad = Buffer.from(await fs.readFile(file));

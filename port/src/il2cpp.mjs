@@ -6,8 +6,8 @@
 // native code: re_binary). Encrypted or obfuscated metadata (wrong magic, unreadable string table) is reported.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { RPError, requireFile, limit } from './util.mjs';
-import { workspaceDir } from './workspace.mjs';
+import { RPError, requireFile, limit, sha256, parsing } from './util.mjs';
+import { workspaceDir, safeFileName, safeJoin, extractionName } from './workspace.mjs';
 
 const MAGIC = 0xfab11baf;
 
@@ -107,7 +107,7 @@ export function skeleton(meta, { includeSystem = false } = {}) {
     if (!byAsm.has(t.assembly)) byAsm.set(t.assembly, []);
     byAsm.get(t.assembly).push(t);
   }
-  const files = [];
+  const files = [], used = new Set();
   for (const [asm, list] of byAsm) {
     const lines = [`// ${asm}: names recovered by ReversePort re_il2cpp from global-metadata.dat. Bodies are not in the metadata.`, ''];
     const byNs = new Map();
@@ -123,30 +123,47 @@ export function skeleton(meta, { includeSystem = false } = {}) {
       }
       if (ns) lines.push('}', '');
     }
-    files.push({ name: `${asm.replace(/\.dll$/i, '')}.cs`, text: lines.join('\n'), types: list.length });
+    // The assembly name comes from the game's metadata: it becomes one safe file name, never a path.
+    const wanted = `${String(asm ?? '').replace(/\.dll$/i, '')}.cs`;
+    let { name, changed } = safeFileName(wanted, 'assembly.cs');
+    for (let n = 2, first = name; used.has(name.toLowerCase()); n++) { name = first.replace(/\.cs$/, `~${n}.cs`); changed = true; }
+    used.add(name.toLowerCase());
+    files.push({ name, text: lines.join('\n'), types: list.length, ...(changed ? { assembly: String(asm) } : {}) });
   }
   return files;
 }
 
+/** The game's folder name for a metadata file: the first folder above the fixed Metadata / il2cpp_data levels. */
+function gameFolder(abs) {
+  let dir = path.dirname(abs);
+  while (/^(metadata|il2cpp_?data|il2cppdata|managed|resources)$/i.test(path.basename(dir)) && path.dirname(dir) !== dir) dir = path.dirname(dir);
+  return path.basename(dir) || 'game';
+}
+
 export async function il2cppTool({ file, out, match, includeSystem = false, limit: max = 400 } = {}) {
   if (!file) throw new RPError('INVALID_ARGUMENT', 'file is required: global-metadata.dat (in <Game>_Data/il2cpp_data/Metadata/ or Il2CppData/Metadata in WebGL).');
-  const { abs } = await requireFile(file);
-  const meta = parseMetadata(await fs.readFile(abs));
+  const { abs, size } = await requireFile(file);
+  const meta = await parsing('global-metadata.dat', async () => parseMetadata(await fs.readFile(abs)));
   const q = match ? String(match).toLowerCase() : null;
   const gameTypes = meta.types.filter(t => t.name && !t.name.startsWith('<') && (includeSystem || !SYSTEM_ASM.test(t.assembly ?? '')));
   const shown = gameTypes.filter(t => !q || `${t.namespace}.${t.name} ${t.methods.join(' ')}`.toLowerCase().includes(q));
   const unityCallbacks = ['Awake', 'Start', 'Update', 'FixedUpdate', 'LateUpdate', 'OnEnable', 'OnDisable', 'OnDestroy', 'OnTriggerEnter', 'OnCollisionEnter', 'OnTriggerEnter2D', 'OnCollisionEnter2D'];
   const behaviours = gameTypes.filter(t => t.methods.some(m => unityCallbacks.includes(m))).map(typeName);
   const files = skeleton(meta, { includeSystem });
-  const dir = out ? path.resolve(out) : path.join(await workspaceDir('il2cpp'), path.basename(path.dirname(path.dirname(abs))) || 'game');
+  // Default folder: named after the game folder and unique per metadata file, so two games never share one.
+  const dir = out ? path.resolve(out) : await workspaceDir('il2cpp', extractionName(gameFolder(abs), sha256(`${abs}:${size}`)));
   await fs.mkdir(dir, { recursive: true });
-  const written = [];
-  for (const f of files) { const p = path.join(dir, f.name); await fs.writeFile(p, f.text); written.push(p); }
+  const written = [], renamed = [];
+  for (const f of files) {
+    const p = safeJoin(dir, f.name);
+    await fs.writeFile(p, f.text); written.push(p);
+    if (f.assembly !== undefined) renamed.push({ assembly: f.assembly, writtenAs: f.name, reason: 'the assembly name in the metadata is not a safe file name (path separators, "..", reserved characters or a duplicate)' });
+  }
   const lit = meta.literals.filter(s => s.length > 1 && s.length < 200);
   return {
     file: abs, metadataVersion: meta.version, assemblies: meta.images.map(i => ({ name: i.name, types: i.typeCount })), types: meta.types.length, gameTypes: gameTypes.length, methods: meta.methodCount,
     behaviours: limit(behaviours, 300), typesMatching: limit(shown.map(t => ({ name: typeName(t), assembly: t.assembly, methods: [...new Set(t.methods)].slice(0, 40) })), max),
-    stringLiterals: { count: meta.literals.length, sample: lit.slice(0, 80) }, written, layout: meta.layout,
+    stringLiterals: { count: meta.literals.length, sample: lit.slice(0, 80) }, written, ...(renamed.length ? { renamed } : {}), layout: meta.layout,
     next: 'The skeleton lists every game class and method name; behaviours are MonoBehaviours (Unity callbacks). Port or rebuild from it with re_blueprint/port_plan; for method bodies, read the native code (GameAssembly.dll / libil2cpp.so / .wasm) with re_binary and the deep-analysis engine, matching names from here.',
   };
 }

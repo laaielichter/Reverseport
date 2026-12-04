@@ -40,20 +40,38 @@ Install the command for regular use with `npm install --global reverseport`, or 
 one tool's full schema. Options are the tool's arguments: `--key value`, with a dot for nested ones
 (`--strings.match "*.dll"`).
 
-| Command                          | Tool         | Options                                                                                                                                                                                   |
-| -------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `struct <folder> [match]`        | `re_struct`  | `--files a.sav,b.sav` instead of a folder; `--maxKB N` KiB of each sample to read (default 1024)                                                                                          |
-| `unreal <file>` (alias `uasset`) | `re_unreal`  | `--match` names, paths or keys; `--limit N` entries per list (default 50)                                                                                                                 |
-| `decode <folder\|file>`          | `re_decode`  | `--out <folder>`; `--limit N`; `--keys '["MENU_START"]'` candidate keys for `.translation` files; GameMaker: `--match <name>` and `--asm` (also write GML assembly for every entry)       |
-| `archive <file>`                 | `re_archive` | `--action extract`, `--match`, `--limit`, `--out`; `.apk`/`.ipa`: `--manifest` adds the decoded manifest or the whole `Info.plist`; `.apk`: `--resource-strings N` lists string resources |
-| `binary <file>`                  | `re_binary`  | `--strings.match`, `--strings.limit`, `--names.match`; `--resources.strings true` also lists the PE string tables, `--resources.limit N`                                                  |
-| `save <file> [other]`            | `re_save`    | A second file diffs two saves; `--action schema` writes a JSON schema and data classes. Reads GVAS, Apple property lists and Steam VDF/ACF too                                            |
+| Command                                        | Tool              | Options                                                                                                                                                                                   |
+| ---------------------------------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `struct <folder> [match]`                      | `re_struct`       | `--files a.sav,b.sav` instead of a folder; `--maxKB N` KiB of each sample to read (default 1024)                                                                                          |
+| `unreal <file>` (alias `uasset`)               | `re_unreal`       | `--match` names, paths or keys; `--limit N` entries per list (default 50)                                                                                                                 |
+| `decode <folder\|file>`                        | `re_decode`       | `--out <folder>`; `--limit N`; `--keys '["MENU_START"]'` candidate keys for `.translation` files; GameMaker: `--match <name>` and `--asm` (also write GML assembly for every entry)       |
+| `archive <file>`                               | `re_archive`      | `--action extract`, `--match`, `--limit`, `--out`; `.apk`/`.ipa`: `--manifest` adds the decoded manifest or the whole `Info.plist`; `.apk`: `--resource-strings N` lists string resources |
+| `binary <file>`                                | `re_binary`       | `--strings.match`, `--strings.limit`, `--names.match`; `--resources.strings true` also lists the PE string tables, `--resources.limit N`                                                  |
+| `save <file> [other]`                          | `re_save`         | A second file diffs two saves; `--action schema` writes a JSON schema and data classes. Reads GVAS, Apple property lists and Steam VDF/ACF too                                            |
+| `sourcemap <file\|folder>`                     | `re_sourcemap`    | `--out <folder>`; `--write false` only lists; `--include-dependencies` also writes `node_modules` sources; `--locate.line N --locate.column N` names the original position                |
+| `secrets <path>`                               | `re_secrets`      | `--kinds url,jwt,aws_access_key`; `--match`; `--reveal` shows credential values in full (default: redacted)                                                                               |
+| `rules <path>` (alias `yara`)                  | `re_rules`        | `--action list` shows the rules, `--action check --rules my.yar` validates yours; `--packs middleware,packers`; `--tags audio`                                                            |
+| `sbom <path>`                                  | `re_sbom`         | `--format cyclonedx` also writes a CycloneDX 1.5 file; `--out <folder>`; `--match`                                                                                                        |
+| `wasm <file>`                                  | `re_wasm`         | `--action functions\|disassemble\|calls\|data`; `--function <index or name>`; `--write` or `--out <folder>` writes the listing                                                            |
+| `wire <file>` (alias `protobuf`)               | `re_wire`         | `--hex` or `--base64` instead of a file; `--format protobuf\|msgpack\|cbor\|bson\|descriptors`; `--offset`, `--length`, `--depth`; `--write`                                              |
+| `sqlite <file> [table]`                        | `re_sqlite`       | `--action rows --table users`; `--columns id,name`; `--where.column name --where.op contains --where.value ann`; `--action search --match text`                                           |
+| `python <file>` (aliases `pyinstaller`, `pyc`) | `re_python`       | `--action extract --out <folder>`; `--action code --entry <script or module>`; `--match`                                                                                                  |
+| `lua <file>` (alias `luac`)                    | `re_lua`          | `--action functions\|strings\|disassemble`; `--function 0/1`; `--out <folder>` writes the full listing                                                                                    |
+| `gosym <file>`                                 | `re_gosym`        | `--action functions\|packages\|modules`; `--match main.`                                                                                                                                  |
+| `classes <file>` (aliases `rtti`, `demangle`)  | `re_classes`      | `--action classes\|demangle`; `--match`; `--names _ZN3foo3barEv` demangles names without a file                                                                                           |
+| `addressables <path>`                          | `re_addressables` | `--kind assets\|bundles\|labels\|providers`; `--match`                                                                                                                                    |
+| `material <path> [out]` (alias `materials`)    | `port_material`   | `--write false` only reports; `--limit N`                                                                                                                                                 |
 
 ```bash
 reverseport struct --files slot1.sav,slot2.sav,slot3.sav   # fields with evidence, record columns, a Kaitai .ksy draft
 reverseport decode ./data.win --match obj_player --asm     # GameMaker: only the player's events, with assembly
 reverseport archive ./game.apk --manifest --resource-strings 50
 reverseport unreal ./Game.locres --match Menu
+reverseport sourcemap ./dist                               # the original sources of a web bundle, from its source maps
+reverseport secrets ./Build --kinds url,jwt                # endpoints and tokens; credential values stay redacted
+reverseport sqlite ./save.db users --action rows --where.column name --where.op contains --where.value ann
+reverseport wire --hex 0a03616263                          # protobuf, MessagePack, CBOR or BSON without a schema
+reverseport gosym ./server --action functions --match main.
 ```
 
 Each has a page with a real result: [unknown formats from samples](../re-struct.md), [Ren'Py](../renpy.md),

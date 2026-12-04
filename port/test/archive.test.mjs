@@ -99,5 +99,12 @@ test('zip, tar, tar.gz and asar', async () => {
 test('refuses archive entries that escape the output folder', async () => {
   const file = path.join(dir, 'evil.zip');
   await fs.writeFile(file, buildZip({ '../../evil.txt': 'x' }));
-  await assert.rejects(archiveTool({ file, action: 'extract', out: path.join(dir, 'evil') }), /unsafe path/i);
+  // An unsafe name is skipped and reported (it no longer aborts the extraction); nothing is written outside the folder.
+  const r = await archiveTool({ file, action: 'extract', out: path.join(dir, 'evil') });
+  assert.equal(r.extracted, 0);
+  assert.equal(r.skipped.length, 1);
+  assert.equal(r.skipped[0].path, '../../evil.txt');
+  assert.match(r.skipped[0].reason, /unsafe name/i);
+  await assert.rejects(fs.access(path.join(dir, '..', 'evil.txt')));
+  await assert.rejects(fs.access(path.join(dir, 'evil.txt')));
 });

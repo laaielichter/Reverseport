@@ -36,9 +36,11 @@ function dispatchOne(line) {
   return relay.handle(msg).then(res => { if (res) write(res); }, e => { process.stderr.write(`reverseport: ${e.stack ?? e.message}\n`); if (msg?.id !== undefined) write({ jsonrpc: '2.0', id: msg.id, error: { code: -32603, message: e.message } }); });
 }
 
-// A legacy initialize starts the engine and everything that arrives meanwhile waits for it; MCP 2026-07-28 requests
-// (no handshake) start it on first use. Requests run concurrently.
+// A legacy initialize is answered first (it waits a few seconds at most for the engine, see relay.mjs) and what
+// arrives meanwhile waits for that answer; MCP 2026-07-28 requests (no handshake) start the engine on first use.
+// Requests run concurrently. A ping is never held back: it is how a client checks that the server is alive.
 let gate = null;
+const isPing = line => { if (line.length > 300 || !line.includes('"ping"')) return false; try { return JSON.parse(line)?.method === 'ping'; } catch { return false; } };
 const decoder = new StringDecoder('utf8');
 let buffer = '';
 process.stdin.on('data', chunk => {
@@ -50,6 +52,7 @@ process.stdin.on('data', chunk => {
     if (!line) continue;
     const isInit = /"method"\s*:\s*"initialize"/.test(line);
     if (isInit && !gate) gate = dispatch(line);
+    else if (isPing(line)) dispatch(line);
     else if (gate) gate.then(() => dispatch(line));
     else dispatch(line);
   }

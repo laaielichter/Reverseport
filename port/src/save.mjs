@@ -6,9 +6,10 @@
 // action:"schema" writes a JSON schema plus GDScript and C# data classes to port the save format with.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import crypto from 'node:crypto';
-import { RPError, requireFile, limit, entropy, isText, toPosix } from './util.mjs';
+import { RPError, requireFile, limit, entropy, isText, toPosix, decompress, MiB } from './util.mjs';
+
+const SAVE_LAYER_MAX = 256 * MiB;
 import { workspaceDir } from './workspace.mjs';
 import { identify, strideGuess } from './formats.mjs';
 import { extractStrings } from './binary.mjs';
@@ -136,7 +137,9 @@ export function peel(buf, name = '') {
     const head = bytes.subarray(0, 4096);
     const kind = identify(head);
     if (kind.id === 'gzip' || (bytes[0] === 0x78 && [0x01, 0x5e, 0x9c, 0xda].includes(bytes[1]))) {
-      try { bytes = kind.id === 'gzip' ? zlib.gunzipSync(bytes) : zlib.inflateSync(bytes); layers.push(kind.id === 'gzip' ? 'gzip' : 'zlib'); continue; } catch { stop = 'compressed data did not inflate'; break; }
+      // A save is small; a layer that unpacks past the cap is a decompression bomb or not a save at all.
+      try { bytes = decompress(kind.id === 'gzip' ? 'gunzip' : 'inflate', bytes, { max: SAVE_LAYER_MAX, what: `The ${kind.id === 'gzip' ? 'gzip' : 'zlib'} layer of this save` }); layers.push(kind.id === 'gzip' ? 'gzip' : 'zlib'); continue; }
+      catch (e) { if (e.code === 'TOO_LARGE') throw e; stop = 'compressed data did not inflate'; break; }
     }
     if (kind.id === 'zip') { layers.push('zip'); stop = 'zip container: use re_archive to list and extract the entries, then re_save on each'; break; }
     // Apple property lists (Unity PlayerPrefs on macOS, Info.plist). A damaged one stops with the parser's reason.

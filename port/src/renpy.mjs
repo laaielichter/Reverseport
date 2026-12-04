@@ -8,7 +8,7 @@
 // compiled script and cannot come back. A node class the printer does not know becomes a comment line
 // "# <class> (not decompiled), line N" and is counted; it is never dropped and never guessed.
 import zlib from 'node:zlib';
-import { RPError } from './util.mjs';
+import { RPError, decompressError } from './util.mjs';
 import { unpickle, PyObj } from './gamearchives.mjs';
 
 const MAX_PICKLE = 512 * 1024 * 1024;
@@ -33,7 +33,7 @@ export function readRpyc(buf) {
     if (!chunk) throw new RPError('BAD_FORMAT', `rpyc has no slot 1 (slots: ${slots.map(s => s.slot).join(', ') || 'none'}); the header was changed, which some games do to stop decompilers`);
   } else { container = 'RPYC1 (legacy, no header)'; chunk = buf; }
   let raw;
-  try { raw = zlib.inflateSync(chunk, { maxOutputLength: MAX_PICKLE }); } catch (e) { throw new RPError('BAD_FORMAT', `rpyc: no zlib data where the script should be (${e.code ?? e.message})`); }
+  try { raw = zlib.inflateSync(chunk, { maxOutputLength: MAX_PICKLE }); } catch (e) { if (e.code === 'ERR_BUFFER_TOO_LARGE') throw decompressError(e, MAX_PICKLE, 'This rpyc script'); throw new RPError('BAD_FORMAT', `rpyc: no zlib data where the script should be (${e.code ?? e.message})`); }
   const pickle = {};
   const top = unpickle(raw, { objects: true, info: pickle });
   if (!Array.isArray(top) || top.length < 2 || !Array.isArray(top[1])) throw new RPError('BAD_FORMAT', 'rpyc pickle is not (data, statements)');

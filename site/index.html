@@ -331,6 +331,8 @@ body.demo-only .demo-stage .term-body { min-height: 0; height: 676px; }
         <li><q>What changed between build 43 and 44?</q><div><code>re_compare</code> diffs folders, packs and .NET assemblies down to types and methods, biggest changes first.</div></li>
         <li><q>A Unity IL2CPP game without its C# source.</q><div><code>re_il2cpp</code> reads <code>global-metadata.dat</code>: classes, methods and strings, plus a C# skeleton.</div></li>
         <li><q>What is this save format? Here are four saves.</q><div><code>re_struct</code> compares the samples: magic, lengths, record counts and columns, checksums and text, plus a Kaitai Struct draft.</div></li>
+        <li><q>This site ships source maps. What did the code look like?</q><div><code>re_sourcemap</code> writes the original source tree back from the maps and says which map each file came from.</div></li>
+        <li><q>Which servers does this build talk to, and what is it made of?</q><div><code>re_secrets</code> lists URLs, hosts and keys with the values redacted; <code>re_sbom</code> lists the libraries with versions and licences.</div></li>
         <li><q>What packed this exe?</q><div><code>re_binary</code> names the packer, protector, installer or compiler with the evidence, and what the imports point at. Nothing is unpacked.</div></li>
         <li><q>Decompile this Ren'Py game.</q><div><code>re_archive</code> extracts the <code>.rpa</code>, then <code>re_decode</code> writes every <code>.rpyc</code> back as <code>.rpy</code>.</div></li>
         <li><q>Read this data.win.</q><div><code>re_decode</code> turns GameMaker's GML bytecode into <code>.gml</code> per script, object event and room. Unsure entries stay assembly, with the reason.</div></li>
@@ -493,6 +495,7 @@ reverseport case check &lt;caseId&gt;</code></pre>
         <li><span class="name">port_rpgmaker</span><p>RPG Maker MV/MZ to Godot: maps drawn from the tilesets, events running and a list of what is left.</p></li>
         <li><span class="name">re_archive</span><p>GameMaker, Ren'Py, Unreal, Flash, FMOD, Wwise and Unity WebGL containers: names, assets and facts.</p></li>
         <li><span class="name">re_decode</span><p>What an export leaves, back as text: Godot scripts and scenes, Ren'Py <code>.rpy</code> and GameMaker <code>.gml</code>.</p></li>
+        <li><span class="name">port_material</span><p>Unity materials to Godot <code>StandardMaterial3D</code>, with texture import hints and a list of what has no equivalent.</p></li>
         <li><span class="name">re_refs</span><p>Pink materials and "missing" scripts after a Unity move: dangling and duplicate GUIDs, with remap suggestions.</p></li>
         <li><span class="name">re_strings</span><p>Every player-facing string as <code>.pot</code> or <code>.csv</code>, and a translated copy written back.</p></li>
         <li><span class="name">port_verify</span><p>Leftovers, missing functions and stub bodies, so a port that compiles but does nothing is not called done.</p></li>
@@ -504,7 +507,7 @@ reverseport case check &lt;caseId&gt;</code></pre>
     <div class="wrap split">
       <div>
         <h2>Works with the agent you already use</h2>
-        <p class="intro">Any vendor and any model size. 60 tools are listed by default instead of more than 200 (38 without the deep-analysis engine; 36 of them are ReversePort's own), so small models stay focused. The rest are one call away, <code>run_batch</code> does several steps in one call, long work runs as a task instead of timing out, and results over 256 KB are saved to a file instead of flooding the context.</p>
+        <p class="intro">Any vendor and any model size. 73 tools are listed by default instead of more than 200 (51 without the deep-analysis engine; 49 of them are ReversePort's own), so small models stay focused. The rest are one call away, <code>run_batch</code> does several steps in one call, long work runs as a task instead of timing out, and results over 256 KB are saved to a file instead of flooding the context.</p>
       </div>
       <div>
         <ul class="agents" aria-label="Agents it works with">

@@ -8,7 +8,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { RPError, requireFile, walk, pascalCase, statOrNull } from './util.mjs';
-import { workspaceDir } from './workspace.mjs';
+import { workspaceDir, safeJoin } from './workspace.mjs';
 import { snapshot, members as apiMembers, resolveVersion } from './apicheck.mjs';
 import { apiHits, mapFor } from './knowledge.mjs';
 
@@ -1512,13 +1512,21 @@ export async function draftTool({ file, to, out, name } = {}) {
   if (!file) throw new RPError('INVALID_ARGUMENT', 'Give file (a .gd script) and to, or planId and unit for a unit of a port plan.');
   if (!to) throw new RPError('INVALID_ARGUMENT', `Give to: ${DRAFT_TARGETS.join(' or ')}.`);
   const abs = path.resolve(file);
-  const r = await draftFile(abs, { to, className: name });
-  const cls = name ?? pascalCase(path.basename(abs));
-  const dest = out ? path.resolve(out) : path.join(await workspaceDir('drafts'), `${cls}.cs`);
+  // `name` is the C# class name and the file name: anything that is not an identifier (a path, "..") is replaced.
+  const fallback = pascalCase(path.basename(abs));
+  let cls = name == null ? fallback : String(name);
+  if (!/^[A-Za-z_][A-Za-z0-9_]{0,119}$/.test(cls)) {
+    cls = cls.replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 120);
+    if (/^[0-9]/.test(cls)) cls = `_${cls}`;
+    if (!cls) cls = fallback;
+  }
+  const nameChanged = name != null && cls !== String(name);
+  const r = await draftFile(abs, { to, className: cls });
+  const dest = out ? path.resolve(out) : safeJoin(await workspaceDir('drafts'), `${cls}.cs`);
   await fs.mkdir(path.dirname(dest), { recursive: true });
   await fs.writeFile(dest, r.content);
   return {
-    file: dest, ...draftSummary(r, to), draft: r.content,
+    file: dest, ...(nameChanged ? { nameChanged: { from: String(name), to: cls, reason: 'name must be a C# class name (letters, digits, _); to write somewhere else, give out: <full path>' } } : {}), ...draftSummary(r, to), draft: r.content,
     next: r.markers.length ? `Resolve the ${r.markers.length} "PORT:" line(s) in ${dest}, then build it in ${to === 'unity' ? 'Unity' : 'Godot (.NET)'}.` : `Build ${dest} in ${to === 'unity' ? 'Unity' : 'Godot (.NET)'}; a draft without markers is still unbuilt code.`,
   };
 }
