@@ -4,6 +4,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { tempDir } from './helpers.mjs';
 
+// A quote in a file name proves the .tres escaping; Windows has no quotes in file names.
+const DETAIL = process.platform === 'win32' ? "grit 'detail'.png" : 'grit "detail".png';
+
 process.env.REVERSEPORT_HOME = await tempDir('rp-material-home-');
 const { portMaterialTool, parseUnityMaterial } = await import('../src/material.mjs');
 
@@ -45,7 +48,7 @@ async function project(extra = {}) {
     'Assets/Textures/enemy_metal.png': 'png', 'Assets/Textures/enemy_metal.png.meta': textureMeta(G.metal, { sRGB: 0, mipmaps: 0 }),
     'Assets/Textures/enemy_ao.png': 'png', 'Assets/Textures/enemy_ao.png.meta': textureMeta(G.ao, { sRGB: 0 }),
     'Assets/Textures/enemy_glow.png.meta': textureMeta(G.emission), // the meta is there, the texture file is not
-    'Assets/Textures/grit "detail".png': 'png', 'Assets/Textures/grit "detail".png.meta': textureMeta(G.detail),
+    [`Assets/Textures/${DETAIL}`]: 'png', [`Assets/Textures/${DETAIL}.meta`]: textureMeta(G.detail),
     'Assets/Shaders/Water.shader': 'Shader "Custom/Water"\n{\n  Properties { _Color ("Color", Color) = (1,1,1,1) }\n}\n', 'Assets/Shaders/Water.shader.meta': meta(G.customShader, 'ShaderImporter:\n  userData: \n'),
     'Assets/Shaders/LitCopy.shader': '// copy of the URP shader\nShader "Universal Render Pipeline/Lit"\n{\n}\n', 'Assets/Shaders/LitCopy.shader.meta': meta(G.urpCopy),
     'Assets/Shaders/Toon.shadergraph': '{}', 'Assets/Shaders/Toon.shadergraph.meta': meta(G.graph),
@@ -70,7 +73,7 @@ test('Built-in Standard → StandardMaterial3D: every mapped property, exact .tr
     metallic: '1', metallic_texture: 'res://Assets/Textures/enemy_metal.png', metallic_texture_channel: '0', roughness: '0.25',
     normal_enabled: 'true', normal_texture: 'res://Assets/Textures/enemy_normal.png', normal_scale: '0.8',
     ao_enabled: 'true', ao_texture: 'res://Assets/Textures/enemy_ao.png', ao_texture_channel: '1',
-    detail_enabled: 'true', detail_albedo: 'res://Assets/Textures/grit "detail".png',
+    detail_enabled: 'true', detail_albedo: `res://Assets/Textures/${DETAIL}`,
     emission_enabled: 'true', emission: 'Color(0.5, 1, 0.25, 1)', emission_energy_multiplier: '4', emission_texture: 'res://Assets/Textures/enemy_glow.png', emission_operator: '1',
   });
   assert.deepEqual(m.unmapped, [{ property: '_Parallax', value: '0.02' }, { property: '_SrcBlend', value: '1' }, { property: '_DstBlend', value: '0' }, { property: '_ZWrite', value: '1' }]);
@@ -82,7 +85,7 @@ test('Built-in Standard → StandardMaterial3D: every mapped property, exact .tr
   const lines = tres.split('\n');
   assert.equal(lines[0], '[gd_resource type="StandardMaterial3D" load_steps=7 format=3]');
   assert.ok(lines.includes('[ext_resource type="Texture2D" path="res://Assets/Textures/enemy_albedo.png" id="1_00000"]'));
-  assert.ok(lines.includes('[ext_resource type="Texture2D" path="res://Assets/Textures/grit \\"detail\\".png" id="5_00000"]'), 'quotes in paths are escaped');
+  assert.ok(lines.includes(`[ext_resource type="Texture2D" path="res://Assets/Textures/${DETAIL.replace(/"/g, '\\"')}" id="5_00000"]`), 'quotes in paths are escaped');
   assert.equal(lines.filter(l => l.startsWith('[ext_resource')).length, 6);
   const resourceAt = lines.indexOf('[resource]');
   assert.deepEqual(lines.slice(resourceAt + 1, resourceAt + 6), ['resource_name = "Enemy"', 'albedo_color = Color(1, 0.5, 0.25, 1)', 'albedo_texture = ExtResource("1_00000")', 'uv1_scale = Vector3(2, 3, 1)', 'uv1_offset = Vector3(0.25, -2.5, 0)']);
@@ -147,7 +150,7 @@ test('custom and unknown shaders: mapped where names match, flagged for port_sha
   assert.deepEqual(by.Water.shader, { family: 'custom', name: 'Custom/Water', path: 'Assets/Shaders/Water.shader', guid: G.customShader, fileID: 4800000, reason: 'a project shader' });
   assert.equal(by.Water.needsShaderPort, true); assert.equal(by.Water.next, 'port_shader');
   assert.deepEqual(by.Water.properties, { albedo_color: 'Color(0, 0.5, 1, 1)', albedo_texture: 'res://Assets/Textures/enemy_albedo.png', roughness: '0.1' });
-  assert.deepEqual(by.Water.unmapped, [{ property: '_FoamTex', value: 'texture Assets/Textures/grit "detail".png' }, { property: '_NoiseTex', value: `texture guid ${G.gone}` }, { property: '_WaveSpeed', value: '1.5' }, { property: '_DeepColor', value: '(0, 0, 0.2, 1)' }]);
+  assert.deepEqual(by.Water.unmapped, [{ property: '_FoamTex', value: `texture Assets/Textures/${DETAIL}` }, { property: '_NoiseTex', value: `texture guid ${G.gone}` }, { property: '_WaveSpeed', value: '1.5' }, { property: '_DeepColor', value: '(0, 0, 0.2, 1)' }]);
   assert.match(await fs.readFile(by.Water.output, 'utf8'), /^; PORT: custom shader\./m);
   assert.match(by.Mystery.shader.reason, /not a known built-in\/URP\/HDRP shader/);
   assert.equal(by.Toon.shader.reason, 'a Shader Graph asset');
