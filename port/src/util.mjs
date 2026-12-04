@@ -142,11 +142,20 @@ export function sha256File(file) {
 
 export const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex');
 
-// A redacted secret still needs a mark that says "the same value again". A plain hash prefix would let a weak
-// password be guessed offline, so the mark is keyed with a value that lives only as long as this process.
-const FINGERPRINT_KEY = crypto.randomBytes(32);
-/** Twelve hex characters that are equal for equal values within one run and say nothing about the value. */
-export const fingerprint = value => crypto.createHmac('sha256', FINGERPRINT_KEY).update(value).digest('hex').slice(0, 12);
+// A redacted secret still needs a mark that says "the same value again". Any hash of the value would let a weak
+// password be guessed offline, so the mark is a random id that this process remembers per value.
+const FINGERPRINTS = new Map();
+/** Twelve hex characters that are equal for equal values within one run and are not derived from the value. */
+export function fingerprint(value) {
+  const key = typeof value === 'string' ? value : Buffer.from(value).toString('latin1');
+  let id = FINGERPRINTS.get(key);
+  if (!id) {
+    if (FINGERPRINTS.size >= 100_000) FINGERPRINTS.clear();
+    id = crypto.randomBytes(6).toString('hex');
+    FINGERPRINTS.set(key, id);
+  }
+  return id;
+}
 
 /** Shannon entropy in bits per byte (0 = constant, 8 = random/compressed/encrypted). */
 export function entropy(buf) {
