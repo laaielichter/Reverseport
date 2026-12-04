@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.29.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.28.0...reverseport-1.29.0) (2026-12-04)
+
+
+### Features
+
+* **draft:** write the PropertyHint for [@export](https://github.com/export)_enum, [@export](https://github.com/export)_flags, [@export](https://github.com/export)_color_no_alpha and friends ([#203](https://github.com/laaielichter/Reverseport/issues/203)) ([11ae8ba](https://github.com/laaielichter/Reverseport/commit/11ae8ba0ad38c28b503da49389940e44e7dd4237))
+* **port:** 13 new tools and a hardening pass over the engine ([#206](https://github.com/laaielichter/Reverseport/issues/206)) ([1b51c36](https://github.com/laaielichter/Reverseport/commit/1b51c368c773f3f71fe1e2867fa57805e8ade6a2))
+
+
+### Bug Fixes
+
+* **port:** damaged headers, unsafe output names, unbounded decompression and slow patterns no longer crash or stall the engine ([1b51c36](https://github.com/laaielichter/Reverseport/commit/1b51c368c773f3f71fe1e2867fa57805e8ade6a2))
+* **port:** extraction skips unsafe entry names with a reason instead of stopping ([1b51c36](https://github.com/laaielichter/Reverseport/commit/1b51c368c773f3f71fe1e2867fa57805e8ade6a2))
+* **port:** re_compare reports unverified entries instead of calling them unchanged ([1b51c36](https://github.com/laaielichter/Reverseport/commit/1b51c368c773f3f71fe1e2867fa57805e8ade6a2))
+* **strings:** retain GDScript word labels and quoted translations ([#144](https://github.com/laaielichter/Reverseport/issues/144)) ([04665ca](https://github.com/laaielichter/Reverseport/commit/04665caf3e560888e81314d702c843fe433c06f6))
+
+
+### Documentation
+
+* add a Godot localization walkthrough ([#198](https://github.com/laaielichter/Reverseport/issues/198)) ([32eda48](https://github.com/laaielichter/Reverseport/commit/32eda48f43388d74dd2ebbc298e44bcd6dffaeae))
+* add a Unity missing references walkthrough ([#199](https://github.com/laaielichter/Reverseport/issues/199)) ([5fcdf76](https://github.com/laaielichter/Reverseport/commit/5fcdf7675d6c49194b070a8fd9a0a20fc9d14eef))
+
 ## [1.28.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.27.0...reverseport-1.28.0) (2026-11-26)
 
 
