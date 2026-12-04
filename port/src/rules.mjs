@@ -6,6 +6,7 @@ import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 import { RPError, statOrNull, walk, MiB } from './util.mjs';
 
 const BUILTIN_FILE = fileURLToPath(new URL('../knowledge/rules/builtin.json', import.meta.url));
@@ -19,6 +20,8 @@ const MAX_STATES = 60000;           // automaton size cap (dense table: 1 KiB pe
 const MAX_REGEX = 512;              // characters in a regular expression
 const REGEX_WINDOW = 8 * MiB;       // regular expressions only see this much of the start of a file
 const MAX_REGEX_MATCHES = 1000;
+const REGEX_TIME_MS = 2000;         // one regular expression on one file; a slower one is stopped and not used again
+const REGEX_BUDGET_MS = 30000;      // all regular expressions of one scan together
 const MAX_OFFSETS = 1000;           // match offsets remembered per string and file (the count keeps running)
 const MAX_RULES = 5000;
 const MAX_RULES_FILE = 8 * MiB;
@@ -592,8 +595,45 @@ function number(node, ctx) {
   }
 }
 
+// A user's /regex/ can backtrack for minutes on the wrong bytes (/(a+)+$/ on 40 a's). JavaScript cannot stop a
+// running RegExp, but V8 stops a vm script at its timeout, also inside a regular expression: each one runs there,
+// under REGEX_TIME_MS per file and REGEX_BUDGET_MS per scan, so the server keeps answering.
+const REGEX_SCRIPT = new vm.Script(`{
+  const out = [];
+  re.lastIndex = 0;
+  for (let m, n = 0; n < max && (m = re.exec(text));) {
+    if (!m[0].length) { re.lastIndex++; continue; }
+    out.push(m.index, m[0].length); n++;
+  }
+  out;
+}`);
+let regexSandbox = null;
+/** A fresh per-scan record of the time regular expressions may still use and the ones that were stopped. */
+function regexBudget(budgetMs = REGEX_BUDGET_MS, perFileMs = REGEX_TIME_MS) {
+  return { budget: budgetMs, left: budgetMs, perFile: perFileMs, stopped: [], skippedFrom: null, file: null };
+}
+/** Run one regular expression over the text: [index, length, index, length, …]; [] when it was stopped or skipped. */
+function runRegex(r, text, state) {
+  if (state.stopped.some(s => s.r === r)) return [];
+  if (state.left <= 0) { state.skippedFrom ??= state.file; return []; }
+  regexSandbox ??= vm.createContext(Object.create(null));
+  Object.assign(regexSandbox, { re: r.re, text, max: MAX_REGEX_MATCHES });
+  const timeout = Math.max(1, Math.min(state.perFile, Math.ceil(state.left)));
+  const t0 = performance.now();
+  try {
+    return [...REGEX_SCRIPT.runInContext(regexSandbox, { timeout })];
+  } catch (e) {
+    if (e?.code !== 'ERR_SCRIPT_EXECUTION_TIMEOUT') throw e;
+    state.stopped.push({ r, file: state.file, ms: timeout });
+    return [];
+  } finally {
+    state.left -= performance.now() - t0;
+    regexSandbox.text = regexSandbox.re = undefined;
+  }
+}
+
 /** Scan one file: returns Map(slot → { count, offsets, length, sample, wide, overflow }) and a byte reader. */
-function scanFile(abs, size, limitBytes, compiled, automaton) {
+function scanFile(abs, size, limitBytes, compiled, automaton, regexState = regexBudget()) {
   const found = new Map();
   const total = Math.min(size, limitBytes);
   const record = (p, start, length, buf, at) => {
@@ -625,12 +665,8 @@ function scanFile(abs, size, limitBytes, compiled, automaton) {
     if (position === 0 && compiled.regexes.length) {
       const text = data.latin1Slice(0, Math.min(data.length, REGEX_WINDOW));
       for (const r of compiled.regexes) {
-        r.re.lastIndex = 0;
-        let n = 0;
-        for (let m; n < MAX_REGEX_MATCHES && (m = r.re.exec(text));) {
-          if (!m[0].length) { r.re.lastIndex++; continue; }
-          record(r, m.index, m[0].length, data, m.index); n++;
-        }
+        const hits = runRegex(r, text, regexState);
+        for (let k = 0; k < hits.length; k += 2) record(r, hits[k], hits[k + 1], data, hits[k]);
       }
     }
     for (let i = carry.length; i < data.length; i++) {
@@ -731,7 +767,7 @@ function sampleText(m) {
 }
 
 // ---------------------------------------------------------------- the tool
-export async function rulesTool({ path: target, action = 'scan', rules, packs, tags, limit, offset, maxBytes } = {}) {
+export async function rulesTool({ path: target, action = 'scan', rules, packs, tags, limit, offset, maxBytes } = {}, { regexTimeMs, regexBudgetMs } = {}) {
   if (!['scan', 'list', 'check'].includes(action)) throw new RPError('INVALID_ARGUMENT', 'action must be "scan", "list" or "check".');
   const max = intArg(limit, 'limit', 50, 1, 1000);
   const skip = intArg(offset, 'offset', 0, 0, 10_000_000);
@@ -777,11 +813,13 @@ export async function rulesTool({ path: target, action = 'scan', rules, packs, t
   } else files = [{ abs, name: abs, size: st.size }];
 
   const matches = [], partial = [];
+  const regexState = regexBudget(regexBudgetMs, regexTimeMs);
   let scannedFiles = 0, bytes = 0, filesWithMatches = 0, dropped = 0;
   for (const f of files) {
     if (!f.size) continue;
     let scan;
-    try { scan = scanFile(f.abs, f.size, perFile, compiled, automaton); } catch (e) { if (warnings.length < 30) warnings.push(`${f.name}: could not be read (${e.code ?? e.message}).`); continue; }
+    regexState.file = f.name;
+    try { scan = scanFile(f.abs, f.size, perFile, compiled, automaton, regexState); } catch (e) { if (warnings.length < 30) warnings.push(`${f.name}: could not be read (${e.code ?? e.message}).`); continue; }
     try {
       scannedFiles++; bytes += scan.scanned;
       if (scan.scanned < f.size && partial.length < 20) partial.push({ file: f.name, size: f.size, scanned: scan.scanned });
@@ -809,6 +847,11 @@ export async function rulesTool({ path: target, action = 'scan', rules, packs, t
     } finally { scan.close(); }
   }
   if (dropped) warnings.push(`${dropped} further matches were dropped (at most ${MAX_MATCHES} per run). Narrow with tags, packs or a subfolder.`);
+  for (const s of regexState.stopped.slice(0, 10)) {
+    warnings.push(`rule ${s.r.rule}: regular expression ${s.r.id} was stopped after ${s.ms} ms on ${s.file} and not used for the rest of the scan, so the rule may have missed matches. Simplify it (nested repeats such as (a+)+ backtrack without end).`);
+  }
+  if (regexState.stopped.length > 10) warnings.push(`${regexState.stopped.length - 10} more regular expressions were stopped for taking too long.`);
+  if (regexState.skippedFrom !== null) warnings.push(`Regular expressions used up their ${regexState.budget / 1000} s for this scan; from ${regexState.skippedFrom} on they were not run, so rules that need them may have missed matches.`);
 
   const page = matches.slice(skip, skip + max);
   return {
