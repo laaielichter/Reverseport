@@ -4,9 +4,8 @@
 // Entries that are stored in the clear get an offset/size (and optionally a prefix or zlib flag) so archiveTool
 // can extract them; encrypted content is described and never decrypted (project rule).
 import fs from 'node:fs/promises';
-import zlib from 'node:zlib';
 import path from 'node:path';
-import { RPError, readAt } from './util.mjs';
+import { RPError, readAt, decompress, parsing, gunzipHead } from './util.mjs';
 import { lzmaDecode } from './decompress.mjs';
 
 // ------------------------------------------------------------------------------------------------ Ren'Py RPA
@@ -180,6 +179,7 @@ export function unpickle(buf, { objects = false, info = null } = {}) {
   throw new RPError('BAD_FORMAT', 'pickle too long');
 }
 
+const RPA_INDEX_MAX = 256 * 1024 * 1024;
 export async function readRpa(abs, size) {
   const head = await readAt(abs, 0, 64);
   const line = head.toString('latin1', 0, head.indexOf(0x0a) < 0 ? 64 : head.indexOf(0x0a));
@@ -189,7 +189,8 @@ export async function readRpa(abs, size) {
   if (indexOffset <= 0 || indexOffset >= size) throw new RPError('BAD_FORMAT', 'RPA index offset outside the file.');
   const raw = await readAt(abs, indexOffset, size - indexOffset);
   let idx;
-  try { idx = unpickle(zlib.inflateSync(raw)); } catch (e) { throw new RPError('BAD_FORMAT', `RPA index unreadable: ${e.message}`); }
+  const index = decompress('inflate', raw, { max: RPA_INDEX_MAX, what: 'The RPA file index' });
+  try { idx = unpickle(index); } catch (e) { throw new RPError('BAD_FORMAT', `RPA index unreadable: ${e.message}`); }
   const entries = [];
   for (const [name, parts] of Object.entries(idx)) {
     if (!Array.isArray(parts)) continue;
@@ -215,7 +216,8 @@ export async function readRpa(abs, size) {
 // ------------------------------------------------------------------------------------------------ GameMaker data.win
 const GM_CHUNK_NAMES = { GEN8: 'general info', OPTN: 'options', LANG: 'languages', EXTN: 'extensions', SOND: 'sounds', AGRP: 'audio groups', SPRT: 'sprites', BGND: 'backgrounds/tilesets', PATH: 'paths', SCPT: 'scripts', GLOB: 'global init', SHDR: 'shaders', FONT: 'fonts', TMLN: 'timelines', OBJT: 'objects', ROOM: 'rooms', DAFL: 'data files', TPAG: 'texture pages (sprite frames)', CODE: 'GML bytecode', VARI: 'variables', FUNC: 'functions', STRG: 'strings', TXTR: 'texture sheets', AUDO: 'audio data', EMBI: 'embedded images', TGIN: 'texture group info', ACRV: 'animation curves', SEQN: 'sequences', TAGS: 'tags', FEDS: 'filter effects', PSEM: 'particle emitters', PSYS: 'particle systems', UILR: 'UI layers' };
 
-export async function readGameMaker(abs, size) {
+export function readGameMaker(abs, size) { return parsing('the GameMaker data file', () => readGameMakerRaw(abs, size)); }
+async function readGameMakerRaw(abs, size) {
   const head = await readAt(abs, 0, 8);
   if (head.toString('latin1', 0, 4) !== 'FORM') throw new RPError('BAD_FORMAT', 'Not a GameMaker FORM file.');
   const formLen = head.readUInt32LE(4);
@@ -302,11 +304,14 @@ export async function readGameMaker(abs, size) {
 
 // ------------------------------------------------------------------------------------------------ FMOD / Wwise
 const FSB_CODECS = { 1: 'PCM8', 2: 'PCM16', 3: 'PCM24', 4: 'PCM32', 5: 'PCMFLOAT', 6: 'GCADPCM', 7: 'IMAADPCM', 8: 'VAG', 9: 'HEVAG', 10: 'XMA', 11: 'MPEG', 12: 'CELT', 13: 'AT9', 14: 'XWMA', 15: 'VORBIS', 16: 'FADPCM', 17: 'OPUS' };
-export async function readFsb5(abs, base, maxLen) {
+export function readFsb5(abs, base, maxLen) { return parsing('the FSB5 sound bank', () => readFsb5Raw(abs, base, maxLen)); }
+async function readFsb5Raw(abs, base, maxLen) {
   const h = await readAt(abs, base, 64);
-  if (h.toString('latin1', 0, 4) !== 'FSB5') return null;
+  if (h.length < 60 || h.toString('latin1', 0, 4) !== 'FSB5') return null;
   const version = h.readUInt32LE(4), numSamples = h.readUInt32LE(8), headersSize = h.readUInt32LE(12), namesSize = h.readUInt32LE(16), dataSize = h.readUInt32LE(20), mode = h.readUInt32LE(24);
   const headerLen = version === 0 ? 64 : 60;
+  const room = Math.min(maxLen, (await fs.stat(abs)).size - base);
+  if (headerLen + headersSize + namesSize > room) throw new RPError('BAD_FORMAT', `FSB5 header says its sample table (${headersSize} bytes) and name table (${namesSize} bytes) are larger than the ${room} bytes there are. The bank is damaged or cut short; get a fresh copy.`);
   const hdr = await readAt(abs, base + headerLen, headersSize);
   const names = namesSize ? await readAt(abs, base + headerLen + headersSize, namesSize) : null;
   const dataBase = base + headerLen + headersSize + namesSize;
@@ -368,7 +373,8 @@ export async function readFmodBank(abs, size) {
 }
 
 const HIRC_TYPES = { 1: 'settings', 2: 'sound', 3: 'action', 4: 'event', 5: 'random/sequence container', 6: 'switch container', 7: 'actor-mixer', 8: 'audio bus', 9: 'blend container', 10: 'music segment', 11: 'music track', 12: 'music switch', 13: 'music playlist', 14: 'attenuation', 15: 'dialogue event', 16: 'fx share set', 17: 'fx custom', 18: 'aux bus', 19: 'lfo', 20: 'envelope', 21: 'audio device', 22: 'time mod' };
-export async function readWwiseBank(abs, size) {
+export function readWwiseBank(abs, size) { return parsing('the Wwise sound bank', () => readWwiseBankRaw(abs, size)); }
+async function readWwiseBankRaw(abs, size) {
   const head = await readAt(abs, 0, 8);
   if (head.toString('latin1', 0, 4) !== 'BKHD') throw new RPError('BAD_FORMAT', 'Not a Wwise sound bank (BKHD).');
   const chunks = [];
@@ -376,6 +382,7 @@ export async function readWwiseBank(abs, size) {
   while (p + 8 <= size) {
     const h = await readAt(abs, p, 8);
     const id = h.toString('latin1', 0, 4), len = h.readUInt32LE(4);
+    if (p + 8 + len > size && (id === 'DIDX' || id === 'BKHD')) throw new RPError('BAD_FORMAT', `Wwise bank chunk ${id} says it is ${len} bytes, but only ${size - p - 8} bytes are left in the file. The bank is damaged or cut short; get a fresh copy.`);
     chunks.push({ id, size: len });
     if (id === 'BKHD') { const b = await readAt(abs, p + 8, Math.min(len, 16)); bankVersion = b.readUInt32LE(0); bankId = b.readUInt32LE(4); }
     if (id === 'DIDX') { const b = await readAt(abs, p + 8, len); for (let q = 0; q + 12 <= b.length; q += 12) didx.push({ id: b.readUInt32LE(q), offset: b.readUInt32LE(q + 4), size: b.readUInt32LE(q + 8) }); }
@@ -398,7 +405,8 @@ export async function readWwiseBank(abs, size) {
 
 // ------------------------------------------------------------------------------------------------ Unreal .pak
 const PAK_MAGIC = Buffer.from([0xe1, 0x12, 0x6f, 0x5a]);
-export async function readUnrealPak(abs, size) {
+export function readUnrealPak(abs, size) { return parsing('the Unreal pak index', () => readUnrealPakRaw(abs, size)); }
+async function readUnrealPakRaw(abs, size) {
   const tailLen = Math.min(size, 1024);
   const tail = await readAt(abs, size - tailLen, tailLen);
   let m = -1;
@@ -428,7 +436,7 @@ export async function readUnrealPak(abs, size) {
     e.size = Number(buf.readBigUInt64LE(q)); q += 8;
     e.compression = ver >= 8 ? buf.readUInt32LE(q) : buf.readUInt32LE(q); q += 4;
     if (ver <= 1) { q += 8; } // timestamp
-    q += 20; // sha1
+    e.sha1 = buf.toString('hex', q, q + 20); q += 20;
     if (ver >= 3) {
       if (e.compression !== 0) { const blocks = buf.readUInt32LE(q); q += 4; e.blocks = []; for (let i = 0; i < blocks; i++) { e.blocks.push({ start: Number(buf.readBigUInt64LE(q)), end: Number(buf.readBigUInt64LE(q + 8)) }); q += 16; } }
       e.encrypted = buf[q] === 1; q += 1;
@@ -582,19 +590,28 @@ function abcStrings(abc) {
 }
 
 /** The body of a ZWS (LZMA) SWF: "ZWS", version, uncompressed length, compressed length, 5 LZMA property bytes, data. */
+/** Body of a CWS (zlib) SWF. The header's own file length bounds the output; the cap stops a decompression bomb. */
+export function inflateSwfBody(compressed, fileLength) {
+  const declared = fileLength > 8 ? fileLength - 8 : 0;
+  return decompress('inflate', compressed, { max: Math.min(SWF_BODY_MAX, Math.max(declared, 1024 * 1024)), what: 'The compressed SWF body' });
+}
+
 export function swfLzmaBody(whole, fileLength) {
   if (whole.length < 17 || fileLength < 8 || fileLength > 512 * 1024 * 1024) throw new RPError('BAD_FORMAT', 'Bad ZWS (LZMA) SWF header.');
   return lzmaDecode(whole.subarray(12, 17), whole.subarray(17), fileLength - 8, { endMarker: true });
 }
 
-export async function readSwf(abs, size) {
+const SWF_BODY_MAX = 512 * 1024 * 1024;
+export function readSwf(abs, size) { return parsing('the SWF file', () => readSwfRaw(abs, size)); }
+async function readSwfRaw(abs, size) {
   const head = await readAt(abs, 0, 8);
+  if (head.length < 8) throw new RPError('BAD_FORMAT', 'Not a SWF file (shorter than its 8-byte header).');
   const sig = head.toString('latin1', 0, 3);
   if (!['FWS', 'CWS', 'ZWS'].includes(sig)) throw new RPError('BAD_FORMAT', 'Not a SWF file.');
   const version = head[3], fileLength = head.readUInt32LE(4);
   let body;
   if (sig === 'FWS') body = await readAt(abs, 8, Math.min(size - 8, 256 * 1024 * 1024));
-  else if (sig === 'CWS') { try { body = zlib.inflateSync(await readAt(abs, 8, size - 8)); } catch { throw new RPError('BAD_FORMAT', 'SWF zlib body did not inflate.'); } }
+  else if (sig === 'CWS') body = inflateSwfBody(await readAt(abs, 8, size - 8), fileLength);
   else body = swfLzmaBody(await readAt(abs, 0, size), fileLength);
   // Header: RECT (nbits), frame rate (fixed 8.8), frame count.
   let p = 0;
@@ -634,16 +651,29 @@ export async function readSwf(abs, size) {
 
 // ------------------------------------------------------------------------------------------------ web exports
 /** Unity WebGL Build/*.data (UnityWebData1.0), also gzip/brotli-compressed (.data.gz, .data.br, .unityweb). */
-export async function readUnityWebData(abs) {
+const UNITY_WEB_MAX = 2047 * 1024 * 1024;
+export const isUnityWebData = buf => buf.subarray(0, 16).toString('latin1').startsWith('UnityWebData');
+export function readUnityWebData(abs) { return parsing('the Unity WebGL data file', () => readUnityWebDataRaw(abs)); }
+async function readUnityWebDataRaw(abs) {
+  const { size } = await fs.stat(abs);
+  if (size > UNITY_WEB_MAX) throw new RPError('TOO_LARGE', `This file is ${Math.round(size / 1048576)} MiB, over the ${Math.round(UNITY_WEB_MAX / 1048576)} MiB that is read into memory.`);
   let buf = await fs.readFile(abs);
   const layers = [];
-  if (buf[0] === 0x1f && buf[1] === 0x8b) { buf = zlib.gunzipSync(buf); layers.push('gzip'); }
-  else if (!buf.subarray(0, 16).toString('latin1').startsWith('UnityWebData')) { try { const b = zlib.brotliDecompressSync(buf); if (b.subarray(0, 16).toString('latin1').startsWith('UnityWebData')) { buf = b; layers.push('brotli'); } } catch { /* not brotli */ } }
-  if (!buf.subarray(0, 16).toString('latin1').startsWith('UnityWebData')) throw new RPError('BAD_FORMAT', 'Not a Unity WebGL data file (UnityWebData1.0).');
+  if (buf[0] === 0x1f && buf[1] === 0x8b) {
+    // Only a gzip whose first bytes are UnityWebData is unpacked in full: any other gzip is not ours to inflate.
+    if (!isUnityWebData(await gunzipHead(abs, 16))) throw new RPError('BAD_FORMAT', 'Not a Unity WebGL data file (UnityWebData1.0).');
+    buf = decompress('gunzip', buf, { max: UNITY_WEB_MAX, what: 'The gzip-compressed Unity WebGL data' }); layers.push('gzip');
+  } else if (!isUnityWebData(buf)) {
+    let b = null;
+    try { b = decompress('brotli', buf, { max: UNITY_WEB_MAX, what: 'The brotli-compressed Unity WebGL data' }); } catch (e) { if (e.code === 'TOO_LARGE') throw e; /* not brotli */ }
+    if (b && isUnityWebData(b)) { buf = b; layers.push('brotli'); }
+  }
+  if (!isUnityWebData(buf)) throw new RPError('BAD_FORMAT', 'Not a Unity WebGL data file (UnityWebData1.0).');
   const headerEnd = buf.indexOf(0, 0) + 1;
   const headerSize = buf.readUInt32LE(headerEnd);
   let p = headerEnd + 4;
   const entries = [];
+  if (headerSize > buf.length) throw new RPError('BAD_FORMAT', `Unity WebGL data header says its file table is ${headerSize} bytes, but the data is ${buf.length} bytes. The file is damaged or cut short.`);
   while (p < headerSize) {
     const offset = buf.readUInt32LE(p), size = buf.readUInt32LE(p + 4), nl = buf.readUInt32LE(p + 8);
     const name = buf.toString('utf8', p + 12, p + 12 + nl);

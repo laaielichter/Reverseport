@@ -37,3 +37,15 @@ export function extractionName(file, hash) {
   const base = path.basename(file).replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 60) || 'file';
   return `${base}-${hash.slice(0, 8)}`;
 }
+
+/**
+ * One safe file name from an untrusted name (a name stored in a game file, or one an agent chose): no folders, no
+ * `..`, only characters every platform accepts. Returns the name to write and whether it had to be changed.
+ */
+export function safeFileName(name, fallback = 'file') {
+  const raw = String(name ?? '');
+  let safe = raw.replace(/[\\/]+/g, '_').replace(/[<>:"|?*\x00-\x1f]/g, '_').replace(/^[. ]+/, m => '_'.repeat(m.length)).replace(/[. ]+$/, m => '_'.repeat(m.length)).slice(0, 120);
+  if (/^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\.|$)/i.test(safe)) safe = `_${safe}`;
+  if (!safe.replace(/_/g, '')) safe = fallback;
+  return { name: safe, changed: safe !== raw };
+}

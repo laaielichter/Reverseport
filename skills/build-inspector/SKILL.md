@@ -38,6 +38,15 @@ re_archive {file:"<Game>_Data/data.unity3d"}             → Unity build: object
 re_archive {file:"<Game>_Data/sharedassets0.assets"}     → the same for one serialized file (level0, globalgamemanagers, …)
 re_archive {file:"StreamingAssets/<x>.bundle", action:"extract"} → asset bundle: textures → PNG, meshes → OBJ, audio (FSB5), text, objects as JSON
 re_binary  {file:"<Game>_Data/Managed/Assembly-CSharp.dll"}   → Unity Mono build: game classes and methods
+re_addressables {path:"<Game>_Data/StreamingAssets/aa"}   → Unity Addressables: key → asset → bundle (+ dependencies), remote hosts
+re_sourcemap {path:"<web build folder>"}             → web build with source maps: the original source tree
+re_wasm    {file:"Build/game.wasm"}                  → WebAssembly: imports, exports, function names, toolchain hints
+re_sqlite  {file:"save.db"}                          → SQLite: schema, rows, text search
+re_python  {file:"Game.exe"} / re_lua {file:"x.luac"} → PyInstaller scripts and modules / compiled Lua functions and constants
+re_gosym   {file:"server"} / re_classes {file:"Game.exe"} → Go/Rust versions, modules, function names / C++ classes from RTTI
+re_secrets {path:"<build folder>"}                   → URLs, hosts, keys and tokens (values redacted), with file and offset
+re_rules   {path:"<build folder>"}                   → known middleware, engines, packers and protection markers (presence only)
+re_sbom    {path:"<build folder>"}                   → third-party components with versions and licences; format:"cyclonedx" writes a BOM
 re_binary  {file:"Game.exe"}                         → arch, imports (graphics API, Steam, FMOD/Wwise…), hints; detected packer,
                                                        installer or compiler with evidence (named, never unpacked)
 ```

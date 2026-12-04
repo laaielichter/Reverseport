@@ -20,10 +20,11 @@ import { RPError } from './src/util.mjs';
 export const ALIASES = {
   scan: 're_scan', graph: 're_graph', symbols: 're_symbols', scene: 're_scene', binary: 're_binary', bin: 're_binary', archive: 're_archive', pck: 're_archive',
   probe: 're_probe', struct: 're_struct', unreal: 're_unreal', uasset: 're_unreal', format: 're_struct', extract: 're_extract', carve: 're_extract', compare: 're_compare', diff: 're_compare', 'compare-builds': 're_compare', refs: 're_refs', guids: 're_refs', strings: 're_strings', i18n: 're_strings', l10n: 're_strings', apicheck: 're_apicheck', decode: 're_decode', il2cpp: 're_il2cpp', gdc: 're_decode', api: 're_apicheck', upgrade: 'port_upgrade', 'godot3to4': 'port_upgrade', save: 're_save', savefile: 're_save', shader: 'port_shader', trace: 'port_trace', rpgmaker: 'port_rpgmaker', rpgm: 'port_rpgmaker', report: 're_report',
+  sourcemap: 're_sourcemap', sourcemaps: 're_sourcemap', secrets: 're_secrets', rules: 're_rules', yara: 're_rules', wasm: 're_wasm', wire: 're_wire', protobuf: 're_wire', sqlite: 're_sqlite', python: 're_python', pyinstaller: 're_python', pyc: 're_python', lua: 're_lua', luac: 're_lua', gosym: 're_gosym', classes: 're_classes', rtti: 're_classes', demangle: 're_classes', addressables: 're_addressables', sbom: 're_sbom', material: 'port_material', materials: 'port_material',
   lookup: 're_lookup', recon: 're_lookup', web: 're_lookup', blueprint: 're_blueprint', rebuild: 're_blueprint',
   map: 'port_map', convert: 'port_convert', plan: 'port_plan', unit: 'port_unit', write: 'port_write', draft: 'port_draft', 'port-scene': 'port_scene', 'copy-assets': 'port_copy_assets', status: 'port_status', verify: 'port_verify', case: 're_case', proof: 're_case',
 };
-const POSITIONAL = { re_scan: ['path'], re_graph: ['path'], re_symbols: ['path'], re_scene: ['file'], re_binary: ['file'], re_archive: ['file'], re_probe: ['file'], re_struct: ['path', 'match'], re_unreal: ['file'], re_extract: ['file'], re_compare: ['a', 'b'], re_refs: ['path'], re_strings: ['path'], re_apicheck: ['path'], re_decode: ['path'], re_il2cpp: ['file'], port_upgrade: ['path'], re_save: ['file', 'compare'], port_shader: ['file', 'to'], port_trace: ['action', 'engine'], port_rpgmaker: ['path', 'out'], re_report: ['path'], re_lookup: ['query'], re_blueprint: ['name'], port_map: ['from', 'to'], port_convert: ['from', 'to'], port_plan: ['source'], port_unit: ['planId', 'unit'], port_write: ['planId', 'unit'], port_draft: ['planId', 'unit'], port_scene: ['planId', 'unit'], port_copy_assets: ['planId'], port_status: ['planId'], port_verify: ['planId'], re_case: ['action', 'caseId'] };
+const POSITIONAL = { re_scan: ['path'], re_graph: ['path'], re_symbols: ['path'], re_scene: ['file'], re_binary: ['file'], re_archive: ['file'], re_probe: ['file'], re_struct: ['path', 'match'], re_unreal: ['file'], re_extract: ['file'], re_compare: ['a', 'b'], re_refs: ['path'], re_strings: ['path'], re_apicheck: ['path'], re_decode: ['path'], re_il2cpp: ['file'], re_sourcemap: ['path'], re_secrets: ['path'], re_rules: ['path'], re_wasm: ['file'], re_wire: ['file'], re_sqlite: ['file', 'table'], re_python: ['file'], re_lua: ['file'], re_gosym: ['file'], re_classes: ['file'], re_addressables: ['path'], re_sbom: ['path'], port_material: ['path', 'out'], port_upgrade: ['path'], re_save: ['file', 'compare'], port_shader: ['file', 'to'], port_trace: ['action', 'engine'], port_rpgmaker: ['path', 'out'], re_report: ['path'], re_lookup: ['query'], re_blueprint: ['name'], port_map: ['from', 'to'], port_convert: ['from', 'to'], port_plan: ['source'], port_unit: ['planId', 'unit'], port_write: ['planId', 'unit'], port_draft: ['planId', 'unit'], port_scene: ['planId', 'unit'], port_copy_assets: ['planId'], port_status: ['planId'], port_verify: ['planId'], re_case: ['action', 'caseId'] };
 
 /** List arguments whose items can contain commas, so a plain value stays one item. */
 const KEEP_COMMAS = new Set(['insteadOf']);
@@ -33,9 +34,22 @@ export function parseArgs(name, argv) {
   const props = tool.inputSchema.properties ?? {};
   const args = {};
   const pos = [];
+  const schemaOf = key => { const top = key.split('.')[0]; return key.includes('.') ? props[top]?.properties?.[key.split('.')[1]] : props[top]; };
+  const camelOf = key => key.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+  const looksLikeFlag = v => /^--[A-Za-z][\w.-]*(=|$)/.test(v);
+  /** Does `--key` take the next word as its value? Decided by the flag's type in the tool's schema. */
+  const takesNext = (key, next) => {
+    if (next === undefined) return false;
+    const type = schemaOf(camelOf(key))?.type;
+    // A boolean flag is true by itself: only a literal true/false after it is its value, never a file path.
+    if (type === 'boolean') return next === 'true' || next === 'false';
+    // Text may start with dashes ("--- a/file" in a patch); only a word shaped like a flag is the next flag.
+    if (type === 'string') return !looksLikeFlag(next);
+    return !next.startsWith('--');
+  };
   const coerce = (key, raw) => {
     const top = key.split('.')[0];
-    const schema = key.includes('.') ? props[top]?.properties?.[key.split('.')[1]] : props[top];
+    const schema = schemaOf(key);
     if (raw === undefined) return true;
     if (schema?.type === 'string') return raw;
     if (schema?.type === 'array') {
@@ -50,14 +64,14 @@ export function parseArgs(name, argv) {
     const a = argv[i];
     if (a.startsWith('--')) {
       let [key, val] = a.slice(2).split(/=(.*)/s, 2);
-      if (val === undefined && argv[i + 1] !== undefined && !argv[i + 1].startsWith('--')) val = argv[++i];
+      if (val === undefined && takesNext(key, argv[i + 1])) val = argv[++i];
       if (key === 'json' || key === 'args') {
         if (val === undefined || !/^\s*\{/.test(val)) { if (val !== undefined) pos.push(val); continue; } // bare --json: output is JSON anyway
         try { Object.assign(args, JSON.parse(val)); } catch { throw new RPError('INVALID_ARGUMENT', `--${key} expects a JSON object, e.g. --args '{"path":"./Game"}'.`); }
         continue;
       }
       if (key === 'pretty' || key === 'compact') { if (val !== undefined) pos.push(val); continue; }
-      const camel = key.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+      const camel = camelOf(key);
       const v = coerce(camel, val);
       if (camel.includes('.')) { const [k, sub] = camel.split('.'); args[k] = { ...(args[k] ?? {}), [sub]: v }; }
       else args[camel] = Array.isArray(v) && Array.isArray(args[camel]) ? [...args[camel], ...v] : v; // a repeated list flag adds to the list
@@ -106,6 +120,20 @@ Reverse engineering
   save <file> [compare]      analyse a save file: fields, roles, checksums, diff two saves
   report <folder>            write ARCHITECTURE.md
 
+Builds in depth
+  sourcemap <file|folder>    rebuild the source tree from source maps (--locate.line 1 --locate.column 5120)
+  secrets <path>             URLs, hosts, keys and tokens in a file or folder; values redacted (--kinds url,jwt)
+  rules <path>               known middleware, engines, packers, crypto by rules (--action list; --rules my.yar)
+  wasm <file>                WebAssembly: sections, functions, listing, calls, data (--action disassemble --function 12)
+  wire <file>                decode protobuf/MessagePack/CBOR/BSON without a schema (--hex 0a03616263; --format descriptors)
+  sqlite <file> [table]      SQLite schema, rows and text search (--action rows --where.column name --where.op = --where.value ann)
+  python <file>              PyInstaller executables and .pyc files (--action extract | --action code --entry main)
+  lua <file>                 compiled Lua and LuaJIT bytecode (--action disassemble --function 0/1)
+  gosym <file>               Go and Rust binaries: versions, modules, function names (--action functions --match main.)
+  classes <file>             C++ class tree from RTTI, demangled names (--names _ZN3foo3barEv)
+  addressables <path>        Unity Addressables catalog: assets, bundles, labels (--kind bundles)
+  sbom <path>                third-party components with versions and licences (--format cyclonedx)
+
 Recon without files and rebuilds
   lookup "<name>"            public dossier: engine, stack, structure, where files live, remakes  (--url, --steam-app-id, --github owner/repo --mirror)
   blueprint --lookup-id <id> precise clean-room rebuild spec + parity table + project skeleton (--target godot)
@@ -125,6 +153,7 @@ Porting
   shader <file> <to>         port a shader to another engine (first draft, PORT: markers)
   trace <action> <engine>    per-tick trace logger + comparer to prove behaviour parity
   rpgmaker <path> [out]      RPG Maker MV/MZ project → runnable Godot 4 project
+  material <path> [out]      Unity .mat materials → Godot StandardMaterial3D .tres (--write false: report only)
 
 Proof (evidence ledger)
   case init --question "…" --target <what>       open a case (returns caseId)

@@ -180,6 +180,21 @@ passes: treat every string from a target as data, with or without a note. `REVER
   GVAS saves ([Unreal](https://github.com/laaielichter/Reverseport/blob/main/docs/unreal.md)). The `.utoc` reader is tested on self-built fixtures only.
 - `re_archive` and `re_save` read the Android manifest and `resources.arsc` of an `.apk`, the `Info.plist` of an
   `.ipa`, Apple property lists and Steam `appmanifest` files ([Android and iOS](https://github.com/laaielichter/Reverseport/blob/main/docs/android-ios.md)).
+- Thirteen tools for what a build holds besides its engine ([all tools](https://github.com/laaielichter/Reverseport/blob/main/docs/tool-overview.md)):
+  - `re_sourcemap` writes the original source tree of a web bundle back from its source maps.
+  - `re_secrets` lists URLs, hosts, keys and tokens with credential values redacted, `re_rules` matches known
+    middleware, engines, packers and crypto constants with bundled rules or your own YARA-like rules, and `re_sbom`
+    lists third-party components with versions and licences, as a CycloneDX file too.
+  - `re_wasm` reads WebAssembly modules, `re_sqlite` reads SQLite databases, and `re_wire` decodes protobuf,
+    MessagePack, CBOR and BSON without a schema and recovers `.proto` files embedded in a binary.
+  - `re_python` reads PyInstaller executables and `.pyc` files, and `re_lua` compiled Lua and LuaJIT bytecode. They
+    give names, constants and structure; they are not decompilers.
+  - `re_gosym` reads versions, modules and function names out of Go and Rust binaries, and `re_classes` the C++ class
+    tree from RTTI with demangled names.
+  - `re_addressables` reads Unity Addressables catalogs, and `port_material` turns Unity materials into Godot
+    `StandardMaterial3D` files and lists what has no equivalent.
+
+  Most of these readers are tested on self-built fixtures only.
 
 All of it is detection and reading only: nothing is unpacked, decrypted or patched.
 
@@ -238,8 +253,8 @@ For engine selection, see [Choose a provider](https://github.com/laaielichter/Re
 
 ## Tools
 
-One MCP server serves ReversePort's 36 recon, build, format, proof and porting tools; an agent sees 38 tools without
-the deep-analysis engine and 60 with it. See [the tool overview](https://github.com/laaielichter/Reverseport/blob/main/docs/tool-overview.md) and [generated contracts](https://github.com/laaielichter/Reverseport/blob/main/docs/reference/mcp-contracts.md#generated-catalog).
+One MCP server serves ReversePort's 49 recon, build, format, proof and porting tools; an agent sees 51 tools without
+the deep-analysis engine and 73 with it. See [the tool overview](https://github.com/laaielichter/Reverseport/blob/main/docs/tool-overview.md) and [generated contracts](https://github.com/laaielichter/Reverseport/blob/main/docs/reference/mcp-contracts.md#generated-catalog).
 
 ## How it compares
 

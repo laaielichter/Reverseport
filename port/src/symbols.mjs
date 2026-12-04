@@ -40,7 +40,9 @@ export function stripComments(text, language) {
     if (hash && c === '#') { const end = text.indexOf('\n', i); blank(i, end < 0 ? n : end); i = end < 0 ? n : end; continue; }
     if (lua && c === '-' && d === '-') {
       const long = text.slice(i + 2).match(/^\[(=*)\[/);
-      const end = long ? text.indexOf(`]${long[1]}]`, i) + long[1].length + 2 : text.indexOf('\n', i);
+      // An unclosed long comment runs to the end of the file (and must never move the scan backwards).
+      const close = long ? text.indexOf(`]${long[1]}]`, i) : -1;
+      const end = long ? (close < 0 ? n : close + long[1].length + 2) : text.indexOf('\n', i);
       blank(i, end < 0 ? n : end); i = end < 0 ? n : end; continue;
     }
   }
@@ -53,6 +55,11 @@ function lineIndex(text) {
   return idx => { let lo = 0, hi = starts.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (starts[mid] <= idx) lo = mid; else hi = mid - 1; } return lo + 1; };
 }
 
+// Every pattern below runs on untrusted text of up to 4 MiB, so none may be quadratic. The rules they follow:
+//  - a line-anchored pattern starts with ^[ \t]* (never ^\s*, which rescans a run of blank lines from every line);
+//  - a scan to a closing character is bounded ([^)]{0,1000}), so many openers without a closer stay cheap;
+//  - a pattern that starts with a repeated class has a lookbehind, so it starts once per token, not per character;
+//  - two whitespace runs never touch (\s*X?\s* is written \s*(?:X\s*)?).
 const all = (re, text) => [...text.matchAll(re)];
 
 /** `a::{b, c::{self, D}, *}` → `a::b`, `a::c`, `a::c::D`, `a`. Aliases (`as X`) and leading `::` are dropped. */
@@ -87,9 +94,9 @@ export function extractSymbols(text, language) {
       const ex = code.match(/^extends\s+("[^"]+"|[\w.]+)/m); if (ex) out.extends = ex[1].replace(/"/g, '');
       if (out.className || out.extends) out.classes.push({ name: out.className ?? null, extends: out.extends ?? null, line: 1, script: true });
       for (const m of all(/^class\s+(\w+)(?:\s+extends\s+([\w.]+))?\s*:/gm, code)) cls(m[1], m, { extends: m[2] ?? null, inner: true });
-      for (const m of all(/^([ \t]*)(static\s+)?func\s+(\w+)\s*\(([^)]*)\)\s*(?:->\s*([\w[\].]+))?/gm, code)) fn(m[3], m, { params: m[4].trim(), ...(m[5] ? { returns: m[5] } : {}), ...(m[2] ? { static: true } : {}), ...(m[1] ? { indented: true } : {}) });
-      out.signals = all(/^signal\s+(\w+)(?:\(([^)]*)\))?/gm, code).map(m => ({ name: m[1], params: (m[2] ?? '').trim(), line: line(m.index) }));
-      out.exports = [...all(/^@export[^\n]*?\bvar\s+(\w+)/gm, code), ...all(/^export(?:\([^)]*\))?\s+var\s+(\w+)/gm, code)].map(m => m[1]);
+      for (const m of all(/^([ \t]*)(static\s+)?func\s+(\w+)\s*\(([^)]{0,1000})\)\s*(?:->\s*([\w[\].]+))?/gm, code)) fn(m[3], m, { params: m[4].trim(), ...(m[5] ? { returns: m[5] } : {}), ...(m[2] ? { static: true } : {}), ...(m[1] ? { indented: true } : {}) });
+      out.signals = all(/^signal\s+(\w+)(?:\(([^)]{0,1000})\))?/gm, code).map(m => ({ name: m[1], params: (m[2] ?? '').trim(), line: line(m.index) }));
+      out.exports = [...all(/^@export[^\n]*?\bvar\s+(\w+)/gm, code), ...all(/^export(?:\([^)]{0,300}\))?\s+var\s+(\w+)/gm, code)].map(m => m[1]);
       out.nodeRefs = [...new Set([...all(/\$("[^"]+"|%?[\w/]+)/g, code), ...all(/get_node(?:_or_null)?\(\s*"([^"]+)"/g, code)].map(m => m[1].replace(/"/g, '')))].slice(0, 100);
       for (const m of all(/\b(?:preload|load|ResourceLoader\.load)\(\s*"([^"]+)"/g, code)) dep(m[1], 'load');
       if (/^res:\/\//.test(out.extends ?? '')) dep(out.extends, 'extends');
@@ -97,25 +104,25 @@ export function extractSymbols(text, language) {
     }
     case 'csharp': {
       const ns = code.match(/\bnamespace\s+([\w.]+)/); if (ns) out.namespace = ns[1];
-      for (const m of all(/\b(class|struct|interface|enum|record)\s+(\w+)(?:<[^>{]*>)?(?:\s*\([^)]*\))?(?:\s*:\s*([^{\n;]+))?/g, code)) {
+      for (const m of all(/\b(class|struct|interface|enum|record)\s+(\w+)(?:<[^>{]{0,300}>)?(?:\s{0,100}\([^)]{0,1000}\))?(?:\s{0,100}:\s{0,100}([^{\n;]+))?/g, code)) {
         if (/\bnew\s*$/.test(code.slice(Math.max(0, m.index - 8), m.index))) continue;
         cls(m[2], m, { kind: m[1], ...(m[3] ? { extends: m[3].split(',')[0].replace(/\bwhere\b.*$/, '').trim() } : {}) });
       }
-      for (const m of all(/^[ \t]*(?:\[[^\]\n]*\]\s*)*((?:(?:public|private|protected|internal|static|virtual|override|abstract|async|sealed|extern|unsafe|new|partial|readonly)\s+)*)([\w<>[\],.?]+(?:<[^>\n]*>)?)\s+(\w+)\s*(?:<[^>\n]*>)?\s*\(([^)]*)\)\s*(?:where[^{\n]*)?(?:\{|=>|\n\s*\{)/gm, code)) {
+      for (const m of all(/^[ \t]*(?:\[[^\]\n]{0,300}\]\s{0,100}){0,8}((?:(?:public|private|protected|internal|static|virtual|override|abstract|async|sealed|extern|unsafe|new|partial|readonly)[ \t]+){0,10})(\w[\w.?]*(?:<[^>\n]{0,300}>+[\w.?]*)?(?:\[[\],]{0,8}\])*\??)\s+(\w+)\s*(?:<[^>\n]{0,300}>\s*)?\(([^)]{0,1000})\)\s*(?:where[^{\n]*(?:\n\s*)?)?(?:\{|=>)/gm, code)) {
         if (KEYWORDS.has(m[2]) || m[2] === 'else') continue;
         fn(m[3], m, { returns: m[2], ...(m[1].trim() ? { modifiers: m[1].trim() } : {}) });
       }
-      for (const m of all(/^[ \t]*(?:public|private|protected|internal)\s+(?:static\s+)?(\w+)\s*\(([^)]*)\)\s*(?::\s*(?:base|this)\([^)]*\)\s*)?\{/gm, code)) fn(m[1], m, { constructor: true });
-      for (const m of all(/^\s*using\s+(?:static\s+)?([\w.]+)\s*;/gm, code)) dep(m[1], 'namespace');
-      out.exports = all(/\[(?:SerializeField|Export)[^\]]*\][^;=(]*?\s(\w+)\s*(?:=[^;]*)?;/g, code).map(m => m[1]);
+      for (const m of all(/^[ \t]*(?:public|private|protected|internal)\s+(?:static\s+)?(\w+)\s*\(([^)]{0,1000})\)\s*(?::\s*(?:base|this)\([^)]{0,1000}\)\s*)?\{/gm, code)) fn(m[1], m, { constructor: true });
+      for (const m of all(/^[ \t]*using\s+(?:static\s+)?([\w.]+)\s*;/gm, code)) dep(m[1], 'namespace');
+      out.exports = all(/\[(?:SerializeField|Export)[^\]]{0,300}\][^;=(]{0,300}?\s(\w+)\s*(?:=[^;]{0,1000})?;/g, code).map(m => m[1]);
       out.signals = all(/\[Signal\]\s*(?:public\s+)?delegate\s+\w+\s+(\w+)EventHandler/g, code).map(m => ({ name: m[1], line: line(m.index) }));
       break;
     }
     case 'c': case 'c-header': case 'cpp': case 'objc': {
-      for (const m of all(/^\s*#\s*(?:include|import)\s*"([^"]+)"/gm, code)) dep(m[1], 'include');
-      for (const m of all(/^\s*#\s*(?:include|import)\s*<([^>]+)>/gm, code)) dep(m[1], 'system');
-      for (const m of all(/^\s*(?:template\s*<[^>]*>\s*)?(class|struct|union)\s+(?:[A-Z_][A-Z0-9_]*_API\s+|alignas\([^)]*\)\s+)?(\w+)(?:\s+final)?\s*(?::\s*([^{;]+))?\{/gm, code)) cls(m[2], m, { kind: m[1], ...(m[3] ? { extends: m[3].replace(/\b(public|private|protected|virtual)\b/g, '').split(',')[0].trim() } : {}) });
-      for (const m of all(/^[ \t]*(?:[\w:<>,~]+[ \t*&]+)+?([\w:~]+)\s*\(([^;{}()]*(?:\([^)]*\)[^;{}()]*)*)\)\s*(?:const\s*)?(?:override\s*)?(?:noexcept\s*)?(?:->\s*[\w:<>*&]+\s*)?\{/gm, code)) {
+      for (const m of all(/^[ \t]*#[ \t]*(?:include|import)[ \t]*"([^"\n]+)"/gm, code)) dep(m[1], 'include');
+      for (const m of all(/^[ \t]*#[ \t]*(?:include|import)[ \t]*<([^>\n]+)>/gm, code)) dep(m[1], 'system');
+      for (const m of all(/^[ \t]*(?:template\s*<[^>]{0,300}>\s*)?(class|struct|union)\s+(?:[A-Z_][A-Z0-9_]*_API\s+|alignas\([^)]{0,100}\)\s+)?(\w+)(?:\s+final)?\s*(?::([^{;]{1,400}))?\{/gm, code)) cls(m[2], m, { kind: m[1], ...(m[3] ? { extends: m[3].replace(/\b(public|private|protected|virtual)\b/g, '').split(',')[0].trim() } : {}) });
+      for (const m of all(/^[ \t]*(?:[\w:<>,~]+[ \t*&]+)+?([\w:~]+)\s*\(((?:[^;{}()]|\([^)]{0,200}\)){0,1000})\)\s*(?:const\s*)?(?:override\s*)?(?:noexcept\s*)?(?:->\s*[\w:<>*&]+\s*)?\{/gm, code)) {
         const name = m[1].split('::').pop();
         if (KEYWORDS.has(name)) continue;
         fn(name, m, { ...(m[1].includes('::') ? { qualified: m[1] } : {}) });
@@ -125,66 +132,66 @@ export function extractSymbols(text, language) {
       break;
     }
     case 'python': {
-      for (const m of all(/^([ \t]*)class\s+(\w+)(?:\(([^)]*)\))?\s*:/gm, code)) cls(m[2], m, { ...(m[3] ? { extends: m[3].split(',')[0].trim() } : {}), ...(m[1] ? { indented: true } : {}) });
+      for (const m of all(/^([ \t]*)class\s+(\w+)(?:\(([^)]{0,1000})\))?\s*:/gm, code)) cls(m[2], m, { ...(m[3] ? { extends: m[3].split(',')[0].trim() } : {}), ...(m[1] ? { indented: true } : {}) });
       for (const m of all(/^([ \t]*)(?:async\s+)?def\s+(\w+)\s*\(/gm, code)) fn(m[2], m, m[1] ? { indented: true } : {});
-      for (const m of all(/^\s*import\s+([\w.]+(?:\s+as\s+\w+)?(?:\s*,\s*[\w.]+(?:\s+as\s+\w+)?)*)/gm, code)) for (const part of m[1].split(',')) dep(part.trim().split(/\s+/)[0]);
-      for (const m of all(/^\s*from\s+(\.*[\w.]*)\s+import\s+\(?([\w\s,*]+)/gm, code)) dep(m[1], m[1].startsWith('.') ? 'relative' : 'import');
+      for (const m of all(/^[ \t]*import[ \t]+([\w.]+(?:[ \t]+as[ \t]+\w+)?(?:[ \t]*,[ \t]*[\w.]+(?:[ \t]+as[ \t]+\w+)?)*)/gm, code)) for (const part of m[1].split(',')) dep(part.trim().split(/\s+/)[0]);
+      for (const m of all(/^[ \t]*from[ \t]+(\.*[\w.]*)[ \t]+import\b/gm, code)) dep(m[1], m[1].startsWith('.') ? 'relative' : 'import');
       if (/^if\s+__name__\s*==\s*['"]__main__['"]/m.test(code)) out.entry = true;
       break;
     }
     case 'javascript': case 'typescript': case 'coffeescript': {
-      for (const m of all(/(?:^|[^.\w])(?:import|export)\s+(?:type\s+)?(?:[^'"`;]*?\s+from\s+)?['"]([^'"]+)['"]/g, code)) dep(m[1]);
+      for (const m of all(/(?:^|[^.\w])(?:import|export)\s+(?:type\s+)?(?:(?:[^\s'"`;]+\s+){1,120}?from\s+)?['"]([^'"]+)['"]/g, code)) dep(m[1]);
       for (const m of all(/\b(?:require|import)\(\s*['"]([^'"]+)['"]\s*\)/g, code)) dep(m[1], 'dynamic');
-      for (const m of all(/\bclass\s+(\w+)(?:<[^>]*>)?(?:\s+extends\s+([\w.]+))?/g, code)) cls(m[1], m, m[2] ? { extends: m[2] } : {});
-      for (const m of all(/\bfunction\s*\*?\s*(\w+)\s*\(/g, code)) fn(m[1], m);
-      for (const m of all(/\b(?:const|let|var)\s+(\w+)\s*(?::[^=]+)?=\s*(?:async\s*)?(?:\([^)]*\)|\w+)\s*(?::\s*[^=]+)?=>/g, code)) fn(m[1], m, { arrow: true });
-      for (const m of all(/^[ \t]+(?:(?:static|async|get|set|public|private|protected|readonly|override)\s+)*\*?\s*(#?\w+)\s*\([^)\n]*\)\s*(?::\s*[^{\n]+)?\{/gm, code)) fn(m[1], m, { method: true });
+      for (const m of all(/\bclass\s+(\w+)(?:<[^>]{0,300}>)?(?:\s+extends\s+([\w.]+))?/g, code)) cls(m[1], m, m[2] ? { extends: m[2] } : {});
+      for (const m of all(/\bfunction\b\s*(?:\*\s*)?(\w+)\s*\(/g, code)) fn(m[1], m);
+      for (const m of all(/\b(?:const|let|var)\s+(\w+)\s*(?::[^=]{1,1000})?=\s*(?:async\s*)?(?:\([^)]{0,2000}\)|\w+)\s*(?::[^=]+)?=>/g, code)) fn(m[1], m, { arrow: true });
+      for (const m of all(/^[ \t]+(?:(?:static|async|get|set|public|private|protected|readonly|override)[ \t]+)*(?:\*[ \t]*)?(#?\w+)[ \t]*\([^)\n]*\)\s*(?::\s*(?:(?=\S)[^{\n]+)?)?\{/gm, code)) fn(m[1], m, { method: true });
       if (/\bexport\s+default\b/.test(code)) out.defaultExport = true;
       break;
     }
     case 'lua': {
       for (const m of all(/\bfunction\s+([\w.:]+)\s*\(/g, code)) fn(m[1].split(/[.:]/).pop(), m, { qualified: m[1] });
       for (const m of all(/\blocal\s+function\s+(\w+)/g, code)) fn(m[1], m, { local: true });
-      for (const m of all(/([\w.:]+)\s*=\s*function\s*\(/g, code)) fn(m[1].split(/[.:]/).pop(), m, { qualified: m[1] });
-      for (const m of all(/\brequire\s*\(?\s*['"]([^'"]+)['"]/g, code)) dep(m[1]);
+      for (const m of all(/(?<![\w.:])([\w.:]+)\s*=\s*function\s*\(/g, code)) fn(m[1].split(/[.:]/).pop(), m, { qualified: m[1] });
+      for (const m of all(/\brequire\s*(?:\(\s*)?['"]([^'"]+)['"]/g, code)) dep(m[1]);
       break;
     }
     case 'java': case 'kotlin': case 'scala': {
-      const pkg = code.match(/^\s*package\s+([\w.]+)/m); if (pkg) out.namespace = pkg[1];
-      for (const m of all(/^\s*import\s+(?:static\s+)?([\w.*]+)/gm, code)) dep(m[1], 'import');
-      for (const m of all(/\b(class|interface|enum|record|object|trait)\s+(\w+)(?:<[^>{]*>)?(?:\s*(?:extends|:)\s*([\w.<>]+))?/g, code)) cls(m[2], m, { kind: m[1], ...(m[3] ? { extends: m[3] } : {}) });
-      if (language === 'java') for (const m of all(/^[ \t]*(?:@\w+(?:\([^)]*\))?\s*)*(?:(?:public|private|protected|static|final|abstract|synchronized|native|default)\s+)*(?:<[^>]+>\s+)?([\w<>[\],.?]+)\s+(\w+)\s*\(([^)]*)\)\s*(?:throws[^{]*)?\{/gm, code)) { if (!KEYWORDS.has(m[1])) fn(m[2], m, { returns: m[1] }); }
-      else for (const m of all(/\b(?:fun|def)\s+(?:<[^>]+>\s*)?(?:[\w.]+\.)?(\w+)\s*[([]/g, code)) fn(m[1], m);
+      const pkg = code.match(/^[ \t]*package\s+([\w.]+)/m); if (pkg) out.namespace = pkg[1];
+      for (const m of all(/^[ \t]*import\s+(?:static\s+)?([\w.*]+)/gm, code)) dep(m[1], 'import');
+      for (const m of all(/\b(class|interface|enum|record|object|trait)\s+(\w+)(?:<[^>{]{0,300}>)?(?:\s*(?:extends|:)\s*([\w.<>]+))?/g, code)) cls(m[2], m, { kind: m[1], ...(m[3] ? { extends: m[3] } : {}) });
+      if (language === 'java') for (const m of all(/^[ \t]*(?:@\w+(?!\w)(?:\([^)]{0,300}\))?\s{0,100}){0,8}(?:(?:public|private|protected|static|final|abstract|synchronized|native|default)[ \t]+){0,8}(?:<[^>]{1,300}>\s+)?([\w<>[\],.?]+)\s+(\w+)\s*\(([^)]{0,1000})\)\s*(?:throws[^{]{0,500})?\{/gm, code)) { if (!KEYWORDS.has(m[1])) fn(m[2], m, { returns: m[1] }); }
+      else for (const m of all(/\b(?:fun|def)\s+(?:<[^>]{1,300}>\s*)?(?:[\w.]+\.)?(\w+)\s*[([]/g, code)) fn(m[1], m);
       break;
     }
     case 'go': {
       const pkg = code.match(/^package\s+(\w+)/m); if (pkg) { out.namespace = pkg[1]; if (pkg[1] === 'main') out.entry = /^func\s+main\s*\(/m.test(code); }
-      for (const m of all(/^func\s+(?:\(([^)]*)\)\s*)?(\w+)/gm, code)) fn(m[2], m, m[1] ? { receiver: m[1].trim().split(/\s+/).pop() } : {});
+      for (const m of all(/^func\s+(?:\(([^)]{0,300})\)\s*)?(\w+)/gm, code)) fn(m[2], m, m[1] ? { receiver: m[1].trim().split(/\s+/).pop() } : {});
       for (const m of all(/^type\s+(\w+)\s+(struct|interface)/gm, code)) cls(m[1], m, { kind: m[2] });
-      for (const m of all(/^import\s+(?:\w+\s+)?"([^"]+)"/gm, code)) dep(m[1]);
-      for (const m of all(/^import\s*\(([\s\S]*?)\)/gm, code)) for (const im of m[1].matchAll(/"([^"]+)"/g)) dep(im[1]);
+      for (const m of all(/^import\s+(?:\w+\s+)?"([^"\n]+)"/gm, code)) dep(m[1]);
+      for (const m of all(/^import\s*\(([^()]{0,20000})\)/gm, code)) for (const im of m[1].matchAll(/"([^"]+)"/g)) dep(im[1]);
       break;
     }
     case 'rust': {
       for (const m of all(/\bfn\s+(\w+)/g, code)) fn(m[1], m);
       for (const m of all(/\b(struct|enum|trait|union)\s+(\w+)/g, code)) cls(m[2], m, { kind: m[1] });
-      for (const m of all(/^\s*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;/gm, code)) dep(m[1], 'mod');
+      for (const m of all(/^[ \t]*(?:pub(?:\([^)]{0,100}\))?\s+)?mod\s+(\w+)\s*;/gm, code)) dep(m[1], 'mod');
       // `use a::{b, c::{self, D}};` names every leaf; a `use super::…` that is indented sits in an inline
       // `mod tests { … }`, whose parent is this file, so one `super` becomes `self`.
-      for (const m of all(/^([ \t]*)(?:pub(?:\([^)]*\))?\s+)?use\s+([^;]+);/gm, code)) for (const spec of expandRustUse(m[2])) dep(m[1] ? spec.replace(/^super(?=::|$)/, 'self') : spec, 'use');
+      for (const m of all(/^([ \t]*)(?:pub(?:\([^)]{0,100}\))?\s+)?use\s+([^;]{1,1000});/gm, code)) for (const spec of expandRustUse(m[2])) dep(m[1] ? spec.replace(/^super(?=::|$)/, 'self') : spec, 'use');
       if (/\bfn\s+main\s*\(/.test(code)) out.entry = true;
       break;
     }
     case 'shader': {
-      const st = code.match(/^\s*shader_type\s+(\w+)/m); if (st) out.shaderType = st[1];
-      for (const m of all(/^[ \t]*(?:\w+[ \t]+)+(\w+)\s*\([^;{)]*\)\s*(?::\s*\w+\s*)?\{/gm, code)) fn(m[1], m);
+      const st = code.match(/^[ \t]*shader_type\s+(\w+)/m); if (st) out.shaderType = st[1];
+      for (const m of all(/^[ \t]*(?:\w+[ \t]+)+(\w+)\s*\([^;{()]{0,1000}\)\s*(?::\s*\w+\s*)?\{/gm, code)) fn(m[1], m);
       out.uniforms = all(/\buniform\s+(?:\w+\s+)?\w+\s+(\w+)/g, code).map(m => m[1]);
-      for (const m of all(/#\s*include\s*["<]([^">]+)[">]/g, code)) dep(m[1], 'include');
+      for (const m of all(/#[ \t]*include[ \t]*["<]([^">\n]{1,300})[">]/g, code)) dep(m[1], 'include');
       break;
     }
     case 'renpy': {
-      for (const m of all(/^\s*label\s+([\w.]+)\s*:/gm, code)) fn(m[1], m, { label: true });
-      for (const m of all(/^\s*screen\s+(\w+)/gm, code)) cls(m[1], m, { kind: 'screen' });
+      for (const m of all(/^[ \t]*label\s+([\w.]+)\s*:/gm, code)) fn(m[1], m, { label: true });
+      for (const m of all(/^[ \t]*screen\s+(\w+)/gm, code)) cls(m[1], m, { kind: 'screen' });
       break;
     }
     case 'gml': {

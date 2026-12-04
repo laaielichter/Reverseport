@@ -7,7 +7,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { RPError, requireFile } from './util.mjs';
-import { workspaceDir } from './workspace.mjs';
+import { workspaceDir, safeFileName, safeJoin } from './workspace.mjs';
 
 // Built-in UnityCG.cginc input structs. A shader that uses one of these declares no
 // input struct of its own, so the fields have to come from here.
@@ -485,7 +485,9 @@ export async function portShaderTool({ file, content, to = 'godot', out, name } 
   if (file) { abs = (await requireFile(file)).abs; text = await fs.readFile(abs, 'utf8'); }
   const kind = detectShader(text, abs ?? '');
   const target = String(to).toLowerCase().replace(/[^a-z]/g, '');
-  const base = name ?? (abs ? path.basename(abs).replace(/\.[^.]+$/, '') : 'shader');
+  // `name` is one file name inside the workspace, never a path: an unsafe one is replaced and reported.
+  const wanted = name ?? (abs ? path.basename(abs).replace(/\.[^.]+$/, '') : 'shader');
+  const { name: base, changed: nameChanged } = safeFileName(wanted, 'shader');
   let r, ext;
   if (kind === 'shaderlab' && target === 'godot') { r = shaderLabToGodot(text); ext = '.gdshader'; }
   else if (kind === 'shadertoy' && target === 'godot') { r = shadertoyToGodot(text); ext = '.gdshader'; }
@@ -495,12 +497,13 @@ export async function portShaderTool({ file, content, to = 'godot', out, name } 
   else if (kind === 'glsl' && target === 'godot') { r = glslToGodot(text); ext = '.gdshader'; }
   else if (kind === 'hlsl' && target === 'godot') { r = { text: `shader_type spatial;\n// Ported by ReversePort: HLSL include translated to GLSL syntax; wire it into vertex()/fragment() by hand.\n\n${hlslToGlsl(text)}`, type: 'spatial', uniforms: [], leftovers: [...new Set([...hlslToGlsl(text).matchAll(LEFTOVER_RE)].map(m => m[0]))], notes: ['No ShaderLab wrapper found: functions translated, entry points left to you'] }; ext = '.gdshader'; }
   else throw new RPError('INVALID_ARGUMENT', `Cannot port a ${kind} shader to ${target}. Supported: shaderlab→godot, shadertoy/glsl→godot, shadertoy→threejs, godot→threejs, godot→unity, hlsl→godot.`);
-  const dest = out ? path.resolve(out) : path.join(await workspaceDir('shaders'), `${base}${ext}`);
+  const dest = out ? path.resolve(out) : safeJoin(await workspaceDir('shaders'), `${base}${ext}`);
   await fs.mkdir(path.dirname(dest), { recursive: true });
   await fs.writeFile(dest, r.text);
   const portMarks = (r.text.match(/PORT:/g) ?? []).length;
   return {
-    source: abs ?? '(content)', detected: kind, target, file: dest, shaderType: r.type, uniforms: r.uniforms, leftovers: r.leftovers, portMarkers: portMarks, notes: r.notes,
+    source: abs ?? '(content)', detected: kind, target, file: dest,
+    ...(nameChanged ? { nameChanged: { from: String(wanted), to: base, reason: 'name must be one file name (no folders, "..", or reserved characters); to write somewhere else, give out: <full path>' } } : {}), shaderType: r.type, uniforms: r.uniforms, leftovers: r.leftovers, portMarkers: portMarks, notes: r.notes,
     preview: r.text.slice(0, 6000),
     next: r.leftovers.length || portMarks ? `Resolve the ${r.leftovers.length} leftover identifier(s) and ${portMarks} PORT: marker(s) in ${dest}, then compile it in the target engine; lighting and coordinate-space differences are not provable here.` : `Compile ${dest} in the target engine and compare against the original on the same mesh/sprite.`,
   };

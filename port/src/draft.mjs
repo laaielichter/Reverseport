@@ -8,7 +8,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { RPError, requireFile, walk, pascalCase, statOrNull } from './util.mjs';
-import { workspaceDir } from './workspace.mjs';
+import { workspaceDir, safeJoin } from './workspace.mjs';
 import { snapshot, members as apiMembers, resolveVersion } from './apicheck.mjs';
 import { apiHits, mapFor } from './knowledge.mjs';
 
@@ -1273,6 +1273,49 @@ function emitClass(nodes, ctx, em, ind, { name, top }) {
   em.push(ind, '}');
 }
 
+// GDScript export annotation -> Godot C# PropertyHint. `str` is true when the arguments become the hint string.
+// The names are the members of Godot's C# PropertyHint enum (GodotEnums.cs in godotengine/godot, and the
+// "C# exported properties" page of the manual); an annotation that is not listed keeps its PORT marker.
+const EXPORT_HINTS = {
+  export_enum: { hint: 'Enum', str: true }, export_flags: { hint: 'Flags', str: true },
+  export_color_no_alpha: { hint: 'ColorNoAlpha' }, export_exp_easing: { hint: 'ExpEasing', str: true },
+  export_node_path: { hint: 'NodePathValidTypes', str: true }, export_file: { hint: 'File', str: true },
+  export_global_file: { hint: 'GlobalFile', str: true }, export_dir: { hint: 'Dir' }, export_global_dir: { hint: 'GlobalDir' },
+  export_multiline: { hint: 'MultilineText' }, export_placeholder: { hint: 'PlaceholderText', str: true },
+  export_flags_2d_render: { hint: 'Layers2DRender' }, export_flags_2d_physics: { hint: 'Layers2DPhysics' }, export_flags_2d_navigation: { hint: 'Layers2DNavigation' },
+  export_flags_3d_render: { hint: 'Layers3DRender' }, export_flags_3d_physics: { hint: 'Layers3DPhysics' }, export_flags_3d_navigation: { hint: 'Layers3DNavigation' },
+  export_flags_avoidance: { hint: 'LayersAvoidance' },
+};
+
+/** The string literals of an annotation's `("a", "b")`, or null when anything else is in there. */
+function annotationStrings(args) {
+  const inner = args.trim();
+  if (!inner) return [];
+  if (!inner.startsWith('(') || !inner.endsWith(')')) return null;
+  const out = [];
+  const re = /\s*"((?:[^"\\]|\\.)*)"\s*(,|$)/y;
+  const body = inner.slice(1, -1).trim();
+  let m;
+  for (let at = 0; at < body.length; at = re.lastIndex) {
+    re.lastIndex = at;
+    if (!(m = re.exec(body))) return null;
+    out.push(m[1]);
+    if (!m[2]) break;
+  }
+  // Godot's C# generator copies the decoded hint string into its output unescaped, so a literal with an escape keeps the marker.
+  return out.some(x => x.includes('\\')) ? null : out;
+}
+
+/** The attribute arguments, such as `(PropertyHint.Enum, "A,B")`, or null when the annotation or its arguments are not covered.
+ *  On an Array or a Packed...Array the hint belongs to the elements (Godot's C# generator writes a TypeString hint for that), and a Variant
+ *  drops the hint; those keep the marker. */
+function exportHint(ann, gdType) {
+  const entry = EXPORT_HINTS[ann.name];
+  const strings = entry && !/^(Array\b|Packed\w+Array\b|Variant$)/.test(gdType ?? '') ? annotationStrings(ann.args) : null;
+  if (!strings || (!entry.str && strings.length)) return null;
+  return `(PropertyHint.${entry.hint}${strings.length ? `, "${strings.join(',')}"` : ''})`;
+}
+
 function emitField(n, m, ann, ctx, em, ind, inject) {
   const d = ctx.d;
   const [, kind, name, typeText, , initText] = m;
@@ -1323,9 +1366,9 @@ function emitField(n, m, ann, ctx, em, ind, inject) {
       em.push(ind, `${name.startsWith('_') ? '[SerializeField] private' : 'public'} ${type} ${cs}${value ? ` = ${value}` : ''};`);
     } else {
       const range = exportAnn.name === 'export_range' ? exportAnn.args.slice(1, -1).replace(/\s+/g, '').replace(/"/g, '') : null;
-      const hint = range !== null ? `(PropertyHint.Range, "${range}")` : exportAnn.name === 'export_multiline' ? '(PropertyHint.MultilineText)' : exportAnn.name === 'export_file' ? '(PropertyHint.File)' : exportAnn.name === 'export_dir' ? '(PropertyHint.Dir)' : '';
+      const hint = range !== null ? `(PropertyHint.Range, "${range}")` : exportHint(exportAnn, gdType);
       if (exportAnn.name !== 'export' && !hint) ctx.mark(`@${exportAnn.name}${exportAnn.args}: add the matching PropertyHint`);
-      em.push(ind, `[Export${hint}]`);
+      em.push(ind, `[Export${hint ?? ''}]`);
       em.push(ind, `public ${type} ${cs} { get; set; }${value ? ` = ${value};` : ''}`);
     }
     return;
@@ -1469,13 +1512,21 @@ export async function draftTool({ file, to, out, name } = {}) {
   if (!file) throw new RPError('INVALID_ARGUMENT', 'Give file (a .gd script) and to, or planId and unit for a unit of a port plan.');
   if (!to) throw new RPError('INVALID_ARGUMENT', `Give to: ${DRAFT_TARGETS.join(' or ')}.`);
   const abs = path.resolve(file);
-  const r = await draftFile(abs, { to, className: name });
-  const cls = name ?? pascalCase(path.basename(abs));
-  const dest = out ? path.resolve(out) : path.join(await workspaceDir('drafts'), `${cls}.cs`);
+  // `name` is the C# class name and the file name: anything that is not an identifier (a path, "..") is replaced.
+  const fallback = pascalCase(path.basename(abs));
+  let cls = name == null ? fallback : String(name);
+  if (!/^[A-Za-z_][A-Za-z0-9_]{0,119}$/.test(cls)) {
+    cls = cls.replace(/[^A-Za-z0-9_]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 120);
+    if (/^[0-9]/.test(cls)) cls = `_${cls}`;
+    if (!cls) cls = fallback;
+  }
+  const nameChanged = name != null && cls !== String(name);
+  const r = await draftFile(abs, { to, className: cls });
+  const dest = out ? path.resolve(out) : safeJoin(await workspaceDir('drafts'), `${cls}.cs`);
   await fs.mkdir(path.dirname(dest), { recursive: true });
   await fs.writeFile(dest, r.content);
   return {
-    file: dest, ...draftSummary(r, to), draft: r.content,
+    file: dest, ...(nameChanged ? { nameChanged: { from: String(name), to: cls, reason: 'name must be a C# class name (letters, digits, _); to write somewhere else, give out: <full path>' } } : {}), ...draftSummary(r, to), draft: r.content,
     next: r.markers.length ? `Resolve the ${r.markers.length} "PORT:" line(s) in ${dest}, then build it in ${to === 'unity' ? 'Unity' : 'Godot (.NET)'}.` : `Build ${dest} in ${to === 'unity' ? 'Unity' : 'Godot (.NET)'}; a draft without markers is still unbuilt code.`,
   };
 }

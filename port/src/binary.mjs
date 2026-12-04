@@ -700,11 +700,27 @@ export function parseDex(buf) {
 }
 
 // ---------------------------------------------------------------- strings + hints
-export function extractStrings(buf, { min = 6, max = 300, match, utf16 = true } = {}) {
+/**
+ * Printable strings in a buffer. `match` filters before the `max` cap, so a match is never lost to the cap.
+ * `select` (a predicate on the whole text) fills a second list, `selected`, with its own cap `selectMax`: a caller
+ * that needs every string for one purpose and a filtered view for another gets both from one pass.
+ * `capped` / `selectedCapped` say that a list stopped at its cap; `matched` / `selectedTotal` count without the cap.
+ */
+export function extractStrings(buf, { min = 6, max = 300, match, utf16 = true, select, selectMax = max } = {}) {
   const test = compileMatcher(match);
-  const out = [];
-  let total = 0;
-  const push = (offset, text, enc) => { total++; if (out.length < max && test(text)) out.push({ offset, text: text.length > 300 ? text.slice(0, 300) + '…' : text, encoding: enc }); };
+  const out = [], selected = [];
+  let total = 0, matched = 0, selectedTotal = 0;
+  const push = (offset, text, enc) => {
+    total++;
+    const keep = test(text), sel = select ? select(text) : false;
+    if (keep) matched++;
+    if (sel) selectedTotal++;
+    const store = keep && out.length < max, storeSel = sel && selected.length < selectMax;
+    if (!store && !storeSel) return;
+    const item = { offset, text: text.length > 300 ? text.slice(0, 300) + '…' : text, encoding: enc };
+    if (store) out.push(item);
+    if (storeSel) selected.push(item);
+  };
   let start = -1;
   for (let i = 0; i <= buf.length; i++) {
     const b = i < buf.length ? buf[i] : 0;
@@ -723,7 +739,8 @@ export function extractStrings(buf, { min = 6, max = 300, match, utf16 = true } 
     }
   }
   out.sort((a, b) => a.offset - b.offset);
-  return { total, items: out };
+  selected.sort((a, b) => a.offset - b.offset);
+  return { total, matched, items: out, ...(matched > out.length ? { capped: true } : {}), ...(select ? { selected, selectedTotal, ...(selectedTotal > selected.length ? { selectedCapped: true } : {}) } : {}) };
 }
 
 const HINTS = [
@@ -846,12 +863,14 @@ export async function inspectBinary({ file, strings = {}, names = {}, maxTypes =
   }
   const strScan = buf.subarray(0, Math.min(buf.length, (strings.maxMB ?? 64) * MiB));
   const minLen = Math.max(3, Math.min(64, strings.min ?? 6));
-  const all = extractStrings(strScan, { min: Math.min(5, minLen), max: 300000 });
   const want = compileMatcher(strings.match);
   // By default skip byte noise that only looks like text ("v@AY QI"); raw:true or a match shows everything.
   const meaningful = t => (t.match(/[A-Za-z0-9 ._\/:\\-]/g)?.length ?? 0) / t.length >= 0.75
     && (/[a-z]{5,}/.test(t) && /[aeiou][^aeiou\s]|[^aeiou\s][aeiou]/i.test(t) || constantName(t) || /\.(dll|so|dylib|exe|pck|json|png|wasm|js)\b/i.test(t));
-  const shown = all.items.filter(s => s.text.length >= minLen && want(s.text) && (strings.raw || strings.match || meaningful(s.text)));
+  // The filter runs inside the scan, before any cap: a string that matches is found wherever it sits in the file.
+  const STRING_CAP = 300000;
+  const all = extractStrings(strScan, { min: Math.min(5, minLen), max: STRING_CAP, selectMax: STRING_CAP, select: t => t.length >= minLen && want(t) && (strings.raw || strings.match || meaningful(t)) });
+  const shown = all.selected;
   // Version info is read exactly (any size of file); strings only from the first strings.maxMB.
   const versionText = Object.values(info?.resources?.version?.strings ?? {}).join('\n');
   const hintText = all.items.map(s => s.text).join('\n') + '\n' + (info?.imports ?? []).flatMap(i => [i.library, ...(i.libraries ?? [])]).join('\n') + (versionText ? `\n${versionText}` : '');
@@ -868,8 +887,25 @@ export async function inspectBinary({ file, strings = {}, names = {}, maxTypes =
   if (info?.dotnet?.module === 'Assembly-CSharp.dll') result.hints.engine = 'Unity (Mono scripting backend)';
   if (result.hints.unityVersion && !/Unity/.test(result.hints.engine ?? '')) delete result.hints.unityVersion;
   const lim = Math.max(1, Math.min(5000, strings.limit ?? 120));
-  result.strings = { total: all.total, matching: shown.length, shown: Math.min(lim, shown.length), ...(strings.raw || strings.match ? {} : { filtered: 'likely text only; strings.raw:true shows all' }), items: shown.slice(0, lim) };
+  const notScanned = buf.length - strScan.length;
+  result.strings = {
+    total: all.total, matching: all.selectedTotal, shown: Math.min(lim, shown.length), ...(strings.raw || strings.match ? {} : { filtered: 'likely text only; strings.raw:true shows all' }),
+    ...(notScanned > 0 ? { capped: true, scannedBytes: strScan.length, note: `Only the first ${Math.round(strScan.length / MiB)} MiB of ${Math.round(buf.length / MiB)} MiB were searched for strings; raise strings.maxMB to search more.` } : {}),
+    ...(all.selectedCapped ? { capped: true, note: `More than ${STRING_CAP} strings match; only the first ${STRING_CAP} are kept. Narrow strings.match.` } : {}),
+    items: shown.slice(0, lim),
+  };
   if (!info && kind.category === 'text') result.hint = /\.(tscn|tres|unity|prefab|asset)$/i.test(abs) ? 'This is a text scene: use re_scene.' : 'This is a text file, not a binary: use re_symbols for code or read it directly.';
   if (info?.exports?.truncated || (info?.imports ?? []).some(i => i.truncated)) result.next = 'More import/export names: re_binary {file, names: {match: "…", limit: 1000}}.';
+  // A format or build tool that another tool reads further.
+  if (!result.next) {
+    const made = name => (result.detected ?? []).some(d => d.name === name);
+    const call = JSON.stringify({ file: abs });
+    if (kind?.id === 'wasm') result.next = `re_wasm ${call} for functions, a disassembly, the call graph and data strings.`;
+    else if (kind?.id === 'lua-bytecode' || kind?.id === 'luajit-bytecode') result.next = `re_lua ${call} for the function tree, constants and globals.`;
+    else if (kind?.id === 'pyc') result.next = `re_python ${call} for the functions, names and constants.`;
+    else if (kind?.id === 'sqlite') result.next = `re_sqlite ${call} for the schema and rows.`;
+    else if (made('PyInstaller')) result.next = `re_python ${call} lists and extracts the Python scripts and modules packed in this executable.`;
+    else if (made('Go') || made('Rust')) result.next = `re_gosym ${call} for the ${made('Go') ? 'Go version, modules and every function name' : 'Rust compiler, crates and demangled symbols'}.`;
+  }
   return result;
 }

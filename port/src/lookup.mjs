@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
+import dns from 'node:dns';
 import { fileURLToPath } from 'node:url';
 import { RPError, sha256, readJson, writeJson, MiB, nextFields } from './util.mjs';
 import { workspaceDir, safeJoin } from './workspace.mjs';
@@ -36,15 +37,44 @@ export function assertPublicUrl(raw) {
   if (!['http:', 'https:'].includes(u.protocol)) throw new RPError('INVALID_ARGUMENT', `Only http(s) URLs: ${raw}`);
   const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
   const privateName = host === 'localhost' || /\.(localhost|local|internal|lan|home|test)$/.test(host) || !host.includes('.') && !net.isIP(host);
-  let privateIp = false;
+  if (privateName || isPrivateIp(host)) throw new RPError('PRIVATE_ADDRESS', `re_lookup only reads public addresses (${host}). For local files use re_scan.`);
+  return u;
+}
+
+/** Loopback, private, link-local, carrier-grade NAT, multicast and reserved addresses (IPv4 and IPv6). */
+export function isPrivateIp(ip) {
+  const host = String(ip).replace(/^\[|\]$/g, '').toLowerCase();
   if (net.isIPv4(host)) {
     const [a, b] = host.split('.').map(Number);
-    privateIp = a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
-  } else if (net.isIPv6(host)) {
-    privateIp = host === '::' || host === '::1' || /^f[cd]/.test(host) || /^fe[89ab]/.test(host) || /^::ffff:/.test(host);
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
   }
-  if (privateName || privateIp) throw new RPError('PRIVATE_ADDRESS', `re_lookup only reads public addresses (${host}). For local files use re_scan.`);
-  return u;
+  if (net.isIPv6(host)) return host === '::' || host === '::1' || /^f[cd]/.test(host) || /^fe[89ab]/.test(host) || /^ff/.test(host) || /^::ffff:/.test(host) || /^64:ff9b:/.test(host);
+  return false;
+}
+
+// A public name can still point at a private address (DNS that answers 127.0.0.1 or 10.x): the name is resolved and
+// every address it has must be public. A name that does not resolve here is left to fetch (a proxy may resolve it).
+const DNS_TTL = 5 * 60 * 1000, DNS_TIMEOUT = 3000;
+const resolved = new Map();
+let resolver = host => dns.promises.lookup(host, { all: true, verbatim: true });
+/** Tests stand in for DNS here, as they do for fetch. Returns the previous resolver. */
+export function setLookupResolver(fn) { const before = resolver; resolver = fn ?? (host => dns.promises.lookup(host, { all: true, verbatim: true })); resolved.clear(); return before; }
+
+async function assertPublicHost(u) {
+  const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  if (net.isIP(host)) return; // a literal address was judged by assertPublicUrl
+  let hit = resolved.get(host);
+  if (!hit || Date.now() - hit.at > DNS_TTL) {
+    let timer;
+    const addresses = await Promise.race([Promise.resolve().then(() => resolver(host)).catch(() => null), new Promise(r => { timer = setTimeout(() => r(null), DNS_TIMEOUT); })]);
+    clearTimeout(timer);
+    if (!Array.isArray(addresses)) return;
+    hit = { at: Date.now(), addresses: addresses.map(a => String(a?.address ?? a)) };
+    resolved.set(host, hit);
+    if (resolved.size > 500) resolved.delete(resolved.keys().next().value);
+  }
+  const bad = hit.addresses.find(isPrivateIp);
+  if (bad) throw new RPError('PRIVATE_ADDRESS', `re_lookup only reads public addresses: ${host} resolves to ${bad}, which is on this machine or a private network. For local files use re_scan.`);
 }
 
 async function readLimited(res, maxBytes) {
@@ -68,6 +98,7 @@ async function readLimited(res, maxBytes) {
  * GET a URL. Returns {status, url, headers, text, json}. Successful responses are cached in the workspace for a day
  * (fresh:true skips the cache). Uses globalThis.fetch at call time so tests can stand in for the network.
  */
+const MAX_REDIRECTS = 5;
 export async function httpGet(url, { as = 'json', headers = {}, maxBytes = 4 * MiB, timeout = 20000, fresh = false, redirect = 'follow' } = {}) {
   const key = sha256(Buffer.from(`${as} ${redirect} ${url}`));
   const cacheFile = path.join(await workspaceDir('lookup-cache'), `${key}.json`);
@@ -78,11 +109,26 @@ export async function httpGet(url, { as = 'json', headers = {}, maxBytes = 4 * M
   const h = { 'user-agent': USER_AGENT, accept: as === 'json' ? 'application/json' : 'text/html,application/xhtml+xml,*/*;q=0.8', ...headers };
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeout);
-  let res;
-  try { res = await globalThis.fetch(url, { headers: h, signal: ctrl.signal, redirect }); }
-  catch (e) { throw new RPError('NETWORK', `${new URL(url).hostname}: ${e.name === 'AbortError' ? 'timed out' : (e.cause?.code ?? e.message)}`); }
-  finally { clearTimeout(timer); }
-  const out = { status: res.status, url: res.url || url, headers: Object.fromEntries([...(res.headers?.entries?.() ?? [])].map(([k, v]) => [k.toLowerCase(), v])) };
+  // Redirects are followed here, one hop at a time, so every hop passes the same public-address rule as the first
+  // URL (fetch's own redirect:"follow" would walk from a public page straight into the LAN).
+  let res, current = String(url);
+  try {
+    for (let hop = 0; ; hop++) {
+      const at = assertPublicUrl(current);
+      await assertPublicHost(at);
+      try { res = await globalThis.fetch(current, { headers: h, signal: ctrl.signal, redirect: 'manual' }); }
+      catch (e) { throw new RPError('NETWORK', `${at.hostname}: ${e.name === 'AbortError' ? 'timed out' : (e.cause?.code ?? e.message)}`); }
+      const location = res.status >= 300 && res.status < 400 ? res.headers?.get?.('location') : null;
+      if (redirect !== 'follow' || !location) break;
+      if (hop >= MAX_REDIRECTS) throw new RPError('NETWORK', `${new URL(url).hostname}: more than ${MAX_REDIRECTS} redirects; the address loops or is misconfigured.`);
+      let next;
+      try { next = new URL(location, current); } catch { throw new RPError('SOURCE_ERROR', `${at.hostname} redirected to something that is not a URL (${String(location).slice(0, 120)}).`); }
+      if (next.origin !== at.origin) for (const k of Object.keys(h)) if (/^(authorization|cookie|proxy-authorization)$/i.test(k)) delete h[k]; // credentials never follow to another site
+      await res.body?.cancel?.().catch(() => {});
+      current = next.href;
+    }
+  } finally { clearTimeout(timer); }
+  const out = { status: res.status, url: res.url || current, headers: Object.fromEntries([...(res.headers?.entries?.() ?? [])].map(([k, v]) => [k.toLowerCase(), v])) };
   if (res.status >= 300 && res.status < 400) return { ...out, text: '' };
   const body = await readLimited(res, maxBytes);
   out.text = body.toString('utf8');

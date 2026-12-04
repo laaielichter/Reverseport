@@ -232,7 +232,7 @@ export async function scanProject({ path: dir, maxFiles = 50000 } = {}) {
     root: abs, files: files.length, truncated, totalBytes: files.reduce((s, f) => s + f.size, 0), skippedDirs: skippedDirs.slice(0, 40), ...(unreadable.length ? { unreadable, warnings: [`${unreadable.length} folder(s) could not be read; results do not cover them.`] } : {}),
     primary: primary ? { id: primary.id, name: primary.name, kind: primary.kind } : null, engines, languages: sortObj(languages), categories: sortObj(categories),
     entryPoints, biggest, binaries,
-    ...nextFields(nextSteps(engines, binaries, abs)),
+    ...nextFields([...nextSteps(engines, binaries, abs), ...formatSteps(files, abs)]),
   };
 }
 
@@ -242,6 +242,24 @@ function packageScripts(scripts = {}) {
   const key = /^(start|dev|build|test|serve|preview|lint|typecheck|check|format)(?::|$)/;
   const ordered = [...names.filter(n => key.test(n)), ...names.filter(n => !key.test(n))];
   return { scripts: ordered.slice(0, 20), ...(names.length > 20 ? { scriptCount: names.length } : {}) };
+}
+
+/** Follow-up tools for file formats seen in the tree (by name only; listed after the engine's own steps). */
+function formatSteps(files, root) {
+  const steps = [];
+  const j = v => JSON.stringify(v);
+  const first = test => files.find(f => test.test(f.rel));
+  const at = f => `${root}/${f.rel}`;
+  if (first(/\.(js|mjs|cjs|css)\.map$/i)) steps.push(`re_sourcemap ${j({ path: root })} rebuilds the original source tree from the source maps`);
+  const catalog = first(/(^|\/)aa\/(catalog[^/]*\.json|settings\.json)$/i);
+  if (catalog) steps.push(`re_addressables ${j({ path: at(catalog) })} maps Addressables keys to assets and bundles`);
+  const wasm = first(/\.wasm$/i);
+  if (wasm) steps.push(`re_wasm ${j({ file: at(wasm) })} for the WebAssembly module's functions and strings`);
+  const db = first(/\.(sqlite3?|db)$/i);
+  if (db) steps.push(`re_sqlite ${j({ file: at(db) })} for the schema and rows, when it is a SQLite database`);
+  const lua = first(/\.(luac|ljbc)$/i);
+  if (lua) steps.push(`re_lua ${j({ file: at(lua) })} for compiled Lua`);
+  return steps;
 }
 
 function nextSteps(engines, binaries, root) {

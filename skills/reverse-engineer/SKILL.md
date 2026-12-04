@@ -61,6 +61,25 @@ re_struct {files:[a,b,c]} or {path, match:"*.sav"} → the layout of an unknown 
                                          lengths, record counts + columns, checksums, text, and a Kaitai .ksy draft
 ```
 
+What the build holds besides its engine (none of these decompiles, decrypts or runs anything):
+
+```text
+re_sourcemap {path}                    → web bundle with source maps: the original source tree, written to the workspace
+re_secrets {path}                      → URLs + host table, IPs, buckets, JWTs, keys and tokens (values redacted)
+re_rules {path}                        → known middleware, engines, packers, crypto constants (rules: your own YARA-like rules)
+re_sbom {path}                         → third-party components with version, licence and evidence; format:"cyclonedx"
+re_wasm {file, action?}                → WebAssembly: summary, functions, disassemble, calls, data
+re_wire {file | hex | base64}          → protobuf / MessagePack / CBOR / BSON without a schema; format:"descriptors" → .proto files
+re_sqlite {file, action?, table?}      → SQLite: schema, rows (where:{column, op, value}), search
+re_python {file, action?}              → PyInstaller executable or .pyc: scripts, modules, names, constants; extract → .pyc
+re_lua {file, action?}                 → compiled Lua 5.1–5.4 / LuaJIT: functions, constants, globals, opcode listing
+re_gosym {file, action?}               → Go / Rust binary: compiler, modules or crates, function names (also when stripped)
+re_classes {file | names}              → C++: class tree from RTTI, demangled names
+```
+
+A hit from `re_secrets` or `re_rules` is a lead: say where it is (file, offset) and what it does not prove. Keep
+credential values redacted in what you write; `reveal:true` is for a build the user owns.
+
 A custom format (save, level, packet)? Collect samples that differ in one known thing (one more item, another name)
 and give them to `re_struct` before you read hex by eye: a field that follows the file size or a record count shows
 itself only across samples.

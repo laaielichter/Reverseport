@@ -10,11 +10,11 @@ import zlib from 'node:zlib';
 import crypto from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
 import { Transform, Readable } from 'node:stream';
-import { RPError, readAt, requireFile, compileMatcher, sha256, MiB } from './util.mjs';
+import { RPError, readAt, requireFile, compileMatcher, sha256, MiB, decompress, decompressError, parsing, gunzipHead, nextFields } from './util.mjs';
 import { identify } from './formats.mjs';
 import { parsePE, parseELF } from './binary.mjs';
 import { safeJoin, workspaceDir, extractionName } from './workspace.mjs';
-import { readRpa, readGameMaker, readFmodBank, readFsb5, readWwiseBank, readUnrealPak, readQuakePak, readDoomWad, readSwf, readUnityWebData, readEmscriptenData, swfLzmaBody } from './gamearchives.mjs';
+import { readRpa, readGameMaker, readFmodBank, readFsb5, readWwiseBank, readUnrealPak, readQuakePak, readDoomWad, readSwf, readUnityWebData, readEmscriptenData, swfLzmaBody, inflateSwfBody, isUnityWebData } from './gamearchives.mjs';
 import { readUnityBundle, readUnityAssets, looksLikeSerializedFile } from './unity.mjs';
 import { parseAxml, manifestSummary, parseArsc, parsePlist, infoPlistSummary, nativeLibsFromEntries } from './mobile.mjs';
 
@@ -119,7 +119,8 @@ export async function readPck(abs, size) {
 }
 
 // ---------------------------------------------------------------- ZIP
-export async function readZip(abs, size) {
+export function readZip(abs, size) { return parsing('the ZIP directory', () => readZipRaw(abs, size)); }
+async function readZipRaw(abs, size) {
   const tailLen = Math.min(size, 65557 + 20);
   const tail = await readAt(abs, size - tailLen, tailLen);
   const eocd = tail.lastIndexOf(Buffer.from([0x50, 0x4b, 5, 6]));
@@ -153,7 +154,7 @@ export async function readZip(abs, size) {
       }
       x += 4 + len;
     }
-    if (!name.endsWith('/')) entries.push({ path: name, size: usize, compressedSize: csize, method, localHeader: local, ...(flags & 1 ? { encrypted: true } : {}) });
+    if (!name.endsWith('/')) entries.push({ path: name, size: usize, compressedSize: csize, method, crc32: cd.readUInt32LE(p + 16), localHeader: local, ...(flags & 1 ? { encrypted: true } : {}) });
     p = xend + cl;
   }
   return { format: 'zip', entries };
@@ -161,7 +162,7 @@ export async function readZip(abs, size) {
 
 async function zipDataStart(abs, entry) {
   const h = await readAt(abs, entry.localHeader, 30);
-  if (h.readUInt32LE(0) !== 0x04034b50) throw new RPError('BAD_FORMAT', `Bad local header for ${entry.path}`);
+  if (h.length < 30 || h.readUInt32LE(0) !== 0x04034b50) throw new RPError('BAD_FORMAT', `Bad local header for ${entry.path}`);
   return entry.localHeader + 30 + h.readUInt16LE(26) + h.readUInt16LE(28);
 }
 
@@ -171,8 +172,7 @@ async function readZipEntry(abs, entry, maxBytes) {
   if (![0, 8].includes(entry.method)) throw new RPError('BAD_FORMAT', `${entry.path} uses compression method ${entry.method}, which is not read`);
   if (entry.size > maxBytes || entry.compressedSize > maxBytes) throw new RPError('TOO_LARGE', `${entry.path} is ${entry.size} bytes, over the ${Math.round(maxBytes / MiB)} MiB that is read into memory`);
   const raw = await readAt(abs, await zipDataStart(abs, entry), entry.compressedSize);
-  try { return entry.method === 8 ? zlib.inflateRawSync(raw, { maxOutputLength: maxBytes }) : raw; }
-  catch (e) { throw new RPError('BAD_FORMAT', `${entry.path} did not inflate (${e.code ?? e.message})`); }
+  return entry.method === 8 ? decompress('inflateRaw', raw, { max: maxBytes, what: entry.path }) : raw;
 }
 
 const MANIFEST_XML_MAX = MiB;
@@ -256,23 +256,39 @@ async function walkTar(abs, gz, onEntry) {
   };
   const source = createReadStream(abs);
   const stream = gz ? source.pipe(zlib.createGunzip()) : source;
-  for await (const chunk of stream) {
-    buf = buf.length ? Buffer.concat([buf, chunk]) : chunk;
-    await handle();
-    if (done) { source.destroy(); break; }
+  source.on('error', e => stream.destroy(e));
+  try {
+    for await (const chunk of stream) {
+      buf = buf.length ? Buffer.concat([buf, chunk]) : chunk;
+      await handle();
+      if (done) { source.destroy(); break; }
+    }
+  } catch (e) {
+    // A damaged gzip layer is a damaged file, not an internal error.
+    if (gz && typeof e?.code === 'string' && e.code.startsWith('Z_')) throw decompressError(e, 0, 'This tar.gz');
+    throw e;
   }
 }
 
 // ---------------------------------------------------------------- Electron asar
-export async function readAsar(abs) {
+const ASAR_HEADER_MAX = 256 * MiB;
+export function readAsar(abs) { return parsing('the asar file list', () => readAsarRaw(abs)); }
+async function readAsarRaw(abs) {
+  const { size } = await fs.stat(abs);
   const h = await readAt(abs, 0, 16);
+  if (h.length < 16) throw new RPError('BAD_FORMAT', 'Not an Electron asar: the file is shorter than its 16-byte header.');
   const headerSize = h.readUInt32LE(4), jsonLen = h.readUInt32LE(12);
-  const json = JSON.parse((await readAt(abs, 16, jsonLen)).toString('utf8'));
+  if (jsonLen > size - 16 || headerSize > size - 8) throw new RPError('BAD_FORMAT', `The asar header says its file list is ${jsonLen} bytes, but only ${size - 16} bytes follow it. The archive is damaged or cut short; get a fresh copy of app.asar.`);
+  if (jsonLen > ASAR_HEADER_MAX) throw new RPError('TOO_LARGE', `The asar file list is ${Math.round(jsonLen / MiB)} MiB, over the ${ASAR_HEADER_MAX / MiB} MiB that is read into memory.`);
+  let json;
+  try { json = JSON.parse((await readAt(abs, 16, jsonLen)).toString('utf8')); } catch (e) { throw new RPError('BAD_FORMAT', `The asar file list is not valid JSON (${e.message}). The archive is damaged or is not an Electron asar; get a fresh copy of app.asar.`); }
+  if (!json || typeof json !== 'object' || Array.isArray(json)) throw new RPError('BAD_FORMAT', 'The asar file list is not a JSON object. The archive is damaged or is not an Electron asar.');
   const base = 8 + headerSize;
   const entries = [];
   const visit = (node, prefix) => {
     for (const [name, v] of Object.entries(node.files ?? {})) {
       const p = prefix ? `${prefix}/${name}` : name;
+      if (!v || typeof v !== 'object') continue;
       if (v.files) visit(v, p);
       else if (v.link) entries.push({ path: p, link: v.link, size: 0 });
       else entries.push({ path: p, size: v.size, ...(v.unpacked ? { unpacked: true } : { offset: base + Number(v.offset) }) });
@@ -281,6 +297,35 @@ export async function readAsar(abs) {
   };
   visit(json, '');
   return { format: 'asar', entries };
+}
+
+// ---------------------------------------------------------------- plain gzip
+/** A tar header block: the ustar magic, or a header checksum that adds up (old v7 tars have no magic). */
+function isTarHeader(block) {
+  if (block.length < 512) return false;
+  if (block.toString('latin1', 257, 262) === 'ustar') return true;
+  const stored = parseInt(block.toString('latin1', 148, 156).replace(/[\0 ]+$/, '').trim(), 8);
+  if (!Number.isFinite(stored) || !block[0]) return false;
+  let sum = 0;
+  for (let i = 0; i < 512; i++) sum += i >= 148 && i < 156 ? 32 : block[i];
+  return sum === stored;
+}
+
+/** A gzip that is not a tar: one entry (the file inside), with what that file is. */
+async function describeGzip(abs, size, head, inner) {
+  if (!inner.length) throw new RPError('BAD_FORMAT', 'This gzip file did not decompress: it is empty, damaged or cut short. Get a fresh copy.');
+  // Original name from the gzip header (FNAME) when it is there, else the file name without its .gz ending.
+  let name = null;
+  if (head[3] & 8) { let p = 10; if (head[3] & 4) p += 2 + head.readUInt16LE(p); const e = head.indexOf(0, p); if (e > p) name = path.basename(head.toString('latin1', p, e).replace(/\\/g, '/')); }
+  const base = path.basename(abs);
+  name = name || (/\.(gz|gzip|unityweb)$/i.test(base) ? base.replace(/\.(gz|gzip|unityweb)$/i, '') : `${base}.unpacked`) || 'unpacked';
+  const isize = size >= 18 ? (await readAt(abs, size - 4, 4)).readUInt32LE(0) : 0; // unpacked size modulo 4 GiB, as the trailer says
+  const what = identify(inner);
+  return {
+    format: 'gzip', inner: { name, format: what.id, description: what.name }, entries: [{ path: name, size: isize, compressedSize: size, gunzip: true }],
+    note: 'A gzip file holds one compressed file, not a file list.',
+    next: `This is one gzip-compressed file (${what.name}), not an archive: call re_archive {file, action: "extract"} to unpack it, then run re_identify (or re_archive, when it is an archive itself) on the unpacked file.`,
+  };
 }
 
 // ---------------------------------------------------------------- header-only formats
@@ -298,6 +343,13 @@ export async function openArchive(file) {
   const kind = identify(head).id;
   if (kind === 'zip') return { abs, size, ...(await readZip(abs, size)) };
   if (kind === 'asar') return { abs, size, ...(await readAsar(abs)) };
+  if (kind === 'gzip') {
+    // A gzip is one compressed file. It is a tar.gz only when a tar header comes out, and Unity WebGL data when
+    // UnityWebData does; anything else is reported as the single file it is.
+    const inner = await gunzipHead(abs, 4096);
+    if (isUnityWebData(inner)) return { abs, size, ...(await readUnityWebData(abs)) };
+    if (!isTarHeader(inner)) return { abs, size, ...(await describeGzip(abs, size, head, inner)) };
+  }
   if (kind === 'tar' || kind === 'gzip') {
     const gz = kind === 'gzip';
     const entries = [];
@@ -327,12 +379,37 @@ class Md5Pass extends Transform {
   _transform(chunk, _enc, cb) { this.hash.update(chunk); cb(null, chunk); }
 }
 
+/** Counts the bytes that really pass (never the size a header declares) and stops the stream over `max`. */
+class Meter extends Transform {
+  constructor(max) { super(); this.max = max; this.bytes = 0; }
+  _transform(chunk, _enc, cb) {
+    this.bytes += chunk.length;
+    if (this.bytes > this.max) return cb(new RPError('TOO_LARGE', 'over the extraction budget'));
+    cb(null, chunk);
+  }
+}
+
+const WINDOWS_DEVICE = /^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\.|$)/i;
+/**
+ * The relative path an entry is written at: the same on every platform. Characters Windows refuses in a file name
+ * (< > : " | ? * and control characters), a trailing dot or space, and device names (CON, NUL, COM1…) are replaced,
+ * so an extraction made on Linux can be copied to Windows and writeFile never fails on a name.
+ */
+export function portablePath(name) {
+  return String(name).replace(/\\/g, '/').replace(/^(res|user):\/\//, '').split('/').filter(seg => seg && seg !== '.').map(seg => {
+    if (seg === '..') return seg; // left for safeJoin to refuse
+    let s = seg.replace(/[<>:"|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, m => '_'.repeat(m.length));
+    if (WINDOWS_DEVICE.test(s)) s = `_${s}`;
+    return s;
+  }).join('/');
+}
+
 export async function archiveTool({ file, action = 'list', match, limit = 500, out, maxBytes, manifest = false, resourceStrings = 0 } = {}) {
   const arc = await openArchive(file);
   const want = compileMatcher(match);
   const selected = arc.entries.filter(e => want(e.path));
   const summary = { format: arc.format, file: arc.abs, size: arc.size };
-  for (const k of ['packVersion', 'godotVersion', 'embedded', 'embeddedVia', 'start', 'encryptedDirectory', 'sparseBundle', 'unityVersion', 'unityRevision', 'compression', 'pakVersion', 'wadType', 'bundleFormat', 'note', 'rpaVersion', 'keyed', 'renpy', 'chunks', 'game', 'yyc', 'counts', 'names', 'fsb', 'events', 'buses', 'vcas', 'bankVersion', 'bankId', 'objects', 'objectCount', 'namedIds', 'mountPoint', 'encryptedIndex', 'encryptionKeyGuid', 'compressionMethods', 'unreal', 'swfVersion', 'stage', 'tags', 'actionScript', 'documentClass', 'symbolClasses', 'frameLabels', 'classes', 'identifierStrings', 'loader', 'packageSize', 'engine', 'unity', 'blockCompression', 'blockInfoCompression', 'blocks', 'encrypted', 'signature', 'assets', 'next']) if (arc[k] !== undefined) summary[k] = arc[k];
+  for (const k of ['packVersion', 'godotVersion', 'embedded', 'embeddedVia', 'start', 'encryptedDirectory', 'sparseBundle', 'unityVersion', 'unityRevision', 'compression', 'pakVersion', 'wadType', 'bundleFormat', 'note', 'rpaVersion', 'keyed', 'renpy', 'chunks', 'game', 'yyc', 'counts', 'names', 'fsb', 'events', 'buses', 'vcas', 'bankVersion', 'bankId', 'objects', 'objectCount', 'namedIds', 'mountPoint', 'encryptedIndex', 'encryptionKeyGuid', 'compressionMethods', 'unreal', 'swfVersion', 'stage', 'tags', 'actionScript', 'documentClass', 'symbolClasses', 'frameLabels', 'classes', 'identifierStrings', 'loader', 'packageSize', 'engine', 'unity', 'blockCompression', 'blockInfoCompression', 'blocks', 'encrypted', 'signature', 'assets', 'inner', 'next']) if (arc[k] !== undefined) summary[k] = arc[k];
   const byExt = {};
   // Unity objects are views of the serialized files (counted in assets.classes): totals and types count the files.
   const counted = arc.entries.some(e => !e.derived) ? arc.entries.filter(e => !e.derived) : arc.entries;
@@ -341,7 +418,16 @@ export async function archiveTool({ file, action = 'list', match, limit = 500, o
   const max = Math.max(1, Math.min(20000, limit));
   if (action === 'list') {
     const mobile = arc.format === 'zip' ? await mobileInfo(arc, { manifest, resourceStrings }) : {};
-    return { ...summary, ...mobile, totalEntries: arc.entries.length, matching: selected.length, totalBytes: counted.reduce((s, e) => s + (e.size ?? 0), 0), types: topTypes, entries: selected.slice(0, max).map(({ localHeader, method, produce, prefix, derived, ...e }) => e), truncated: selected.length > max };
+    // What another tool reads further once it is extracted (only when the format itself named no next step).
+    const inside = test => arc.entries.some(e => test.test(e.path));
+    const then = tool => `extract (action "extract"), then ${tool} on the extracted `;
+    if (!summary.next) {
+      if (inside(/\.(js|mjs|cjs|css)\.map$/i)) summary.next = `Source maps inside: ${then('re_sourcemap')}folder rebuilds the original sources.`;
+      else if (inside(/(^|\/)aa\/catalog[^/]*\.json$/i)) summary.next = `A Unity Addressables catalog inside: ${then('re_addressables')}folder maps keys to assets and bundles.`;
+      else if (inside(/\.wasm$/i)) summary.next = `WebAssembly inside: ${then('re_wasm')}.wasm file reads its functions and strings.`;
+      else if (inside(/\.(luac|ljbc)$/i)) summary.next = `Compiled Lua inside: ${then('re_lua')}files reads functions, constants and globals.`;
+    }
+    return { ...summary, ...mobile, totalEntries: arc.entries.length, matching: selected.length, totalBytes: counted.reduce((s, e) => s + (e.size ?? 0), 0), types: topTypes, entries: selected.slice(0, max).map(({ localHeader, method, crc32, sha1, gunzip, produce, prefix, derived, ...e }) => e), truncated: selected.length > max };
   }
   if (action !== 'extract') throw new RPError('INVALID_ARGUMENT', 'action must be "list" or "extract".');
   if (!arc.entries.length && ['unityfs', 'unity-bundle', 'unreal-pak'].includes(arc.format)) throw new RPError('UNSUPPORTED_ARCHIVE', summary.note ?? 'nothing to extract');
@@ -350,6 +436,23 @@ export async function archiveTool({ file, action = 'list', match, limit = 500, o
   await fs.mkdir(root, { recursive: true });
   const files = [], skipped = [], mismatches = [];
   let written = 0;
+  const taken = new Set();
+  const overBudget = `over the ${Math.round(budget / MiB)} MiB extraction budget (raise maxBytes)`;
+  /** Where an entry is written, or null (reported in `skipped`) when its name would leave the output folder. */
+  const destFor = e => {
+    let dest;
+    try { safeJoin(root, e.path); dest = safeJoin(root, portablePath(e.path)); }
+    catch (err) { if (err.code !== 'UNSAFE_PATH') throw err; skipped.push({ path: e.path, reason: 'unsafe name: it points outside the output folder (.., a drive letter or a NUL byte), so it was not written' }); return null; }
+    // Two names that differ only in a replaced character must not overwrite each other.
+    for (let n = 2, first = dest; taken.has(dest.toLowerCase()); n++) { const ext = path.extname(first); dest = `${first.slice(0, first.length - ext.length)}~${n}${ext}`; }
+    taken.add(dest.toLowerCase());
+    return dest;
+  };
+  const done = (e, dest, size, extra = {}) => {
+    const rel = path.relative(root, dest).split(path.sep).join('/');
+    const asNamed = e.path.replace(/\\/g, '/').replace(/^(res|user):\/\//, '').split('/').filter(seg => seg && seg !== '.').join('/');
+    files.push({ path: e.path, file: dest, size, ...(rel !== asNamed ? { writtenAs: rel } : {}), ...extra });
+  };
   const plan = selected.slice(0, max);
   const allow = new Set(plan.map(e => e.path));
   const canWrite = e => {
@@ -359,31 +462,36 @@ export async function archiveTool({ file, action = 'list', match, limit = 500, o
     if (e.inflated) { skipped.push({ path: e.path, reason: 'inside a compressed SWF body: extract from the inflated FWS copy (written as swf-inflated.swf)' }); return false; }
     if (e.unpacked) { skipped.push({ path: e.path, reason: 'stored outside the asar (app.asar.unpacked)' }); return false; }
     if (e.link) { skipped.push({ path: e.path, reason: 'symbolic link' }); return false; }
-    if (written + (e.size ?? 0) > budget) { skipped.push({ path: e.path, reason: `over the ${Math.round(budget / MiB)} MiB extraction budget (raise maxBytes)` }); return false; }
+    if (written + (e.size ?? 0) > budget) { skipped.push({ path: e.path, reason: overBudget }); return false; }
     return true;
   };
   if (arc.format === 'swf' && arc.compression !== 'none') {
     const whole = await fs.readFile(arc.abs);
-    const body = arc.compression === 'LZMA' ? swfLzmaBody(whole, whole.readUInt32LE(4)) : zlib.inflateSync(whole.subarray(8));
-    const header = Buffer.from(whole.subarray(0, 8)); header.write('FWS', 0, 'latin1');
-    const dest = path.join(root, 'swf-inflated.swf');
-    await fs.writeFile(dest, Buffer.concat([header, body]));
-    files.push({ path: 'swf-inflated.swf', file: dest, size: 8 + body.length });
-    written += 8 + body.length;
+    const body = arc.compression === 'LZMA' ? swfLzmaBody(whole, whole.readUInt32LE(4)) : inflateSwfBody(whole.subarray(8), whole.readUInt32LE(4));
+    if (8 + body.length > budget) skipped.push({ path: 'swf-inflated.swf', reason: overBudget });
+    else {
+      const header = Buffer.from(whole.subarray(0, 8)); header.write('FWS', 0, 'latin1');
+      const dest = path.join(root, 'swf-inflated.swf');
+      await fs.writeFile(dest, Buffer.concat([header, body]));
+      files.push({ path: 'swf-inflated.swf', file: dest, size: 8 + body.length });
+      written += 8 + body.length;
+    }
   }
   if (arc.format === 'tar' || arc.format === 'tar.gz') {
     await walkTar(arc.abs, arc.gz, async e => {
       if (!allow.has(e.path) || !canWrite(e)) return null;
-      const dest = safeJoin(root, e.path);
+      const dest = destFor(e);
+      if (!dest) return null;
       await fs.mkdir(path.dirname(dest), { recursive: true });
       const ws = createWriteStream(dest);
-      written += e.size; files.push({ path: e.path, file: dest, size: e.size });
+      written += e.size; done(e, dest, e.size);
       return { write: chunk => new Promise((res, rej) => ws.write(chunk, err => (err ? rej(err) : res()))), end: () => new Promise((res, rej) => { ws.once('error', rej); ws.end(res); }) };
     });
   } else {
     for (const e of plan) {
       if (!canWrite(e)) continue;
-      const dest = safeJoin(root, e.path);
+      const dest = destFor(e);
+      if (!dest) continue;
       await fs.mkdir(path.dirname(dest), { recursive: true });
       if (e.produce) {
         // One unreadable object or truncated block skips that entry, never the whole extraction; the output size
@@ -393,7 +501,7 @@ export async function archiveTool({ file, action = 'list', match, limit = 500, o
           const made = await e.produce();
           if (made.chunks) { const ws = createWriteStream(dest); await pipeline(Readable.from(made.chunks), ws); bytes = e.size ?? 0; }
           else {
-            if (written + made.data.length > budget) { skipped.push({ path: e.path, reason: `over the ${Math.round(budget / MiB)} MiB extraction budget (raise maxBytes)` }); continue; }
+            if (written + made.data.length > budget) { skipped.push({ path: e.path, reason: overBudget }); continue; }
             await fs.writeFile(dest, made.data); bytes = made.data.length;
           }
           note = made.note;
@@ -403,32 +511,63 @@ export async function archiveTool({ file, action = 'list', match, limit = 500, o
           skipped.push({ path: e.path, reason: err.message }); continue;
         }
         written += bytes;
-        files.push({ path: e.path, file: dest, size: bytes, ...(note ? { note } : {}) });
+        done(e, dest, bytes, note ? { note } : {});
         continue;
       }
-      if (arc.format === 'zip') {
-        if (![0, 8].includes(e.method)) { skipped.push({ path: e.path, reason: `compression method ${e.method} not supported` }); continue; }
-        const start = await zipDataStart(arc.abs, e);
-        const src = e.compressedSize ? createReadStream(arc.abs, { start, end: start + e.compressedSize - 1 }) : Readable.from([]);
-        await (e.method === 8 ? pipeline(src, zlib.createInflateRaw(), createWriteStream(dest)) : pipeline(src, createWriteStream(dest)));
-      } else if (e.inMemory && arc.data) {
-        await fs.writeFile(dest, arc.data.subarray(e.offset, e.offset + e.size));
-      } else if (e.zlibBlocks) {
-        const ws = createWriteStream(dest);
-        for (const b of e.zlibBlocks) { const chunk = await readAt(arc.abs, b.start, b.end - b.start); await new Promise((res, rej) => ws.write(zlib.inflateSync(chunk), err => (err ? rej(err) : res()))); }
-        await new Promise((res, rej) => { ws.once('error', rej); ws.end(res); });
-      } else {
-        const parts = [];
-        if (e.prefix?.length) parts.push(Readable.from([Buffer.from(e.prefix)]));
-        const body = e.size ? createReadStream(arc.abs, { start: e.offset, end: e.offset + Math.max(0, e.size - (e.prefix?.length ?? 0)) - 1 }) : Readable.from([]);
-        const src = parts.length ? Readable.from((async function* () { for (const s of parts) yield* s; yield* body; })()) : body;
-        const md5 = new Md5Pass();
-        await pipeline(src, md5, createWriteStream(dest));
-        if (arc.format === 'godot-pck' && e.md5 && !/^0+$/.test(e.md5) && md5.hash.digest('hex') !== e.md5) mismatches.push(e.path);
+      // `bytes` is what was really written: a declared size is a claim, and a compressed entry can unpack to far more.
+      let bytes;
+      try {
+        if (arc.format === 'zip' || e.gunzip) {
+          if (!e.gunzip && ![0, 8].includes(e.method)) { skipped.push({ path: e.path, reason: `compression method ${e.method} not supported` }); continue; }
+          const start = e.gunzip ? 0 : await zipDataStart(arc.abs, e);
+          const clen = e.gunzip ? arc.size : e.compressedSize;
+          const src = clen ? createReadStream(arc.abs, { start, end: start + clen - 1 }) : Readable.from([]);
+          const meter = new Meter(budget - written);
+          const unpack = e.gunzip ? zlib.createGunzip() : e.method === 8 ? zlib.createInflateRaw() : null;
+          await pipeline(...[src, unpack, meter, createWriteStream(dest)].filter(Boolean));
+          bytes = meter.bytes;
+        } else if (e.inMemory && arc.data) {
+          const data = arc.data.subarray(e.offset, e.offset + e.size);
+          await fs.writeFile(dest, data); bytes = data.length;
+        } else if (e.zlibBlocks) {
+          const ws = createWriteStream(dest);
+          bytes = 0;
+          try {
+            for (const b of e.zlibBlocks) {
+              const chunk = decompress('inflate', await readAt(arc.abs, b.start, b.end - b.start), { max: Math.max(1, Math.min(e.size - bytes, budget - written - bytes)), what: e.path });
+              bytes += chunk.length;
+              await new Promise((res, rej) => ws.write(chunk, err => (err ? rej(err) : res())));
+            }
+          } finally { await new Promise((res, rej) => { ws.once('error', rej); ws.end(res); }); }
+        } else {
+          const parts = [];
+          if (e.prefix?.length) parts.push(Readable.from([Buffer.from(e.prefix)]));
+          const body = e.size ? createReadStream(arc.abs, { start: e.offset, end: e.offset + Math.max(0, e.size - (e.prefix?.length ?? 0)) - 1 }) : Readable.from([]);
+          const src = parts.length ? Readable.from((async function* () { for (const s of parts) yield* s; yield* body; })()) : body;
+          const md5 = new Md5Pass(), meter = new Meter(budget - written);
+          await pipeline(src, md5, meter, createWriteStream(dest));
+          bytes = meter.bytes;
+          if (arc.format === 'godot-pck' && e.md5 && !/^0+$/.test(e.md5) && md5.hash.digest('hex') !== e.md5) mismatches.push(e.path);
+        }
+      } catch (err) {
+        // One damaged or oversized entry is removed and reported; the rest of the archive is still extracted.
+        const zlibError = typeof err?.code === 'string' && /^(Z_|ERR_BROTLI|ERR_ZLIB|ERR_BUFFER_TOO_LARGE)/.test(err.code);
+        if (!(err instanceof RPError) && !zlibError) throw err;
+        await fs.rm(dest, { force: true });
+        const tooLarge = err.code === 'TOO_LARGE' || err.code === 'ERR_BUFFER_TOO_LARGE';
+        skipped.push({ path: e.path, reason: tooLarge ? `unpacks to more than its declared ${e.size ?? 0} bytes and ${overBudget}; the partial file was deleted` : `did not decompress (${err.code}): the entry is damaged; the partial file was deleted` });
+        continue;
       }
-      written += e.size ?? 0;
-      files.push({ path: e.path, file: dest, size: e.size });
+      written += bytes;
+      done(e, dest, bytes, bytes !== e.size && e.size != null ? { declaredSize: e.size } : {});
     }
   }
-  return { ...summary, action: 'extract', outputDir: root, extracted: files.length, bytes: written, files: files.slice(0, 2000), skipped, ...(mismatches.length ? { md5Mismatches: mismatches } : {}), notInSelection: Math.max(0, selected.length - plan.length) };
+  const left = Math.max(0, selected.length - plan.length);
+  const steps = [];
+  if (left) steps.push(selected.length <= 20000
+    ? `Only the first ${plan.length} of ${selected.length} matching entries were extracted (limit ${max}). Call re_archive again with action "extract" and limit: ${selected.length} to write all of them, or narrow the selection with match.`
+    : `Only the first ${plan.length} of ${selected.length} matching entries were extracted (limit ${max}; the most per call is 20000). Extract the rest in parts with match (for example one folder at a time).`);
+  if (summary.next) steps.push(summary.next);
+  delete summary.next;
+  return { ...summary, action: 'extract', outputDir: root, extracted: files.length, bytes: written, files: files.slice(0, 2000), skipped, ...(mismatches.length ? { md5Mismatches: mismatches } : {}), notInSelection: left, ...(left ? { truncated: true } : {}), ...nextFields(steps) };
 }
