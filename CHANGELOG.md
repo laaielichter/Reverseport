@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.30.1](https://github.com/laaielichter/Reverseport/compare/reverseport-1.30.0...reverseport-1.30.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **classes:** C++ names cannot blow up memory, forwarding references collapse, and one- or two-letter class names keep their bases ([2987f05](https://github.com/laaielichter/Reverseport/commit/2987f059f8e8487c9a914d09453272e5a56c701f))
+* **material:** keyword lists that Unity wrapped onto a second line are read whole ([2987f05](https://github.com/laaielichter/Reverseport/commit/2987f059f8e8487c9a914d09453272e5a56c701f))
+* **port:** audit fixes for crafted input, sqlite, wire, classes and secrets ([#212](https://github.com/laaielichter/Reverseport/issues/212)) ([2987f05](https://github.com/laaielichter/Reverseport/commit/2987f059f8e8487c9a914d09453272e5a56c701f))
+* **port:** crafted Addressables catalogs, .pyc files and YARA hex jumps no longer hang or crash the server ([2987f05](https://github.com/laaielichter/Reverseport/commit/2987f059f8e8487c9a914d09453272e5a56c701f))
+* **port:** tools that write files are not marked read-only, rule syntax errors are not retryable, and error hints name re_probe instead of a tool that does not exist ([2987f05](https://github.com/laaielichter/Reverseport/commit/2987f059f8e8487c9a914d09453272e5a56c701f))
+* **secrets:** a credential inside a URL or an e-mail address is masked there too, and the description explains the per-run id ([2987f05](https://github.com/laaielichter/Reverseport/commit/2987f059f8e8487c9a914d09453272e5a56c701f))
+* **sourcemap:** generated code the map marks as unmapped has no original position ([2987f05](https://github.com/laaielichter/Reverseport/commit/2987f059f8e8487c9a914d09453272e5a56c701f))
+* **sqlite:** exact filters on large integers, and column defaults for rows older than the column ([2987f05](https://github.com/laaielichter/Reverseport/commit/2987f059f8e8487c9a914d09453272e5a56c701f))
+* **wire:** recovered .proto files compile (bytes and string defaults, edition 2023 labels), the descriptor scan stays fast, and files go to workspace/wire as documented ([2987f05](https://github.com/laaielichter/Reverseport/commit/2987f059f8e8487c9a914d09453272e5a56c701f))
+
 ## [1.30.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.29.0...reverseport-1.30.0) (2026-12-04)
 
 
