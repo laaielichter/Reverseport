@@ -19,7 +19,9 @@ const PORT_COMMANDS = new Set([
   'compare-builds', 'report', 'lookup', 'recon', 'web', 'blueprint', 'rebuild', 'map', 'convert', 'plan', 'unit',
   'write', 'draft', 'port-scene', 'copy-assets', 'status', 'verify', 'case', 'proof', 'tools', 'serve', 'describe', 'feedback',
   'connect', 'skills', 'refs', 'guids', 'strings', 'i18n', 'l10n', 'apicheck', 'api', 'upgrade', 'godot3to4', 'save',
-  'savefile', 'shader', 'trace', 'rpgmaker', 'rpgm', 'decode', 'gdc', 'il2cpp',
+  'savefile', 'shader', 'trace', 'rpgmaker', 'rpgm', 'decode', 'gdc', 'il2cpp', 'sourcemap', 'sourcemaps', 'secrets', 'rules', 'yara',
+  'wasm', 'wire', 'protobuf', 'sqlite', 'python', 'pyinstaller', 'pyc', 'lua', 'luac', 'gosym', 'classes', 'rtti', 'demangle', 'addressables',
+  'sbom', 'material', 'materials',
 ]);
 // ReversePort's own tools by name (re_scan, port_plan, share_feedback, run_batch, …): answered without the engine.
 const LOCAL_TOOL = /^((re|port)_[a-z_]+|share_feedback|run_batch|set_tool_profile)$/;
@@ -71,6 +73,12 @@ Understand anything (no build needed)
   reverseport strings <folder>       extract translatable text (.pot/.csv); --action apply writes a translated copy
   reverseport decode <folder|file>   Godot export → .gd/.tscn/.tres, textures → PNG, audio → WAV/OGG; Ren'Py .rpyc → .rpy; GameMaker data.win → .gml
   reverseport il2cpp <global-metadata.dat>  Unity IL2CPP: classes, methods, literals, C# skeleton
+  reverseport sourcemap <file|folder> rebuild the original source tree of a web bundle from its source maps
+  reverseport secrets | rules | sbom <path>  endpoints and keys (redacted), known middleware and packers, components + licences
+  reverseport wasm | sqlite | python | lua | gosym | classes <file>  WebAssembly, SQLite, PyInstaller/.pyc, Lua bytecode, Go/Rust names, C++ RTTI
+  reverseport wire <file>            decode protobuf/MessagePack/CBOR/BSON without a schema; --format descriptors recovers .proto
+  reverseport addressables <path>    Unity Addressables catalog: which key loads which asset from which bundle
+  reverseport material <path> [out]  Unity .mat materials → Godot StandardMaterial3D .tres
   reverseport apicheck <file|folder> Godot 3 names, invented members, too-new classes; --engine godot@4.3
   reverseport upgrade <godot3-project> Godot 3 → 4 as a copy; --action apply --out <folder>; lists what needs a human
   reverseport save <file> [other]    save file: layers, fields with roles, checksums, diff against another save; --action schema

@@ -146,7 +146,7 @@ test('relay: without an engine the local tools still work and the instructions s
     const i = await s.call(1, 'initialize', init);
     assert.equal(i.result.serverInfo.name, 'reverseport');
     const list = await s.call(2, 'tools/list', {});
-    assert.equal(list.result.tools.length, 38, "36 ReversePort tools + set_tool_profile + run_batch");
+    assert.equal(list.result.tools.length, 51, "49 ReversePort tools + set_tool_profile + run_batch");
     const unknown = await s.call(3, 'tools/call', { name: 'decompile', arguments: {} });
     assert.equal(unknown.result.isError, true, 'unknown tools are tool results agents can read');
     assert.equal(unknown.result.structuredContent.error.code, 'UNKNOWN_TOOL');
@@ -167,7 +167,7 @@ test('relay: an engine that fails to start is reported, not fatal', async () => 
     const i = await s.call(1, 'initialize', init);
     assert.match(i.result.instructions, /did not start \(exited with code 1\)/);
     const list = await s.call(2, 'tools/list', {});
-    assert.equal(list.result.tools.length, 38, "36 ReversePort tools + set_tool_profile + run_batch");
+    assert.equal(list.result.tools.length, 51, "49 ReversePort tools + set_tool_profile + run_batch");
   } finally { s.close(); }
 });
 
@@ -194,6 +194,43 @@ test('relay: resources/list and resources/templates/list answer even when the en
     assert.equal(tpl.error, undefined, JSON.stringify(tpl.error));
     assert.deepEqual(tpl.result.resourceTemplates.map(t => t.name), ['tool-output']);
     const prompts = await s.call(4, 'prompts/list', {});
-    assert.deepEqual(prompts.result.prompts.map(p => p.name), ['investigate'], 'engine prompts still come through');
+    assert.equal(prompts.result.prompts[0].name, 'investigate', 'engine prompts still come through, first');
+    assert.ok(prompts.result.prompts.some(p => p.name === 'reverse-engineer'), 'the plugin skills follow the engine prompts');
+    assert.equal(prompts.result.prompts.filter(p => p.name === 'investigate').length, 1);
   } finally { s.close(); }
+});
+
+test('relay: the plugin skills are prompts, with or without the engine', async () => {
+  const { listSkills } = await import('../src/skills.mjs');
+  const skills = (await listSkills()).filter(k => k.name !== 'reverse-engineer-anything');
+  const s = session({ REVERSEPORT_ENGINE_COMMAND: '', REVERSEPORT_ENGINE: 'off' });
+  try {
+    const i = await s.call(1, 'initialize', init);
+    assert.ok(i.result.capabilities.prompts, 'prompts are advertised without the engine');
+    const list = await s.call(2, 'prompts/list', {});
+    assert.deepEqual(list.result.prompts.map(p => p.name), skills.map(k => k.name));
+    for (const p of list.result.prompts) {
+      assert.ok(p.description.length > 20, p.name);
+      assert.deepEqual(p.arguments.map(a => [a.name, a.required]), [['request', false]]);
+    }
+    const plain = await s.call(3, 'prompts/get', { name: 'port-project' });
+    assert.equal(plain.result.messages.length, 1);
+    assert.equal(plain.result.messages[0].role, 'user');
+    assert.match(plain.result.messages[0].content.text, /port_plan/);
+    assert.doesNotMatch(plain.result.messages[0].content.text, /^---/, 'the body, without the front matter');
+    const asked = await s.call(4, 'prompts/get', { name: 'port-project', arguments: { request: 'Port my Godot game to Unity.' } });
+    assert.ok(asked.result.messages[0].content.text.endsWith('Request: Port my Godot game to Unity.'));
+    const unknown = await s.call(5, 'prompts/get', { name: 'no-such-prompt' });
+    assert.equal(unknown.error.code, -32602);
+  } finally { s.close(); }
+
+  // With an engine: its prompts answer first, a skill name it does not know is answered here.
+  const e = session({ REVERSEPORT_ENGINE_COMMAND: JSON.stringify([process.execPath, FAKE]) });
+  try {
+    await e.call(1, 'initialize', init);
+    e.write({ method: 'notifications/initialized' });
+    const skill = await e.call(2, 'prompts/get', { name: 'rebuild' });
+    assert.equal(skill.error, undefined, JSON.stringify(skill.error));
+    assert.match(skill.result.messages[0].content.text, /re_blueprint/);
+  } finally { e.close(); }
 });

@@ -44,6 +44,10 @@ port_unit {planId}                              → next unit: source, symbols, 
 port_status {planId}                            → progress
 ```
 
+Unity → Godot: `port_material {path:"<Unity project>"}` turns the `.mat` files into `StandardMaterial3D` `.tres`
+files with import hints for their textures. Read `unmapped` and the `; PORT:` lines; a material flagged
+`needsShaderPort` uses a custom shader, which goes through `port_shader`.
+
 Porting code well:
 
 - Translate behaviour, not syntax. Use the target engine's idioms from the map (events instead of signals,

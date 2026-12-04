@@ -1,0 +1,891 @@
+{
+  "about": "Third-party components re_sbom recognises in a build. strings: literal is searched first (fast), then regex is applied around the hit and version is built from its groups ($1); utf16 also searches UTF-16LE text; onlyFiles limits a pattern to file names (a pattern without literal needs it); secondPass patterns run only on files where the component was already found; detail adds a remark to the evidence. files/paths: regexes on the file name / the posix relative path (case-insensitive). license is an SPDX id or expression and is only set when it holds for every version matched (licenseByVersion picks by version); null means proprietary or version-dependent. note is the porting remark shown to the agent. Only patterns that are known to be emitted by the component itself are listed.",
+  "proprietaryNote": "Proprietary: no SPDX id. Check the vendor licence before shipping a port with it.",
+  "components": [
+    {
+      "id": "unity",
+      "name": "Unity",
+      "kind": "engine",
+      "license": null,
+      "note": "Unity runtime (proprietary). A port replaces the engine: scenes, prefabs and C# behaviour are rebuilt in the target engine.",
+      "strings": [
+        {
+          "regex": "(?:^|[^0-9A-Za-z.])((?:20[12]\\d|6000|5)\\.\\d\\.\\d{1,2}[abfp]\\d{1,2})(?![0-9A-Za-z])",
+          "version": "$1",
+          "onlyFiles": "^(?:UnityPlayer\\.(?:dll|so|dylib)|libunity\\.so|globalgamemanagers|mainData|data\\.unity3d|level\\d+|unity default resources|.*\\.assets|.*\\.unity3d)$"
+        }
+      ],
+      "files": [
+        {
+          "regex": "^(?:UnityPlayer\\.(?:dll|so|dylib)|libunity\\.so|UnityCrashHandler(?:32|64)\\.exe|globalgamemanagers|data\\.unity3d)$"
+        }
+      ]
+    },
+    {
+      "id": "il2cpp",
+      "name": "Unity IL2CPP",
+      "kind": "runtime",
+      "license": null,
+      "note": "C# compiled to native code (GameAssembly + global-metadata.dat): use re_il2cpp to recover types and method names.",
+      "files": [
+        {
+          "regex": "^(?:GameAssembly\\.(?:dll|so|dylib)|libil2cpp\\.so|global-metadata\\.dat)$"
+        }
+      ]
+    },
+    {
+      "id": "unreal",
+      "name": "Unreal Engine",
+      "kind": "engine",
+      "license": null,
+      "note": "Unreal Engine (Epic EULA, proprietary). Assets are .pak/.utoc containers of cooked .uasset files: use re_unreal and re_archive.",
+      "strings": [
+        {
+          "literal": "++UE",
+          "regex": "\\+\\+UE[45]\\+Release-(\\d+\\.\\d+)",
+          "version": "$1",
+          "utf16": true
+        }
+      ],
+      "files": [
+        {
+          "regex": "-(?:Win64|Linux|Mac|WinGDK)-Shipping(?:\\.exe)?$"
+        },
+        {
+          "regex": "^(?:UE4Game(?:-.*)?\\.exe|UnrealGame(?:-.*)?\\.exe|CrashReportClient\\.exe)$"
+        }
+      ]
+    },
+    {
+      "id": "godot",
+      "name": "Godot Engine",
+      "kind": "engine",
+      "license": "MIT",
+      "note": "Godot export: the .pck (or the PCK embedded in the executable) holds scenes and scripts; re_archive lists it.",
+      "strings": [
+        {
+          "literal": "Godot Engine v",
+          "regex": "Godot Engine v(\\d+\\.\\d+(?:\\.\\d+)?)",
+          "version": "$1"
+        }
+      ]
+    },
+    {
+      "id": "electron",
+      "name": "Electron",
+      "kind": "runtime",
+      "license": "MIT",
+      "note": "Electron shell: the app is JavaScript in resources/app.asar (re_archive unpacks it).",
+      "strings": [
+        {
+          "literal": " Electron/",
+          "regex": " Electron/(\\d+\\.\\d+\\.\\d+)",
+          "version": "$1"
+        }
+      ],
+      "files": [
+        {
+          "regex": "^(?:app\\.asar|Electron Framework)$"
+        }
+      ]
+    },
+    {
+      "id": "chromium",
+      "name": "Chromium",
+      "kind": "runtime",
+      "license": "BSD-3-Clause",
+      "note": "Chromium content layer of an Electron/CEF/NW.js shell; it carries many third-party licences of its own (see its LICENSES.chromium.html).",
+      "strings": [
+        {
+          "literal": " Electron/",
+          "regex": "Chrome/(\\d+\\.\\d+\\.\\d+\\.\\d+) Electron/",
+          "version": "$1"
+        }
+      ]
+    },
+    {
+      "id": "cef",
+      "name": "Chromium Embedded Framework",
+      "kind": "runtime",
+      "license": "BSD-3-Clause",
+      "note": "Embedded browser (CEF), usually for launchers, in-game web UI or overlays.",
+      "files": [
+        {
+          "regex": "^(?:libcef\\.(?:dll|so)|Chromium Embedded Framework)$"
+        }
+      ]
+    },
+    {
+      "id": "nwjs",
+      "name": "NW.js",
+      "kind": "runtime",
+      "license": "MIT",
+      "note": "NW.js shell (e.g. RPG Maker MV/MZ games): the game is JavaScript in package.nw or the www folder.",
+      "files": [
+        {
+          "regex": "^(?:nw\\.(?:dll|pak)|nw_elf\\.dll|package\\.nw)$"
+        }
+      ]
+    },
+    {
+      "id": "nodejs",
+      "name": "Node.js",
+      "kind": "runtime",
+      "license": "MIT",
+      "note": "Node.js runtime library shipped with the app.",
+      "files": [
+        {
+          "regex": "^(?:node\\.dll|libnode\\.so(?:\\.\\d+)*|libnode\\.\\d+\\.dylib)$"
+        }
+      ]
+    },
+    {
+      "id": "mono",
+      "name": "Mono runtime",
+      "kind": "runtime",
+      "license": null,
+      "note": "Mono runtime: game code is .NET IL in Managed/*.dll (Assembly-CSharp.dll) and decompiles to readable C#.",
+      "files": [
+        {
+          "regex": "^(?:mono-2\\.0-(?:bdwgc|sgen)\\.dll|libmono(?:bdwgc|sgen)-2\\.0\\.(?:so|dylib)(?:\\.\\d+)*|libmono-2\\.0\\.so(?:\\.\\d+)*|mono\\.dll|libmono\\.so)$"
+        }
+      ]
+    },
+    {
+      "id": "dotnet",
+      "name": ".NET runtime",
+      "kind": "runtime",
+      "license": "MIT",
+      "note": ".NET (Core) runtime shipped with the app: managed assemblies decompile to C#; *.deps.json lists the NuGet packages.",
+      "files": [
+        {
+          "regex": "^(?:coreclr\\.dll|libcoreclr\\.(?:so|dylib)|hostfxr\\.dll|libhostfxr\\.(?:so|dylib)|hostpolicy\\.dll|libhostpolicy\\.(?:so|dylib)|clrjit\\.dll|libclrjit\\.(?:so|dylib)|System\\.Private\\.CoreLib\\.dll)$"
+        }
+      ]
+    },
+    {
+      "id": "python",
+      "name": "Python",
+      "kind": "runtime",
+      "license": "PSF-2.0",
+      "note": "Embedded CPython: game logic may be .pyc/.rpyc files (Ren'Py, PyInstaller) that decompile to Python.",
+      "files": [
+        {
+          "regex": "^python([23])(\\d{1,2})(?:_d)?\\.dll$",
+          "version": "$1.$2"
+        },
+        {
+          "regex": "^libpython([23]\\.\\d{1,2})m?\\.(?:so|dylib)(?:\\.[\\d.]+)?$",
+          "version": "$1"
+        }
+      ]
+    },
+    {
+      "id": "lua",
+      "name": "Lua",
+      "kind": "runtime",
+      "license": "MIT",
+      "note": "Lua interpreter: scripts may be plain .lua or compiled bytecode (luac). Godot has no built-in Lua; port scripts to GDScript or embed Lua via GDExtension.",
+      "strings": [
+        {
+          "literal": "  Copyright (C) 1994-",
+          "regex": "Lua (5\\.\\d\\.\\d{1,2})  Copyright \\(C\\) 1994-\\d{4} Lua\\.org, PUC-Rio",
+          "version": "$1"
+        }
+      ],
+      "files": [
+        {
+          "regex": "^lua5\\.?([1-4])\\.dll$",
+          "version": "5.$1"
+        },
+        {
+          "regex": "^liblua(5\\.[1-4])\\.so(?:\\.[\\d.]+)?$",
+          "version": "$1"
+        }
+      ]
+    },
+    {
+      "id": "luajit",
+      "name": "LuaJIT",
+      "kind": "runtime",
+      "license": "MIT",
+      "note": "LuaJIT: bytecode is LuaJIT-specific (not PUC Lua luac). LuaJIT also installs as lua51.dll.",
+      "strings": [
+        {
+          "literal": "LuaJIT 2.",
+          "regex": "LuaJIT (2\\.\\d+\\.\\d+(?:-beta\\d+)?)",
+          "version": "$1"
+        }
+      ],
+      "files": [
+        {
+          "regex": "^(?:luajit(?:-5\\.1)?\\.dll|libluajit-5\\.1\\.(?:so|dylib)(?:\\.[\\d.]+)?)$"
+        }
+      ]
+    },
+    {
+      "id": "qt",
+      "name": "Qt",
+      "kind": "library",
+      "license": null,
+      "note": "Qt framework: LGPL-3.0 or commercial depending on the vendor's licence; UI is widgets or QML (.qml files, .qrc resources inside the binary).",
+      "strings": [
+        {
+          "literal": "Qt ",
+          "regex": "Qt (\\d\\.\\d{1,2}\\.\\d{1,2}) \\([\\w-]+ (?:shared|static) \\(",
+          "version": "$1"
+        }
+      ],
+      "files": [
+        {
+          "regex": "^Qt([4-6])(?:Core|Gui|Widgets|Qml|Quick|Network)d?\\.dll$",
+          "version": null
+        },
+        {
+          "regex": "^Qt(?:Core|Gui)d?4\\.dll$"
+        },
+        {
+          "regex": "^libQt[56](?:Core|Gui|Widgets)\\.so(?:\\.[\\d.]+)?$"
+        }
+      ]
+    },
+    {
+      "id": "fmod",
+      "name": "FMOD",
+      "kind": "middleware",
+      "license": null,
+      "note": "FMOD: commercial licence needed; Godot has no built-in FMOD (use the FMOD GDExtension or convert .bank audio to Godot audio streams).",
+      "files": [
+        {
+          "regex": "^(?:fmod(?:ex|studio|_event|_event_net)?(?:L|64|L64)?\\.dll|libfmod(?:ex|studio)?L?(?:64)?\\.(?:so|dylib)(?:\\.[\\d.]+)?|libfmod(?:ex)?(?:64)?-[\\d.]+\\.so)$"
+        }
+      ]
+    },
+    {
+      "id": "wwise",
+      "name": "Audiokinetic Wwise",
+      "kind": "middleware",
+      "license": null,
+      "note": "Wwise: commercial licence needed; audio lives in .bnk/.wem sound banks. Godot has no built-in Wwise (official Wwise Godot integration exists).",
+      "files": [
+        {
+          "regex": "^(?:AkSoundEngine(?:DLL)?\\.dll|libAkSoundEngine\\.(?:so|dylib|bundle)|AkMotion\\.dll|AkConvolutionReverb\\.dll|McDSP\\.dll)$"
+        }
+      ]
+    },
+    {
+      "id": "bink",
+      "name": "Bink Video",
+      "kind": "middleware",
+      "license": null,
+      "note": "Bink video (.bik/.bk2): commercial codec. Godot plays Ogg Theora; re-encode the videos for a port.",
+      "files": [
+        {
+          "regex": "^(?:bink2?w(?:32|64)\\.dll|libBink2?.*\\.(?:so|dylib))$"
+        }
+      ]
+    },
+    {
+      "id": "oodle",
+      "name": "Oodle",
+      "kind": "middleware",
+      "license": null,
+      "note": "Oodle compression (Epic Games Tools, proprietary): data compressed with it needs this library to unpack; ReversePort does not decompress Oodle.",
+      "files": [
+        {
+          "regex": "^oo2(?:core|net|ext|tex)_(\\d{1,2})_win(?:32|64)\\.dll$",
+          "version": "2.$1"
+        },
+        {
+          "regex": "^liboo2(?:core|net|ext|tex)(?:linux|mac)64\\.(?:so|dylib)\\.(\\d{1,2})$",
+          "version": "2.$1"
+        }
+      ]
+    },
+    {
+      "id": "steamworks",
+      "name": "Steamworks SDK",
+      "kind": "middleware",
+      "license": null,
+      "note": "Steamworks API (Valve SDK licence): achievements, cloud, networking. In Godot use GodotSteam; keep the steam_appid out of a non-Steam port.",
+      "files": [
+        {
+          "regex": "^(?:steam_api(?:64)?\\.dll|libsteam_api\\.(?:so|dylib)|steamclient(?:64)?\\.dll)$"
+        }
+      ]
+    },
+    {
+      "id": "eos",
+      "name": "Epic Online Services SDK",
+      "kind": "middleware",
+      "license": null,
+      "note": "Epic Online Services SDK (Epic licence): accounts, achievements, multiplayer sessions.",
+      "files": [
+        {
+          "regex": "^(?:lib)?EOSSDK-(?:Win32|Win64|Linux|Mac)-Shipping\\.(?:dll|so|dylib)$"
+        }
+      ]
+    },
+    {
+      "id": "gog-galaxy",
+      "name": "GOG Galaxy SDK",
+      "kind": "middleware",
+      "license": null,
+      "note": "GOG Galaxy SDK (GOG licence): achievements, friends, multiplayer.",
+      "files": [
+        {
+          "regex": "^(?:Galaxy(?:64)?\\.dll|libGalaxy(?:64)?\\.(?:so|dylib))$"
+        }
+      ]
+    },
+    {
+      "id": "discord-game-sdk",
+      "name": "Discord Game SDK",
+      "kind": "middleware",
+      "license": null,
+      "note": "Discord Game SDK (Discord licence): rich presence and social features.",
+      "files": [
+        {
+          "regex": "^(?:discord_game_sdk\\.(?:dll|so|dylib)|discord-rpc\\.dll)$"
+        }
+      ]
+    },
+    {
+      "id": "physx",
+      "name": "NVIDIA PhysX",
+      "kind": "middleware",
+      "license": null,
+      "note": "PhysX physics: Godot uses Godot Physics or Jolt; collision shapes and tuning values need re-measuring (re_physics).",
+      "files": [
+        {
+          "regex": "^PhysX(\\d)(?:Common|Cooking|Extensions|CharacterKinematic|Gpu)?_x(?:64|86)\\.dll$",
+          "version": null
+        },
+        {
+          "regex": "^(?:PhysX(?:Common|Cooking|Foundation|Gpu)?_(?:32|64)\\.dll|PhysX(?:Core|Loader)(?:64)?\\.dll|libPhysX(?:3)?(?:Common|Cooking)?_(?:x64|64)\\.so|PxFoundation_x(?:64|86)\\.dll|PxPvdSDK_x(?:64|86)\\.dll)$"
+        }
+      ]
+    },
+    {
+      "id": "havok",
+      "name": "Havok",
+      "kind": "middleware",
+      "license": null,
+      "note": "Havok physics/animation (commercial).",
+      "files": [
+        {
+          "regex": "^(?:hk(?:Base|pDynamics|pCollide|aAnimation)\\w*\\.dll)$"
+        }
+      ]
+    },
+    {
+      "id": "cri",
+      "name": "CRIWARE",
+      "kind": "middleware",
+      "license": null,
+      "note": "CRIWARE audio/video (commercial): .acb/.awb audio and .usm video need conversion for a port.",
+      "files": [
+        {
+          "regex": "^(?:cri_ware_(?:unity|pcx64_le|pcx86_le)?\\w*\\.dll|libcri_ware_unity\\.so)$"
+        }
+      ]
+    },
+    {
+      "id": "dlss",
+      "name": "NVIDIA DLSS",
+      "kind": "middleware",
+      "license": null,
+      "note": "NVIDIA DLSS upscaler (NVIDIA licence). Godot 4 has FSR built in; DLSS needs a custom build.",
+      "files": [
+        {
+          "regex": "^(?:nvngx_dlss[dg]?\\.dll)$"
+        }
+      ]
+    },
+    {
+      "id": "fsr",
+      "name": "AMD FidelityFX",
+      "kind": "middleware",
+      "license": "MIT",
+      "note": "AMD FidelityFX (FSR). Godot 4 has FSR 1/2 built in.",
+      "files": [
+        {
+          "regex": "^(?:ffx_fsr[23]_api(?:_dx12|_vk)?_x64\\.dll|amd_fidelityfx_(?:dx12|vk)\\.dll)$"
+        }
+      ]
+    },
+    {
+      "id": "xess",
+      "name": "Intel XeSS",
+      "kind": "middleware",
+      "license": null,
+      "note": "Intel XeSS upscaler (Intel licence).",
+      "files": [
+        {
+          "regex": "^(?:libxess\\.dll)$"
+        }
+      ]
+    },
+    {
+      "id": "zlib",
+      "name": "zlib",
+      "kind": "library",
+      "license": "Zlib",
+      "note": "zlib (deflate): available in every target engine.",
+      "strings": [
+        {
+          "literal": " Copyright 1995-",
+          "regex": "(?:deflate|inflate) (\\d+\\.\\d+(?:\\.\\d+){1,2})[\\w.-]* Copyright 1995-\\d{4} (?:Jean-loup Gailly|Mark Adler)",
+          "version": "$1"
+        }
+      ],
+      "files": [
+        {
+          "regex": "^(?:zlib(?:1|wapi)?\\.dll|libz\\.so(?:\\.[\\d.]+)?|libz(?:\\.[\\d.]+)?\\.dylib)$"
+        }
+      ]
+    },
+    {
+      "id": "openssl",
+      "name": "OpenSSL",
+      "kind": "library",
+      "license": null,
+      "licenseByVersion": [
+        {
+          "versions": "^3\\.",
+          "license": "Apache-2.0"
+        },
+        {
+          "versions": "^[01]\\.",
+          "license": "OpenSSL"
+        }
+      ],
+      "note": "OpenSSL (TLS/crypto): check the version against known CVEs; its presence means the app does its own TLS or crypto.",
+      "strings": [
+        {
+          "literal": "OpenSSL ",
+          "regex": "OpenSSL (\\d\\.\\d{1,2}\\.\\d{1,2}[a-z]{0,2})(?:-fips)? {1,2}\\d{1,2} [A-Z][a-z]{2} \\d{4}",
+          "version": "$1"
+        }
+      ],
+      "files": [
+        {
+          "regex": "^(?:lib(?:ssl|crypto)-(?:1_1|3)(?:-x64)?\\.dll|(?:libeay32|ssleay32)\\.dll|lib(?:ssl|crypto)\\.so(?:\\.[\\d.]+)?|lib(?:ssl|crypto)(?:\\.[\\d.]+)?\\.dylib)$"
+        }
+      ]
+    },
+    {
+      "id": "libpng",
+      "name": "libpng",
+      "kind": "library",
+      "license": null,
+      "licenseByVersion": [
+        {
+          "versions": "^1\\.6\\.(?:3[6-9]|[4-9]\\d)",
+          "license": "libpng-2.0"
+        },
+        {
+          "versions": "^1\\.[0-5]\\.",
+          "license": "Libpng"
+        }
+      ],
+      "note": "libpng (PNG codec): target engines import PNG natively.",
+      "strings": [
+        {
+          "literal": "libpng version ",
+          "regex": "libpng version (\\d+\\.\\d+\\.\\d+)",
+          "version": "$1"
+        }
+      ],
+      "files": [
+        {
+          "regex": "^(?:libpng\\d*(?:-\\d+)?\\.dll|libpng\\d*\\.so(?:\\.[\\d.]+)?|libpng\\d*(?:\\.[\\d.]+)?\\.dylib)$"
+        }
+      ]
+    },
+    {
+      "id": "sqlite",
+      "name": "SQLite",
+      "kind": "library",
+      "license": "blessing",
+      "note": "SQLite (public domain): the version string is not next to anything recognisable, so only the source-id date is reported; look for .db/.sqlite files with save data or content tables; any SQLite reader opens them.",
+      "strings": [
+        {
+          "literal": "SQLite format 3",
+          "regex": "SQLite format 3",
+          "version": null
+        },
+        {
+          "regex": "(20[0-3]\\d-[01]\\d-[0-3]\\d) [0-2]\\d:[0-5]\\d:[0-5]\\d [0-9a-f]{40,64}",
+          "version": null,
+          "detail": "source id dated $1 (the SQLite release built on that day)",
+          "secondPass": true
+        }
+      ],
+      "files": [
+        {
+          "regex": "^(?:sqlite3?\\.dll|libsqlite3\\.so(?:\\.[\\d.]+)?|libsqlite3(?:\\.[\\d.]+)?\\.dylib|e_sqlite3\\.dll|libe_sqlite3\\.(?:so|dylib))$"
+        }
+      ]
+    },
+    {
+      "id": "curl",
+      "name": "curl (libcurl)",
+      "kind": "library",
+      "license": "curl",
+      "note": "libcurl (HTTP client): the app talks to servers; look for endpoint URLs with re_binary strings.",
+      "strings": [
+        {
+          "literal": "libcurl/",
+          "regex": "libcurl/(\\d+\\.\\d+\\.\\d+)",
+          "version": "$1"
+        }
+      ],
+      "files": [
+        {
+          "regex": "^(?:libcurl(?:-x64|-4)?\\.dll|libcurl\\.so(?:\\.[\\d.]+)?|libcurl(?:\\.[\\d.]+)?\\.dylib)$"
+        }
+      ]
+    },
+    {
+      "id": "freetype",
+      "name": "FreeType",
+      "kind": "library",
+      "license": "FTL OR GPL-2.0-or-later",
+      "note": "FreeType (font rasteriser): fonts are .ttf/.otf files or embedded; target engines import them directly.",
+      "files": [
+        {
+          "regex": "^(?:freetype\\d*\\.dll|libfreetype(?:-6)?\\.dll|libfreetype\\.so(?:\\.[\\d.]+)?|libfreetype(?:\\.[\\d.]+)?\\.dylib)$"
+        }
+      ]
+    },
+    {
+      "id": "libjpeg-turbo",
+      "name": "libjpeg-turbo",
+      "kind": "library",
+      "license": "IJG AND BSD-3-Clause AND Zlib",
+      "note": "libjpeg-turbo (JPEG codec): target engines import JPEG natively.",
+      "strings": [
+        {
+          "literal": "libjpeg-turbo version ",
+          "regex": "libjpeg-turbo version (\\d+\\.\\d+\\.\\d+)",
+          "version": "$1"
+        }
+      ],
+      "files": [
+        {
+          "regex": "^(?:(?:lib)?turbojpeg\\.dll|libturbojpeg\\.so(?:\\.[\\d.]+)?|libturbojpeg(?:\\.[\\d.]+)?\\.dylib)$"
+        }
+      ]
+    },
+    {
+      "id": "libwebp",
+      "name": "libwebp",
+      "kind": "library",
+      "license": "BSD-3-Clause",
+      "note": "libwebp (WebP codec): Godot imports WebP natively.",
+      "files": [
+        {
+          "regex": "^(?:libwebp(?:demux|mux|decoder)?\\.dll|libwebp(?:demux|mux|decoder)?\\.so(?:\\.[\\d.]+)?|libwebp(?:demux|mux|decoder)?(?:\\.[\\d.]+)?\\.dylib)$"
+        }
+      ]
+    },
+    {
+      "id": "sdl2",
+      "name": "SDL",
+      "kind": "library",
+      "license": "Zlib",
+      "note": "SDL 2/3 (window, input, audio): the game is probably a custom engine built on SDL; input mapping and window setup are rebuilt in the target engine.",
+      "strings": [
+        {
+          "literal": "SDL-release-",
+          "regex": "SDL-release-(\\d+\\.\\d+\\.\\d+)",
+          "version": "$1"
+        }
+      ],
+      "files": [
+        {
+          "regex": "^(?:SDL[23]\\.dll|libSDL[23]-[\\d.]+\\.so(?:\\.[\\d.]+)?|libSDL[23](?:-[\\d.]+)?\\.dylib|libSDL[23]\\.so)$"
+        }
+      ],
+      "paths": [
+        {
+          "regex": "(?:^|/)SDL[23]\\.framework/"
+        }
+      ]
+    },
+    {
+      "id": "sdl1",
+      "name": "SDL 1.2",
+      "kind": "library",
+      "license": "LGPL-2.1-or-later",
+      "note": "SDL 1.2 (LGPL): an old custom engine; a port replaces it with the target engine's window and input layer.",
+      "files": [
+        {
+          "regex": "^(?:SDL\\.dll|libSDL-1\\.2\\.so(?:\\.[\\d.]+)?)$"
+        }
+      ]
+    },
+    {
+      "id": "sdl-mixer",
+      "name": "SDL_mixer",
+      "kind": "library",
+      "license": "Zlib",
+      "note": "SDL_mixer (audio mixing for SDL games).",
+      "files": [
+        {
+          "regex": "^(?:SDL[23]_mixer\\.dll|libSDL[23]_mixer-[\\d.]+\\.so(?:\\.[\\d.]+)?)$"
+        }
+      ]
+    },
+    {
+      "id": "openal-soft",
+      "name": "OpenAL Soft",
+      "kind": "library",
+      "license": "LGPL-2.0-or-later",
+      "note": "OpenAL Soft (3D audio, LGPL): replace with the target engine's audio buses and 3D players.",
+      "strings": [
+        {
+          "literal": "1.1 ALSOFT ",
+          "regex": "1\\.1 ALSOFT (\\d+\\.\\d+\\.\\d+)",
+          "version": "$1"
+        }
+      ],
+      "files": [
+        {
+          "regex": "^(?:soft_oal\\.dll|OpenAL32\\.dll|libopenal\\.so(?:\\.[\\d.]+)?|libopenal(?:\\.[\\d.]+)?\\.dylib)$"
+        }
+      ]
+    },
+    {
+      "id": "libvorbis",
+      "name": "libvorbis",
+      "kind": "library",
+      "license": "BSD-3-Clause",
+      "note": "Ogg Vorbis audio: Godot plays .ogg natively.",
+      "strings": [
+        {
+          "literal": "Xiph.Org libVorbis ",
+          "regex": "Xiph\\.Org libVorbis (\\d+\\.\\d+(?:\\.\\d+)?)",
+          "version": "$1"
+        }
+      ],
+      "files": [
+        {
+          "regex": "^(?:(?:lib)?vorbis(?:file|enc)?(?:-\\d+)?\\.dll|libvorbis(?:file|enc)?\\.so(?:\\.[\\d.]+)?)$"
+        }
+      ]
+    },
+    {
+      "id": "libogg",
+      "name": "libogg",
+      "kind": "library",
+      "license": "BSD-3-Clause",
+      "note": "Ogg container library.",
+      "files": [
+        {
+          "regex": "^(?:(?:lib)?ogg(?:-\\d+)?\\.dll|libogg\\.so(?:\\.[\\d.]+)?)$"
+        }
+      ]
+    },
+    {
+      "id": "opus",
+      "name": "Opus",
+      "kind": "library",
+      "license": "BSD-3-Clause",
+      "note": "Opus audio codec: convert to Ogg Vorbis/WAV for engines without Opus playback.",
+      "strings": [
+        {
+          "literal": "libopus ",
+          "regex": "libopus (\\d+\\.\\d+(?:\\.\\d+)?)(?![0-9])",
+          "version": "$1"
+        }
+      ],
+      "files": [
+        {
+          "regex": "^(?:(?:lib)?opus(?:-\\d+)?\\.dll|libopus\\.so(?:\\.[\\d.]+)?)$"
+        }
+      ]
+    },
+    {
+      "id": "flac",
+      "name": "FLAC",
+      "kind": "library",
+      "license": "BSD-3-Clause",
+      "note": "FLAC audio codec (libFLAC).",
+      "strings": [
+        {
+          "literal": "reference libFLAC ",
+          "regex": "reference libFLAC (\\d+\\.\\d+\\.\\d+)",
+          "version": "$1"
+        }
+      ],
+      "files": [
+        {
+          "regex": "^(?:(?:lib)?FLAC(?:-\\d+)?\\.dll|libFLAC\\.so(?:\\.[\\d.]+)?)$"
+        }
+      ]
+    },
+    {
+      "id": "theora",
+      "name": "libtheora",
+      "kind": "library",
+      "license": "BSD-3-Clause",
+      "note": "Theora video: Godot plays Ogg Theora (.ogv) natively.",
+      "strings": [
+        {
+          "literal": "Xiph.Org libtheora ",
+          "regex": "Xiph\\.Org libtheora (\\d+\\.\\d+(?:\\.\\d+)?)",
+          "version": "$1"
+        }
+      ]
+    },
+    {
+      "id": "expat",
+      "name": "Expat",
+      "kind": "library",
+      "license": "MIT",
+      "note": "Expat XML parser.",
+      "strings": [
+        {
+          "literal": "expat_",
+          "regex": "expat_(\\d+\\.\\d+\\.\\d+)(?![0-9])",
+          "version": "$1"
+        }
+      ],
+      "files": [
+        {
+          "regex": "^(?:(?:lib)?expat(?:-\\d+)?\\.dll|libexpat\\.so(?:\\.[\\d.]+)?)$"
+        }
+      ]
+    },
+    {
+      "id": "boost",
+      "name": "Boost",
+      "kind": "library",
+      "license": "BSL-1.0",
+      "note": "Boost C++ libraries (seen in paths or DLL names): a sign of a custom C++ engine.",
+      "strings": [
+        {
+          "literal": "boost_1_",
+          "regex": "boost_1_(\\d{2})(?![0-9])",
+          "version": "1.$1"
+        }
+      ],
+      "files": [
+        {
+          "regex": "^(?:lib)?boost_\\w+?-.*-1_(\\d{2})(?:_\\d)?\\.dll$",
+          "version": "1.$1"
+        },
+        {
+          "regex": "^libboost_\\w+\\.so\\.1\\.(\\d{2})\\.\\d+$",
+          "version": "1.$1"
+        }
+      ]
+    },
+    {
+      "id": "protobuf",
+      "name": "Protocol Buffers",
+      "kind": "library",
+      "license": "BSD-3-Clause",
+      "note": "Protocol Buffers: network messages or data files are protobuf; message names often survive as strings in the binary.",
+      "files": [
+        {
+          "regex": "^(?:libprotobuf(?:-lite)?d?\\.dll|libprotobuf(?:-lite)?\\.so(?:\\.[\\d.]+)?|Google\\.Protobuf\\.dll)$"
+        }
+      ]
+    },
+    {
+      "id": "icu",
+      "name": "ICU",
+      "kind": "library",
+      "license": null,
+      "note": "ICU (Unicode and localisation data).",
+      "files": [
+        {
+          "regex": "^icu(?:dt|uc|in|io|tu|i18n)(\\d{2})l?\\.(?:dat|dll)$",
+          "version": "$1"
+        },
+        {
+          "regex": "^libicu(?:uc|i18n|data|io)\\.so\\.(\\d{2})(?:\\.\\d+)?$",
+          "version": "$1"
+        },
+        {
+          "regex": "^(?:icudtl\\.dat)$"
+        }
+      ]
+    },
+    {
+      "id": "vulkan-loader",
+      "name": "Vulkan loader",
+      "kind": "library",
+      "license": "Apache-2.0",
+      "note": "Vulkan loader: the renderer targets Vulkan.",
+      "files": [
+        {
+          "regex": "^(?:vulkan-1\\.dll|libvulkan\\.so(?:\\.[\\d.]+)?|libMoltenVK\\.dylib)$"
+        }
+      ]
+    },
+    {
+      "id": "directx",
+      "name": "DirectX redistributables",
+      "kind": "library",
+      "license": null,
+      "note": "Microsoft DirectX components (shader compiler, Agility SDK): the renderer targets Direct3D; shaders are HLSL (port_shader converts).",
+      "files": [
+        {
+          "regex": "^(?:d3dcompiler_\\d{2}\\.dll|D3D12(?:Core|SDKLayers)\\.dll|dxcompiler\\.dll|dxil\\.dll|xinput\\d_\\d\\.dll|XAudio2_\\d\\.dll|d3dx(?:9|10|11)_\\d{2}\\.dll)$"
+        }
+      ]
+    },
+    {
+      "id": "steam-audio",
+      "name": "Steam Audio",
+      "kind": "middleware",
+      "license": null,
+      "note": "Steam Audio (phonon): spatial audio; Godot has a Steam Audio extension.",
+      "files": [
+        {
+          "regex": "^(?:phonon\\.dll|libphonon\\.so)$"
+        }
+      ]
+    },
+    {
+      "id": "glfw",
+      "name": "GLFW",
+      "kind": "library",
+      "license": "Zlib",
+      "note": "GLFW (window and input): a custom engine built on GLFW.",
+      "files": [
+        {
+          "regex": "^(?:glfw3?\\.dll|libglfw\\.so(?:\\.[\\d.]+)?|libglfw(?:\\.[\\d.]+)?\\.dylib)$"
+        }
+      ]
+    },
+    {
+      "id": "assimp",
+      "name": "Open Asset Import Library",
+      "kind": "library",
+      "license": "BSD-3-Clause",
+      "note": "Assimp: the game loads standard model formats at run time; models may ship as .fbx/.obj/.dae/.gltf.",
+      "files": [
+        {
+          "regex": "^(?:assimp(?:-vc\\d+-mtd?)?\\.dll|libassimp\\.so(?:\\.[\\d.]+)?)$"
+        }
+      ]
+    },
+    {
+      "id": "bullet",
+      "name": "Bullet Physics",
+      "kind": "library",
+      "license": "Zlib",
+      "note": "Bullet physics: tuning values need re-measuring in the target engine (re_physics).",
+      "files": [
+        {
+          "regex": "^(?:(?:lib)?Bullet(?:Dynamics|Collision)\\.(?:dll|so)(?:\\.[\\d.]+)?|libbulletc\\.(?:dll|so))$"
+        }
+      ]
+    }
+  ]
+}

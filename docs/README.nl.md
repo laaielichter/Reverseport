@@ -114,6 +114,21 @@ voorbeelden staan in [prompts-to-try.md](prompts-to-try.md) (Engels).
   zelfgebouwde voorbeelden getest.
 - `re_archive` en `re_save` lezen het Android-manifest en `resources.arsc` van een `.apk`, de `Info.plist` van een
   `.ipa`, Apple property lists en Steam-`appmanifest`-bestanden.
+- Dertien tools voor wat er naast de engine in een build zit:
+  - `re_sourcemap` schrijft de oorspronkelijke broncode van een webbundel terug uit de source maps.
+  - `re_secrets` toont URL's, hosts, sleutels en tokens (waarden van inloggegevens afgeschermd), `re_rules` herkent
+    bekende middleware, engines, packers en crypto-constanten met meegeleverde of eigen YARA-achtige regels, en
+    `re_sbom` geeft de onderdelen van derden met versie en licentie, ook als CycloneDX-bestand.
+  - `re_wasm` leest WebAssembly-modules, `re_sqlite` SQLite-databases, en `re_wire` decodeert protobuf, MessagePack,
+    CBOR en BSON zonder schema en haalt `.proto`-bestanden uit een binary terug.
+  - `re_python` leest PyInstaller-programma's en `.pyc`-bestanden, `re_lua` gecompileerde Lua- en LuaJIT-bytecode.
+    Ze geven namen, constanten en structuur; het zijn geen decompilers.
+  - `re_gosym` haalt versies, modules en functienamen uit Go- en Rust-binaries, `re_classes` de C++-klassenboom uit
+    RTTI met leesbare namen.
+  - `re_addressables` leest Unity Addressables-catalogi, en `port_material` zet Unity-materialen om naar Godot
+    `StandardMaterial3D`-bestanden en noemt wat geen tegenhanger heeft.
+
+  De meeste van deze lezers zijn alleen op zelfgebouwde voorbeelden getest.
 
 **1.23** — `port_draft` vertaalt GDScript naar C# voor Godot C# of Unity als eerste versie; elke regel die een keuze
 vraagt, krijgt `PORT:`. Zie [gdscript-to-csharp.md](gdscript-to-csharp.md) (Engels).
@@ -135,7 +150,7 @@ Alles staat in de [changelog](https://github.com/laaielichter/reverseport/blob/m
 
 ## Tools en skills
 
-Eén MCP-server levert de 36 tools van ReversePort; een agent ziet er 38 zonder de diepe-analyse-engine en 60 met.
+Eén MCP-server levert de 49 tools van ReversePort; een agent ziet er 51 zonder de diepe-analyse-engine en 73 met.
 Zie [tool-overview.md](tool-overview.md) en, voor de commandoregel, [cli.md](getting-started/cli.md) (beide Engels).
 
 Setup en de Claude Code-plugin installeren skills, zodat de agent zelf weet welke stap volgt: `reverse-engineer`
