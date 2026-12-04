@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.30.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.29.0...reverseport-1.30.0) (2026-12-04)
+
+
+### Features
+
+* **port:** re_investigate, one resumable investigation with an evidence notebook ([#210](https://github.com/laaielichter/Reverseport/issues/210)) ([eb1f0b2](https://github.com/laaielichter/Reverseport/commit/eb1f0b2353e1dbe35345240f377ca5e44d2d8aee))
+
+
+### Documentation
+
+* **site:** website and READMEs for the 1.29 tools ([#209](https://github.com/laaielichter/Reverseport/issues/209)) ([a5e241b](https://github.com/laaielichter/Reverseport/commit/a5e241bdf6561a8eefbfedd2941053bb27aaaec3))
+
 ## [1.29.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.28.0...reverseport-1.29.0) (2026-12-04)
 
 
