@@ -232,8 +232,12 @@ test('locate: generated → original and original → generated', async () => {
   assert.match(before.note, /first mapping on the line/);
   const none = await sourcemapTool({ path: map, locate: { line: 3, column: 0 } });
   assert.equal(none.original, null);
+  // Column 8 starts a 1-field segment: generated code that maps to nothing, so it ends the lodash mapping (as in source-map-js).
+  const mapped = await sourcemapTool({ path: map, locate: { line: 4, column: 7 } });
+  assert.equal(mapped.original.path, 'node_modules/lodash/lodash.js');
   const unsourced = await sourcemapTool({ path: map, locate: { line: 4, column: 9 } });
-  assert.equal(unsourced.original.path, 'node_modules/lodash/lodash.js');
+  assert.deepEqual([unsourced.original, unsourced.mappingColumn], [null, 8]);
+  assert.match(unsourced.note, /unmapped/);
 
   const reverse = await sourcemapTool({ path: map, locate: { source: 'src/app.ts', line: 2 } });
   assert.deepEqual(reverse.generated, [{ line: 1, column: 10, originalColumn: 16, name: 'greet' }]);
