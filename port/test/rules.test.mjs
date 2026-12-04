@@ -360,3 +360,36 @@ test('hostile input and bad arguments', async () => {
   assert.equal(blind.matches.total, 0);
   assert.equal(blind.warnings.some(w => /matched more than 1000 times/.test(w)), true);
 });
+
+test('a catastrophic user /regex/ is stopped, the scan finishes and says so', async () => {
+  // /(a+)+$/ on 40 a's and a b backtracks for hours; before the fix this call never returned.
+  const slow = Buffer.from(`${'a'.repeat(40)}b fast-marker`);
+  const a = await put('slow/slow-a.txt', slow), b = await put('slow/slow-b.txt', slow);
+  const rules = `rule slow_re { strings: $s = /(a+)+$/ condition: $s }
+rule fast_text { strings: $t = "fast-marker" condition: $t }
+rule fast_re { strings: $r = /fast-[a-z]+/ condition: $r }`;
+  const t0 = Date.now();
+  const r = await rulesTool({ path: path.dirname(a), rules }, { regexTimeMs: 200, regexBudgetMs: 5000 });
+  assert.ok(Date.now() - t0 < 4000, `the scan must end quickly, took ${Date.now() - t0} ms`);
+  const hits = r.matches.items.map(m => `${path.basename(m.file)}:${m.rule}`).sort();
+  assert.deepEqual(hits, ['slow-a.txt:fast_re', 'slow-a.txt:fast_text', 'slow-b.txt:fast_re', 'slow-b.txt:fast_text'], 'the other rules, regexes included, still match');
+  const stopped = r.warnings.filter(w => /regular expression \$s was stopped/.test(w));
+  assert.equal(stopped.length, 1, 'stopped once, then not run again on the next file');
+  assert.match(stopped[0], /rule slow_re: .* after 200 ms on slow-a\.txt and not used for the rest of the scan/);
+  // The default limits also end it (2 s per file), so the MCP server keeps answering.
+  const d0 = Date.now();
+  const def = await rulesTool({ path: b, rules: 'rule slow_re { strings: $s = /(a+)+$/ condition: $s }' });
+  assert.ok(Date.now() - d0 < 6000);
+  assert.equal(def.matches.total, 0);
+  assert.match(def.warnings.join('\n'), /stopped after 2000 ms/);
+});
+
+test('the regex budget of one scan skips the rest and names where it started skipping', async () => {
+  const slow = Buffer.from(`${'a'.repeat(40)}b`);
+  const sub = path.join(dir, 'budget');
+  await put('budget/1.txt', slow); await put('budget/2.txt', slow); await put('budget/3.txt', slow);
+  const rules = 'rule s1 { strings: $s = /(a+)+$/ condition: $s }\nrule s2 { strings: $s = /(a|aa)+$/ condition: $s }\nrule s3 { strings: $s = /(a*)*$/ condition: $s }';
+  const r = await rulesTool({ path: sub, rules }, { regexTimeMs: 150, regexBudgetMs: 250 });
+  assert.equal(r.matches.total, 0);
+  assert.match(r.warnings.join('\n'), /used up their 0\.25 s for this scan; from \S+ on they were not run/);
+});
