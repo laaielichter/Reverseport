@@ -3,7 +3,7 @@
 // opcode listing for the four PUC versions. The header's own sizes and byte order are honoured.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { RPError, requireFile, readAt, MiB, sha256, compileMatcher } from './util.mjs';
+import { RPError, requireFile, readAt, MiB, fingerprint, compileMatcher } from './util.mjs';
 import { safeJoin } from './workspace.mjs';
 
 const MAX_WHOLE = 512 * MiB;
@@ -21,7 +21,7 @@ function page(list, offset, limit) {
 const SECRET = /AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|-----BEGIN [A-Z ]*PRIVATE KEY-----|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/;
 /** Text from the target is data: cut long strings, and show secrets as first 4 chars + length + hash prefix. */
 function showText(s) {
-  if (SECRET.test(s)) return `[redacted secret: ${s.slice(0, 4)}… ${s.length} chars, sha256 ${sha256(Buffer.from(s)).slice(0, 12)}]`;
+  if (SECRET.test(s)) return `[redacted secret: ${s.slice(0, 4)}… ${s.length} chars, id ${fingerprint(Buffer.from(s))}]`;
   return s.length > TEXT_CAP ? `${s.slice(0, TEXT_CAP)}… (+${s.length - TEXT_CAP} chars)` : s;
 }
 /** Lua strings are bytes: show UTF-8 when it is valid, Latin-1 otherwise. */

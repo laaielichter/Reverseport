@@ -4,7 +4,7 @@
 // and credential values are redacted unless the caller asks for them.
 import fsSync from 'node:fs';
 import path from 'node:path';
-import { RPError, statOrNull, walk, sha256, MiB, compileMatcher } from './util.mjs';
+import { RPError, statOrNull, walk, fingerprint, MiB, compileMatcher } from './util.mjs';
 
 const WHOLE_READ = 64 * MiB;      // files up to this size are read in one piece
 const CHUNK = 32 * MiB;           // larger files: pieces of this size ...
@@ -24,7 +24,7 @@ const isSecret = kind => SECRET_KINDS.includes(kind);
 
 const cap = s => (s.length > CAP ? s.slice(0, CAP) + '…' : s);
 /** Redacted form: enough to recognise the value and to compare two finds, not enough to use it. */
-export const redact = value => `${value.slice(0, 4)}…[redacted, ${value.length} chars, sha256:${sha256(Buffer.from(value, 'latin1')).slice(0, 12)}]`;
+export const redact = value => `${value.slice(0, 4)}…[redacted, ${value.length} chars, id:${fingerprint(Buffer.from(value, 'latin1'))}]`;
 
 function intArg(value, name, fallback, min, max) {
   if (value === undefined || value === null) return fallback;
@@ -450,7 +450,7 @@ export async function secretsTool({ path: target, kinds, reveal = false, match, 
     counts: { files: scannedFiles, bytes, hits: all.length, secrets, noise, byConfidence, byKind, byEncoding },
     hosts: { total: hostList.length, shown: Math.min(hostList.length, 30), ...(hostList.length > 30 ? { truncated: true } : {}), items: hostList.slice(0, 30) },
     hits: { total: listed.length, shown: page.length, offset: skip, ...(skip + page.length < listed.length ? { truncated: true } : {}), items: page },
-    redaction: reveal ? 'off: credential values are shown in full' : 'on: credential values show 4 characters, the length and a sha256 prefix; reveal:true shows them',
+    redaction: reveal ? 'off: credential values are shown in full' : 'on: credential values show 4 characters, the length and an id that is the same for the same value within this run; reveal:true shows them',
     ...(partial.length ? { partial } : {}),
     ...(warnings.length ? { warnings: warnings.map(cap) } : {}),
     next: all.length

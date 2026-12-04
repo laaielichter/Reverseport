@@ -90,7 +90,7 @@ test('re_secrets: finds a URL and redacts a credential; kinds is an enum and chu
   const file = await put('build/config.txt', 'endpoint=https://api.skyhangar.io/v2/login\nkey=AKIAIOSFODNN7EXAMPLE\n');
   const r = await callTool('re_secrets', { path: file });
   assert.equal(r.kind, 'secrets');
-  assert.ok(r.hits.items.some(h => h.kind === 'url' && h.value.includes('api.skyhangar.io')));
+  assert.ok(r.hits.items.some(h => h.kind === 'url' && new URL(h.value).hostname === 'api.skyhangar.io'));
   const key = r.hits.items.find(h => h.kind === 'aws_access_key');
   assert.ok(key?.redacted && !key.value.includes('IOSFODNN7'), 'credential values are redacted by default');
   assert.deepEqual((await callTool('re_secrets', { path: file, kinds: ['url'] })).counts.byKind, { url: 1 });

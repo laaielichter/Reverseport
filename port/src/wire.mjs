@@ -3,7 +3,7 @@
 // Everything is decoded as data; nothing is executed and nothing is decrypted.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { RPError, requireFile, MiB, sha256 } from './util.mjs';
+import { RPError, requireFile, MiB, sha256, fingerprint } from './util.mjs';
 import { workspaceDir, safeJoin, extractionName } from './workspace.mjs';
 
 const MAX_WINDOW = 64 * MiB;   // most bytes decoded in one call (descriptor scans read any size in chunks)
@@ -22,7 +22,7 @@ const utf8Loose = new TextDecoder('utf-8', { fatal: false });
 const SECRET = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\bAKIA[0-9A-Z]{16}\b|\b(?:sk|pk|rk)[-_](?:live|test|proj)?[-_]?[A-Za-z0-9]{20,}|\bgh[pousr]_[A-Za-z0-9]{30,}|\bxox[abprs]-[A-Za-z0-9-]{10,}|\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+/;
 /** Target text is data: capped, and anything that looks like a credential is redacted. */
 function showText(text, ctx) {
-  if (SECRET.test(text)) return `${text.slice(0, 4)}…[redacted secret, ${text.length} chars, sha256 ${sha256(Buffer.from(text)).slice(0, 12)}]`;
+  if (SECRET.test(text)) return `${text.slice(0, 4)}…[redacted secret, ${text.length} chars, id ${fingerprint(Buffer.from(text))}]`;
   const max = ctx?.textCap ?? TEXT_CAP;
   return text.length > max ? `${text.slice(0, max)}…(+${text.length - max} chars)` : text;
 }

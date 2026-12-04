@@ -269,7 +269,7 @@ test('caps: long text, many items, deep nesting and big blobs stay small', async
 test('secrets in decoded text are redacted', async () => {
   const key = 'AKIAABCDEFGHIJKLMNOP';
   const r = await wireTool({ hex: L(1, key).toString('hex'), format: 'protobuf' });
-  assert.match(r.fields[0].value, /^AKIA…\[redacted secret, 20 chars, sha256 [0-9a-f]{12}\]$/);
+  assert.match(r.fields[0].value, /^AKIA…\[redacted secret, 20 chars, id [0-9a-f]{12}\]$/);
 });
 
 test('file windows, out files and argument errors', async () => {

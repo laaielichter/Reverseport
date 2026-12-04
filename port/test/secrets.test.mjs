@@ -76,8 +76,9 @@ test('credential formats are found and redacted by default; reveal shows them', 
     assert.equal(hit.redacted, true);
     assert.equal(hit.encoding, 'ascii');
   }
-  const sha = crypto.createHash('sha256').update(FAKE.aws).digest('hex').slice(0, 12);
-  assert.equal(redact(FAKE.aws), `AKIA…[redacted, 20 chars, sha256:${sha}]`);
+  assert.match(redact(FAKE.aws), /^AKIA…\[redacted, 20 chars, id:[0-9a-f]{12}\]$/);
+  assert.equal(redact(FAKE.aws), redact(FAKE.aws), 'the same value gets the same id within a run');
+  assert.notEqual(redact(FAKE.aws), redact(FAKE.aws.replace(/.$/, 'Q')));
   assert.equal(JSON.stringify(r).includes(FAKE.aws.slice(4)), false);
   assert.equal(JSON.stringify(r).includes(FAKE.github.slice(8)), false);
   assert.equal(JSON.stringify(r).includes('x'.repeat(24)), false, 'the Slack webhook path is masked in the URL hit too');

@@ -322,7 +322,7 @@ test('secrets in text values are redacted', async () => {
   b.leaf(2, [[1, ['ghp_abcdefghijklmnopqrstuvwxyz0123456789']]]);
   const file = await write('auth.db', b.build());
   const r = await sqliteTool({ file, action: 'rows', table: 'auth' });
-  assert.match(r.rows[0].token, /^ghp_…\[redacted secret, 40 chars, sha256 [0-9a-f]{12}\]$/);
+  assert.match(r.rows[0].token, /^ghp_…\[redacted secret, 40 chars, id [0-9a-f]{12}\]$/);
   const s = await sqliteTool({ file, action: 'search', match: 'ghp_' });
   assert.match(s.hits[0].snippet, /^ghp_…\[redacted secret/);
 });

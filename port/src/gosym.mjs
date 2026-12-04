@@ -426,7 +426,7 @@ function scanRust(buf, box) {
   const version = /rustc version (\d+\.\d+\.\d+[-\w.]*(?: \([0-9a-f]{7,12} \d{4}-\d{2}-\d{2}\))?)/g;
   const source = /(?:[A-Za-z]:)?[\\/]?(?:[A-Za-z0-9_.-]+[\\/]){0,16}?src[\\/](?:[A-Za-z0-9_-]+[\\/]){0,12}[A-Za-z0-9_-]+\.rs/g;
   const git = /git[\\/]checkouts[\\/]([A-Za-z0-9_][A-Za-z0-9_.-]*?)-[0-9a-f]{16}[\\/]([0-9a-f]{7,40})[\\/]/g;
-  const legacy = /_?_ZN(?:\d+[A-Za-z0-9_$.]+?)+17h[0-9a-f]{16}E/g;
+  const legacy = /_?_ZN\d[A-Za-z0-9_$.]{1,1024}?17h[0-9a-f]{16}E/g; // one bounded run: the demangler checks the segments
   const v0 = /(?<![A-Za-z0-9_])_?_R[NCMXYI][A-Za-z0-9_]{3,2000}/g;
   for (let start = 0; start < buf.length; start += CHUNK) {
     const text = buf.toString('latin1', start, Math.min(buf.length, start + CHUNK + OVERLAP));

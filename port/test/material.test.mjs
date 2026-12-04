@@ -85,7 +85,7 @@ test('Built-in Standard → StandardMaterial3D: every mapped property, exact .tr
   const lines = tres.split('\n');
   assert.equal(lines[0], '[gd_resource type="StandardMaterial3D" load_steps=7 format=3]');
   assert.ok(lines.includes('[ext_resource type="Texture2D" path="res://Assets/Textures/enemy_albedo.png" id="1_00000"]'));
-  assert.ok(lines.includes(`[ext_resource type="Texture2D" path="res://Assets/Textures/${DETAIL.replace(/"/g, '\\"')}" id="5_00000"]`), 'quotes in paths are escaped');
+  assert.ok(lines.includes(`[ext_resource type="Texture2D" path="res://Assets/Textures/${DETAIL.replace(/[\\"]/g, '\\$&')}" id="5_00000"]`), 'quotes in paths are escaped');
   assert.equal(lines.filter(l => l.startsWith('[ext_resource')).length, 6);
   const resourceAt = lines.indexOf('[resource]');
   assert.deepEqual(lines.slice(resourceAt + 1, resourceAt + 6), ['resource_name = "Enemy"', 'albedo_color = Color(1, 0.5, 0.25, 1)', 'albedo_texture = ExtResource("1_00000")', 'uv1_scale = Vector3(2, 3, 1)', 'uv1_offset = Vector3(0.25, -2.5, 0)']);

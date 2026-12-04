@@ -236,6 +236,6 @@ test('containers, source text, garbage and bad arguments', async () => {
 test('secrets in string constants are redacted', async () => {
   const file = await put('secret.luac', chunk51({}, { code: [RETURN], constants: ['AKIAABCDEFGHIJKLMNOP', 'x'.repeat(400)] }));
   const r = await luaTool({ file, action: 'strings' });
-  assert.match(r.strings.items[0].text, /^\[redacted secret: AKIA… 20 chars, sha256 [0-9a-f]{12}\]$/);
+  assert.match(r.strings.items[0].text, /^\[redacted secret: AKIA… 20 chars, id [0-9a-f]{12}\]$/);
   assert.match(r.strings.items[1].text, /… \(\+100 chars\)$/);
 });

@@ -4,7 +4,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import zlib from 'node:zlib';
-import { RPError, requireFile, readAt, MiB, sha256, compileMatcher } from './util.mjs';
+import { RPError, requireFile, readAt, MiB, sha256, fingerprint, compileMatcher } from './util.mjs';
 import { workspaceDir, safeJoin, extractionName } from './workspace.mjs';
 
 const MAX_WHOLE = 512 * MiB;          // a .pyc or code object is read whole; larger is refused
@@ -24,7 +24,7 @@ function page(list, offset, limit) {
 const SECRET = /AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|-----BEGIN [A-Z ]*PRIVATE KEY-----|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/;
 /** Text from the target is data: cut long strings, and show secrets as first 4 chars + length + hash prefix. */
 function showText(s) {
-  if (SECRET.test(s)) return `[redacted secret: ${s.slice(0, 4)}… ${s.length} chars, sha256 ${sha256(Buffer.from(s)).slice(0, 12)}]`;
+  if (SECRET.test(s)) return `[redacted secret: ${s.slice(0, 4)}… ${s.length} chars, id ${fingerprint(Buffer.from(s))}]`;
   return s.length > TEXT_CAP ? `${s.slice(0, TEXT_CAP)}… (+${s.length - TEXT_CAP} chars)` : s;
 }
 

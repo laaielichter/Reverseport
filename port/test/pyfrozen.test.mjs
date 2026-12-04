@@ -149,7 +149,7 @@ test('code shows the tree of code objects for a script and for a PYZ module', as
   assert.deepEqual(jump.constants, [null, 'boing', 42]);
   assert.match(r.disassembly, /not provided/);
   // secrets in constants are redacted
-  assert.match(r.codeObjects.items[0].constants[4], /^\[redacted secret: AKIA… 20 chars, sha256 [0-9a-f]{12}\]$/);
+  assert.match(r.codeObjects.items[0].constants[4], /^\[redacted secret: AKIA… 20 chars, id [0-9a-f]{12}\]$/);
   const mod = await pythonTool({ file, action: 'code', entry: 'mygame.util' });
   assert.equal(mod.filename, 'mygame/util.py');
   assert.match(mod.from, /PYZ PYZ-00\.pyz/);

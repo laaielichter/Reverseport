@@ -2,7 +2,7 @@
 // with overflow chains, records and serial types. Read-only; the main file only (a -wal beside it is reported,
 // not merged). Encrypted databases are recognised and explained, never decrypted.
 import fs from 'node:fs/promises';
-import { RPError, requireFile, readAt, statOrNull, entropy, sha256 } from './util.mjs';
+import { RPError, requireFile, readAt, statOrNull, entropy, fingerprint } from './util.mjs';
 
 const MAGIC = Buffer.from('SQLite format 3\0', 'latin1');
 const TEXT_CAP = 300;
@@ -18,7 +18,7 @@ const SEARCH_PAYLOAD_CAP = 4 * 1024 * 1024;
 class Bad extends Error {}
 
 const SECRET = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\bAKIA[0-9A-Z]{16}\b|\b(?:sk|pk|rk)[-_](?:live|test|proj)?[-_]?[A-Za-z0-9]{20,}|\bgh[pousr]_[A-Za-z0-9]{30,}|\bxox[abprs]-[A-Za-z0-9-]{10,}|\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+/;
-const redacted = text => `${text.slice(0, 4)}…[redacted secret, ${text.length} chars, sha256 ${sha256(Buffer.from(text)).slice(0, 12)}]`;
+const redacted = text => `${text.slice(0, 4)}…[redacted secret, ${text.length} chars, id ${fingerprint(Buffer.from(text))}]`;
 function showText(text, max = TEXT_CAP) {
   if (SECRET.test(text)) return redacted(text);
   return text.length > max ? `${text.slice(0, max)}…(+${text.length - max} chars)` : text;
