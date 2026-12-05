@@ -5,7 +5,7 @@
 
 ### Features
 
-* **scan:** recognize libGDX, LWJGL and jMonkeyEngine projects ([b836203](https://github.com/laaielichter/Reverseport/commit/b83620313dda298b5b7f30cfd4d875ce11f9b49c))
+* **scan:** recognize libGDX, LWJGL and jMonkeyEngine projects ([b836203](https://github.com/laaielichter/Reverseport/commit/b83620313dda298b5b7f30cfd4d875ce11f9b49c)) Thanks to @Beehtrix! (#173, #205)
 
 ## [1.30.2](https://github.com/laaielichter/Reverseport/compare/reverseport-1.30.1...reverseport-1.30.2) (2026-12-04)
 
