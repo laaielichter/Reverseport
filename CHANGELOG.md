@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.32.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.31.0...reverseport-1.32.0) (2026-12-05)
+
+
+### Documentation
+
+* **changelog:** thank Beehtrix for 1.31.0 ([#219](https://github.com/laaielichter/Reverseport/issues/219)) ([abb9c46](https://github.com/laaielichter/Reverseport/commit/abb9c46fa93c61aad0b3956feabbe58ce0eea655))
+
 ## [1.31.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.30.2...reverseport-1.31.0) (2026-12-05)
 
 
