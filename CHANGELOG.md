@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.31.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.30.2...reverseport-1.31.0) (2026-12-05)
+
+
+### Features
+
+* **scan:** recognize libGDX, LWJGL and jMonkeyEngine projects ([b836203](https://github.com/laaielichter/Reverseport/commit/b83620313dda298b5b7f30cfd4d875ce11f9b49c))
+
 ## [1.30.2](https://github.com/laaielichter/Reverseport/compare/reverseport-1.30.1...reverseport-1.30.2) (2026-12-04)
 
 
