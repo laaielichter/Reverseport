@@ -8,10 +8,14 @@ FROM node:24.22.1-slim
 
 # The version in package.json, so the image matches this checkout's release.
 COPY package.json /tmp/reverseport-package.json
-RUN npm install --global --no-audit --no-fund \
-      "reverseport@$(node -p "require('/tmp/reverseport-package.json').version")" \
-  && npm cache clean --force \
-  && rm /tmp/reverseport-package.json
+RUN set -eu; \
+    expected="$(node -p "require('/tmp/reverseport-package.json').version")"; \
+    npm install --global --no-audit --no-fund "reverseport@${expected}"; \
+    installed="$(node -p 'require(process.argv[1]).version' "$(npm root -g)/reverseport/package.json")"; \
+    printf 'ReversePort build: expected=%s installed=%s\n' "$expected" "$installed"; \
+    test "$installed" = "$expected"; \
+    npm cache clean --force; \
+    rm /tmp/reverseport-package.json
 
 RUN mkdir -p /data /work && chown node:node /data /work
 ENV REVERSEPORT_HOME=/data
