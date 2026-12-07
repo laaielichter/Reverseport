@@ -32,15 +32,25 @@ For stronger entry correspondence, add an `address_to_file_offset` Evidence reco
 
 ## Read the report
 
-| Identity | Meaning |
-| --- | --- |
-| `entry-offset-agreement` | Both provider records report the same physical entry offset. |
-| `entry-offset-conflict` | Both report different offsets; the pair is not compared. |
-| `symbol-candidate` | REA recognizes a stable symbol match; correspondence remains provisional. |
-| `unresolved` | No adequate entry or symbol correspondence; the pair is not compared. |
+| Identity                 | Meaning                                                                   |
+| ------------------------ | ------------------------------------------------------------------------- |
+| `entry-offset-agreement` | Both provider records report the same physical entry offset.              |
+| `entry-offset-conflict`  | Both report different offsets; the pair is not compared.                  |
+| `symbol-candidate`       | REA recognizes a stable symbol match; correspondence remains provisional. |
+| `unresolved`             | No adequate entry or symbol correspondence; the pair is not compared.     |
 
 The report retains the original Evidence IDs, analysis-profile digests, optional mapping IDs, comparison dimensions and exact representation digests. REA's existing comparison engine owns normalization and unknown-coverage semantics. Exact pseudocode/assembly hashes are separate representation diagnostics, not semantic comparisons. No engine wins a vote; do not promote agreement to proof of correctness.
 
 CrossCheck v1 supports same-hash, same-architecture ELF, PE and single-image Mach-O records. Inputs must identify different provider IDs and concrete versions, and must be static artifact-bound Evidence. Each file is capped at 4 MiB, the total at 16 MiB, with depth and node limits before recursive validation. Use smaller selected evidence exports if the bounds are exceeded.
 
 Evidence IDs commit to contents, not to the identity or honesty of a producer. CrossCheck does not re-read the executable, verify provider signatures, establish full function extent or prove semantic equivalence. Live provider orchestration and independently verified entry mapping are future work. The original Evidence remains the source of truth; review differences and unknowns before reconstructing behavior.
+
+## Verify with real providers
+
+On Linux or macOS, with a C compiler and two explicitly configured providers, run the opt-in verifier from a built checkout:
+
+```sh
+node port/verify-crosscheck.mjs ghidra hopper
+```
+
+The verifier compiles a disposable source-owned fixture, captures actual pseudocode Evidence from both providers, checks the artifact hash before and after each observation, and exercises the public CrossCheck dispatcher. It does not execute the fixture. A missing provider or unresolved identity fails the verification rather than counting as a pass.
