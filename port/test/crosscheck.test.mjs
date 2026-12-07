@@ -5,6 +5,9 @@ import { existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createServer } from '../server.mjs';
+import { createRelay } from '../src/relay.mjs';
 import { callTool, tools } from '../src/tools.mjs';
 
 const built = existsSync(new URL('../../dist/domain/functionDossierEvidence.js', import.meta.url));
@@ -149,9 +152,63 @@ coreTest('canonical bundle selection is explicit and CLI uses the same dispatche
   const r = await callTool('re_crosscheck', { sources });
   assert.equal(r.sources[0].anchor.evidence_id, a.mapping.evidence_id);
   const request = await save({ sources });
-  const cli = spawnSync(process.execPath, ['bin/reverseport.mjs', 'crosscheck', '--request', request], { encoding: 'utf8', cwd: new URL('../..', import.meta.url), timeout: 20000 });
-  assert.equal(cli.status, 0, cli.stderr);
-  assert.deepEqual(JSON.parse(cli.stdout), r);
+  for (const entry of ['bin/reverseport.mjs', 'port/cli.mjs']) {
+    const executable = fileURLToPath(new URL('../../' + entry, import.meta.url));
+    const args = ['crosscheck', '--request', request];
+    const cli = process.platform === 'win32'
+      ? spawnSync(process.execPath, [executable, ...args], { encoding: 'utf8', timeout: 20000 })
+      : spawnSync(executable, args, { encoding: 'utf8', timeout: 20000 });
+    assert.ifError(cli.error);
+    assert.equal(cli.status, 0, cli.stderr);
+    assert.deepEqual(JSON.parse(cli.stdout), r);
+  }
+});
+
+coreTest('HTTP and MCP return the same report and reject a tampered bundle', async t => {
+  const { make, save, createEvidenceBundle } = await fixture(t);
+  const a = await make('ghidra');
+  const b = await make('ida');
+  const sources = [a.source, b.source];
+  const expected = await callTool('re_crosscheck', { sources });
+  const tampered = structuredClone(createEvidenceBundle([b.evidence]));
+  tampered.records[0].normalized_result.pseudocode = 'uncommitted pseudocode';
+  const invalidSources = [a.source, { file: await save(tampered) }];
+
+  const relay = createRelay();
+  t.after(() => relay.close());
+  const server = createServer({ relay });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = 'http://127.0.0.1:' + server.address().port;
+  const post = (route, body, headers = {}) => fetch(base + route, {
+    method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body),
+  });
+  const mcp = (message, headers) => post('/mcp', { jsonrpc: '2.0', ...message }, headers);
+  const initialized = await mcp({ id: 1, method: 'initialize', params: {
+    protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'crosscheck-regression', version: '1' },
+  } });
+  assert.equal(initialized.status, 200);
+  const session = initialized.headers.get('mcp-session-id');
+  assert.ok(session);
+  await initialized.json();
+  const headers = { 'mcp-session-id': session };
+  assert.equal((await mcp({ method: 'notifications/initialized' }, headers)).status, 202);
+  const mcpCheck = async (id, inputs) => (await (await mcp({
+    id, method: 'tools/call', params: { name: 're_crosscheck', arguments: { sources: inputs } },
+  }, headers)).json()).result;
+
+  const response = await post('/api/agent/tools/re_crosscheck', { sources });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), expected);
+  assert.deepEqual((await mcpCheck(2, sources)).structuredContent, expected);
+  const rejected = await post('/api/agent/tools/re_crosscheck', { sources: invalidSources });
+  assert.equal(rejected.status, 400);
+  const error = (await rejected.json()).error;
+  assert.equal(error.code, 'INVALID_ARGUMENT');
+  assert.match(error.message, /bundle .*integrity/);
+  const mcpRejected = await mcpCheck(3, invalidSources);
+  assert.equal(mcpRejected.isError, true);
+  assert.deepEqual(mcpRejected.structuredContent.error, error);
 });
 
 coreTest('regular-file and JSON admission limits reject malformed, oversized and deeply nested inputs', async t => {

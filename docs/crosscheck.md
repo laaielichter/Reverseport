@@ -15,10 +15,7 @@ Save the following request as `sources.json`:
 
 ```json
 {
-  "sources": [
-    { "file": "ghidra.json" },
-    { "file": "ida.json" }
-  ]
+  "sources": [{ "file": "ghidra.json" }, { "file": "ida.json" }]
 }
 ```
 
