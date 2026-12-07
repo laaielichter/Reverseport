@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ReversePort: reverse engineer and port games and apps with your AI agent</title>
-<meta name="description" content="Open-source MCP server, CLI and Claude Code plugin. Your coding agent reads Godot, Unity, Unreal, Ren'Py and GameMaker builds, Android and iOS packages, .NET and native binaries, source maps, WebAssembly and SQLite, works out unknown file formats from samples, lists endpoints and components, compares builds, keeps proof, and ports games between Godot, Unity, Unreal and three.js. Runs locally.">
+<meta name="description" content="Open-source MCP server, CLI and Claude Code plugin. Your coding agent reads Godot, Unity, Unreal, Ren'Py and GameMaker builds, Android and iOS packages, .NET and native binaries, source maps, WebAssembly and SQLite, works out unknown file formats from samples, lists endpoints and components, compares builds and independent decompiler evidence, keeps proof, and ports games between Godot, Unity, Unreal and three.js. Runs locally.">
 <meta name="keywords" content="reverse engineering, game porting, MCP server, Claude Code plugin, Godot pck, Unity IL2CPP, Unreal uasset, Ren'Py rpyc, GameMaker GML, APK, IPA, source maps, WebAssembly, SQLite, protobuf, PyInstaller, Lua bytecode, SBOM, CycloneDX, Kaitai Struct, prompt injection, Ghidra, IDA Pro, decompiler, build diff, Godot to Unity, Godot 3 to 4, three.js, Unreal, AI agents">
 <meta name="theme-color" content="#1e4f91">
 <link rel="canonical" href="https://laaielichter.github.io/Reverseport/">
@@ -12,7 +12,7 @@
 <meta property="og:site_name" content="ReversePort">
 <meta property="og:locale" content="en_US">
 <meta property="og:title" content="ReversePort: reverse engineer anything, port it anywhere">
-<meta property="og:description" content="Godot, Unity, Unreal, Ren'Py and GameMaker builds, unknown formats from samples, build diffs, proof cases and verified engine ports for any coding agent. Local and MIT.">
+<meta property="og:description" content="Godot, Unity, Unreal, Ren'Py and GameMaker builds, unknown formats from samples, build diffs, CrossCheck function evidence, proof cases and verified engine ports for any coding agent. Local and MIT.">
 <meta property="og:url" content="https://laaielichter.github.io/Reverseport/">
 <meta property="og:image" content="https://laaielichter.github.io/Reverseport/og.png">
 <meta property="og:image:type" content="image/png">
@@ -21,12 +21,12 @@
 <meta property="og:image:alt" content="ReversePort: reverse engineer anything, port it anywhere">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="ReversePort: reverse engineer anything, port it anywhere">
-<meta name="twitter:description" content="Godot, Unity, Unreal, Ren'Py and GameMaker builds, unknown formats from samples, build diffs, proof cases and verified engine ports for any coding agent. Local and MIT.">
+<meta name="twitter:description" content="Godot, Unity, Unreal, Ren'Py and GameMaker builds, unknown formats from samples, build diffs, CrossCheck function evidence, proof cases and verified engine ports for any coding agent. Local and MIT.">
 <meta name="twitter:image" content="https://laaielichter.github.io/Reverseport/og.png">
 <meta name="twitter:image:alt" content="ReversePort: reverse engineer anything, port it anywhere">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"ReversePort","alternateName":"reverseport","applicationCategory":"DeveloperApplication","applicationSubCategory":"Reverse engineering and game porting","operatingSystem":"macOS, Linux, Windows","description":"Open-source MCP server, CLI and Claude Code plugin that lets coding agents reverse engineer apps, games, binaries and websites — Godot, Unity, Unreal, Ren'Py and GameMaker builds, Android and iOS packages, .NET and native code — work out unknown file formats from sample files, compare builds, keep proof for every claim, and port games between Godot, Unity, Unreal, three.js and languages with parity checks.","keywords":"reverse engineering, game porting, MCP server, Claude Code plugin, Godot, Unity IL2CPP, Unreal, Ren'Py, GameMaker, Kaitai Struct, prompt injection, Ghidra, IDA Pro, decompiler, build diff","featureList":["Engine and version detection for projects and exported games","Godot .pck extraction and decoding back to an editable project","Godot imported textures, audio and translations back to PNG, WAV, OGG, MP3 and CSV","Unity IL2CPP metadata to a C# skeleton","Ren'Py .rpyc scripts back to .rpy and GameMaker GML bytecode back to .gml","Unreal .uasset tables, IoStore .utoc lists, .locres texts and GVAS saves","Android manifest and iOS Info.plist summaries","Original source tree of a web bundle from its source maps","URLs, hosts, keys and tokens in a build, with credential values redacted","Third-party components with versions and licences, as CycloneDX","WebAssembly modules, SQLite databases, protobuf, MessagePack, CBOR and BSON","PyInstaller executables, .pyc files and compiled Lua and LuaJIT bytecode","Go and Rust function names and the C++ class tree from RTTI","Unity Addressables catalogs and Unity materials to Godot StandardMaterial3D","Unknown binary formats worked out from sample files, with a Kaitai Struct draft","Injection shield: text aimed at the AI agent is flagged in every tool result","Packers, installers and compilers detected in executables, with evidence","Build comparison down to .NET types and methods","Proof cases with evidence, claims, unknowns and tests","Clean-room rebuild specs from public sources","Verified ports between Godot, Unity, Unreal and three.js","Native decompilation through your own Ghidra, Hopper or IDA"],"softwareRequirements":"Node.js 22.23.4 or newer","isAccessibleForFree":true,"url":"https://laaielichter.github.io/Reverseport/","downloadUrl":"https://www.npmjs.com/package/reverseport","installUrl":"https://www.npmjs.com/package/reverseport","codeRepository":"https://github.com/laaielichter/reverseport","sameAs":["https://github.com/laaielichter/reverseport","https://www.npmjs.com/package/reverseport"],"author":{"@type":"Person","name":"laaielichter","url":"https://github.com/laaielichter"},"license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"ReversePort","alternateName":"reverseport","applicationCategory":"DeveloperApplication","applicationSubCategory":"Reverse engineering and game porting","operatingSystem":"macOS, Linux, Windows","description":"Open-source MCP server, CLI and Claude Code plugin that lets coding agents reverse engineer apps, games, binaries and websites — Godot, Unity, Unreal, Ren'Py and GameMaker builds, Android and iOS packages, .NET and native code — work out unknown file formats from sample files, compare builds and independent function evidence, keep proof for every claim, and port games between Godot, Unity, Unreal, three.js and languages with parity checks.","keywords":"reverse engineering, game porting, MCP server, Claude Code plugin, Godot, Unity IL2CPP, Unreal, Ren'Py, GameMaker, Kaitai Struct, prompt injection, Ghidra, IDA Pro, decompiler, build diff","featureList":["Engine and version detection for projects and exported games","Godot .pck extraction and decoding back to an editable project","Godot imported textures, audio and translations back to PNG, WAV, OGG, MP3 and CSV","Unity IL2CPP metadata to a C# skeleton","Ren'Py .rpyc scripts back to .rpy and GameMaker GML bytecode back to .gml","Unreal .uasset tables, IoStore .utoc lists, .locres texts and GVAS saves","Android manifest and iOS Info.plist summaries","Original source tree of a web bundle from its source maps","URLs, hosts, keys and tokens in a build, with credential values redacted","Third-party components with versions and licences, as CycloneDX","WebAssembly modules, SQLite databases, protobuf, MessagePack, CBOR and BSON","PyInstaller executables, .pyc files and compiled Lua and LuaJIT bytecode","Go and Rust function names and the C++ class tree from RTTI","Unity Addressables catalogs and Unity materials to Godot StandardMaterial3D","Unknown binary formats worked out from sample files, with a Kaitai Struct draft","Injection shield: text aimed at the AI agent is flagged in every tool result","Packers, installers and compilers detected in executables, with evidence","Build comparison down to .NET types and methods","Proof cases with evidence, claims, unknowns and tests","Clean-room rebuild specs from public sources","Verified ports between Godot, Unity, Unreal and three.js","Native decompilation through your own Ghidra, Hopper or IDA","CrossCheck: retained function evidence from two to four distinct analysis providers, with explicit differences and unknowns"],"softwareRequirements":"Node.js 22.23.4 or newer","isAccessibleForFree":true,"url":"https://laaielichter.github.io/Reverseport/","downloadUrl":"https://www.npmjs.com/package/reverseport","installUrl":"https://www.npmjs.com/package/reverseport","codeRepository":"https://github.com/laaielichter/reverseport","sameAs":["https://github.com/laaielichter/reverseport","https://www.npmjs.com/package/reverseport"],"author":{"@type":"Person","name":"laaielichter","url":"https://github.com/laaielichter"},"license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -296,6 +296,13 @@ body.demo-only .demo-stage .term-body { min-height: 0; height: 676px; }
       <p class="intro">ReversePort ships often. This is the newest work and the releases before it; every change is in the <a href="https://github.com/laaielichter/reverseport/blob/main/CHANGELOG.md">changelog</a>.</p>
       <div class="news">
         <div>
+          <h3>CrossCheck</h3>
+          <p class="tag">independent function evidence</p>
+          <ul>
+            <li><strong>Compare providers:</strong> <code>re_crosscheck</code> reports differences, identity conflicts and missing evidence instead of assuming decompilers agree. <a href="#crosscheck">See how it works.</a></li>
+          </ul>
+        </div>
+        <div>
           <h3>New in 1.29</h3>
           <p class="tag">thirteen tools for what a build holds</p>
           <ul>
@@ -465,6 +472,26 @@ body.demo-only .demo-stage .term-body { min-height: 0; height: 676px; }
     </div>
   </section>
 
+  <section id="crosscheck" class="proof">
+    <div class="wrap split">
+      <div>
+        <h2>CrossCheck: compare decompiler evidence, not guesses</h2>
+        <p class="intro">Different analysis providers can disagree about a function. CrossCheck compares retained observations from two to four distinct provider IDs against the same binary identity, keeping missing evidence and unresolved correspondence visible.</p>
+        <p><a href="https://github.com/laaielichter/Reverseport/blob/main/docs/crosscheck.md">Read the CrossCheck guide and request example</a></p>
+      </div>
+      <div>
+        <ul>
+          <li><strong>Artifact identity:</strong> SHA-256, format and architecture must match.</li>
+          <li><strong>Function correspondence:</strong> entry mappings expose conflicts; symbol-only matches remain provisional.</li>
+          <li><strong>Eight comparison dimensions:</strong> review observations and separate pseudocode and assembly hashes without claiming semantic equivalence.</li>
+          <li><strong>Read-only comparison:</strong> no target execution, decompiler launch or file modification; requires the built REA modules and retained Evidence.</li>
+        </ul>
+        <pre><code>reverseport crosscheck --request sources.json</code></pre>
+        <p class="tag">Available in source builds containing CrossCheck; check your installed release.</p>
+      </div>
+    </div>
+  </section>
+
   <section id="proof" class="proof">
     <div class="wrap split">
       <div>
@@ -536,7 +563,7 @@ reverseport case check &lt;caseId&gt;</code></pre>
     <div class="wrap split">
       <div>
         <h2>Works with the agent you already use</h2>
-        <p class="intro">Any vendor and any model size. 74 tools are listed by default instead of more than 200 (52 without the deep-analysis engine; 50 of them are ReversePort's own), so small models stay focused. The rest are one call away, <code>run_batch</code> does several steps in one call, long work runs as a task instead of timing out, and results over 256 KB are saved to a file instead of flooding the context.</p>
+        <p class="intro">Any vendor and any model size. 75 tools are listed by default instead of more than 200 (53 without the deep-analysis engine; 51 of them are ReversePort's own), so small models stay focused. The rest are one call away, <code>run_batch</code> does several steps in one call, long work runs as a task instead of timing out, and results over 256 KB are saved to a file instead of flooding the context.</p>
       </div>
       <div>
         <ul class="agents" aria-label="Agents it works with">
