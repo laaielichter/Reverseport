@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.33.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.32.0...reverseport-1.33.0) (2026-12-07)
+
+
+### Features
+
+* **crosscheck:** compare independent provider function evidence ([#222](https://github.com/laaielichter/Reverseport/issues/222)) ([71e51d9](https://github.com/laaielichter/Reverseport/commit/71e51d9e6ee6214d1b2922fd7f51506b49e23300))
+
 ## [1.32.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.31.0...reverseport-1.32.0) (2026-12-05)
 
 
