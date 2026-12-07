@@ -50,4 +50,6 @@ On Linux or macOS, with a C compiler and two explicitly configured providers, ru
 node port/verify-crosscheck.mjs ghidra hopper
 ```
 
-The verifier compiles a disposable source-owned fixture, captures actual pseudocode Evidence from both providers, checks the artifact hash before and after each observation, and exercises the public CrossCheck dispatcher. It does not execute the fixture. A missing provider or unresolved identity fails the verification rather than counting as a pass.
+The verifier compiles a disposable source-owned fixture, captures complete pseudocode Evidence from both providers, and checks that every observation preserves the artifact hash. It exercises the dispatcher and CLI with the same retained records, reverses their order, and checks that altered pseudocode is rejected by Evidence validation.
+
+On Linux, the verifier uses GNU `readelf` to check both reported addresses against the defined ELF function symbol. It independently derives the physical entry offset from the executable file-backed segment and checks Ghidra's mapping when Ghidra is selected. A provider can report the correct address yet omit symbol provenance, as Kuna does. In that case the verifier checks that CrossCheck preserves `unresolved` and omits pairwise comparisons. On macOS, the verifier requires retained named-symbol correspondence. A missing provider or a disagreement with the fixture reference fails the verification.

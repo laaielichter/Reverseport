@@ -39,7 +39,7 @@ const fixture = async (t) => {
       result: {
         procedure: {
           name, address,
-          symbol: { primary: true, dynamic: !!opts.generated, external: false, type: 'function', source: opts.generated ? 'default' : 'imported' },
+          ...(opts.omitSymbol ? {} : { symbol: { primary: true, dynamic: !!opts.generated, external: false, type: 'function', source: opts.generated ? 'default' : 'imported' } }),
           classification: null,
           body: { available: false, reason: 'fixture has no body ranges' },
           signature: 'int main(void)', locals: [],
@@ -120,12 +120,14 @@ coreTest('physical entry agreement handles different virtual addresses and refus
 
 coreTest('unknown function identity is not inferred from equal virtual addresses or generated names', async t => {
   const { make } = await fixture(t);
-  const a = await make('ghidra', { generated: true });
-  const b = await make('ida', { generated: true });
-  const r = await callTool('re_crosscheck', { sources: [a.source, b.source] });
-  assert.equal(r.summary.unresolved, 1);
-  assert.equal(r.pairs[0].dimensions.length, 0);
-  assert.equal(r.pairs[0].representations, null);
+  for (const [left, right] of [[{ generated: true }, { generated: true }], [{}, { omitSymbol: true }]]) {
+    const a = await make('ghidra', left);
+    const b = await make('ida', right);
+    const r = await callTool('re_crosscheck', { sources: [a.source, b.source] });
+    assert.equal(r.summary.unresolved, 1);
+    assert.equal(r.pairs[0].dimensions.length, 0);
+    assert.equal(r.pairs[0].representations, null);
+  }
 });
 
 coreTest('identity and integrity gates reject mismatched artifacts, duplicate providers, tampering and bad mappings', async t => {
