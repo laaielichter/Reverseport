@@ -270,8 +270,8 @@ For engine selection, see [Choose a provider](docs/getting-started/cli.md#choose
 
 ## Tools
 
-One MCP server serves ReversePort's 50 recon, build, format, proof and porting tools; an agent sees 52 tools without
-the deep-analysis engine and 74 with it. See [the tool overview](docs/tool-overview.md) and [generated contracts](docs/reference/mcp-contracts.md#generated-catalog).
+One MCP server serves ReversePort's 51 recon, build, format, proof and porting tools; an agent sees 53 tools without
+the deep-analysis engine and 75 with it. [CrossCheck](docs/crosscheck.md) compares retained function evidence from independent providers without claiming semantic equivalence. See [the tool overview](docs/tool-overview.md) and [generated contracts](docs/reference/mcp-contracts.md#generated-catalog).
 
 ## How it compares
 

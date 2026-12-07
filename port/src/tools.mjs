@@ -7,6 +7,7 @@ import { readScene } from './scene.mjs';
 import { inspectBinary } from './binary.mjs';
 import { archiveTool } from './archive.mjs';
 import { probe, carve, compare, report } from './compare.mjs';
+import { crosscheckTool } from './crosscheck.mjs';
 import { portMapTool } from './knowledge.mjs';
 import { convert, SYSTEMS } from './convert.mjs';
 import { planPort, portUnit, portWrite, portDraft, portScene, portStatus, portVerify, portCopyAssets, TARGETS } from './plan.mjs';
@@ -86,6 +87,9 @@ export const tools = [
   { name: 're_extract', brief: 'Carve a byte range out of a file (for whole archives use re_archive action:"extract").', title: 'Carve bytes out of a file',
     description: 'Copies a byte range (e.g. an embedded PNG/WAV/glb/ZIP found by re_probe) into the workspace as its own file. length is optional when the embedded format stores its size (RIFF/WAV, glb, PNG). To unpack a whole archive or pack, use re_archive with action:"extract" instead.',
     inputSchema: obj({ file: str('Source file.'), offset: int('Start offset.', { minimum: 0 }), length: int('Bytes to copy.', { minimum: 1 }), name: str('Output file name.') }, ['file', 'offset']) },
+  { name: 're_crosscheck', brief: 'Compare independent providers’ retained function evidence for the same binary.', title: 'CrossCheck multi-provider function evidence',
+    description: 'Offline comparison of two to four complete REA analyze_function Evidence records or bundles from different providers. Checks artifact identity, provider independence and evidence digests. Optional address_to_file_offset evidence binds an entry to the same provider profile; matching offsets support a physical-entry agreement, not semantic equivalence. Symbol-only matches remain candidates. Reports comparable facts, unknown coverage and exact representation hashes without returning decompiled text or choosing a winner. Needs the local built REA modules; no provider processes or target execution. 4 MiB per file, 16 MiB per request.',
+    inputSchema: obj({ sources: { type: 'array', minItems: 2, maxItems: 4, description: 'Two to four different provider observations.', items: obj({ file: str('Local Evidence record or bundle JSON.'), evidenceId: str('Select an analyze_function Evidence ID if the bundle contains several.'), mappingFile: str('Optional local address_to_file_offset Evidence record or bundle.'), mappingId: str('Optional mapping Evidence ID in the source or mapping bundle.') }, ['file']) } }, ['sources']) },
   { name: 're_compare', brief: 'What changed between two folders, packs, binaries or files.', title: 'Diff two builds, packs, binaries or folders',
     description: 'Compares two folders (added/removed/changed files), two packs/archives (entries, MD5 for Godot packs), two executables (imports, exports, sections; for .NET also the types and methods that came and went), two IL2CPP global-metadata.dat files (game types, methods, overloads, types that moved assembly, string literals; Unity and System assemblies as counts) or any two files (first difference, changed regions). Use it to see what changed between builds or versions.',
     inputSchema: obj({ a: str('First folder/file (old).'), b: str('Second folder/file (new).'), limit: int('Max items per list (default 300).', { minimum: 10, maximum: 5000 }) }, ['a', 'b']) },
@@ -220,7 +224,7 @@ for (const t of tools) t.annotations = annotationsFor(t.name);
 
 const handlers = {
   re_scan: scanProject, re_graph: graphTool, re_symbols: symbolsTool, re_scene: a => readScene(a.file), re_binary: inspectBinary,
-  re_archive: archiveTool, re_probe: probe, re_struct: structTool, re_unreal: unrealTool, re_extract: carve, re_compare: compare, re_refs: refsTool, re_strings: stringsTool, re_apicheck: apicheckTool, re_decode: decodeTool, re_il2cpp: il2cppTool, port_upgrade: upgradeTool, re_save: saveTool, port_shader: portShaderTool, port_trace: portTraceTool, port_rpgmaker: portRpgMakerTool, re_report: report, re_lookup: lookupTool, re_blueprint: blueprintTool,
+  re_archive: archiveTool, re_probe: probe, re_struct: structTool, re_unreal: unrealTool, re_extract: carve, re_compare: compare, re_crosscheck: crosscheckTool, re_refs: refsTool, re_strings: stringsTool, re_apicheck: apicheckTool, re_decode: decodeTool, re_il2cpp: il2cppTool, port_upgrade: upgradeTool, re_save: saveTool, port_shader: portShaderTool, port_trace: portTraceTool, port_rpgmaker: portRpgMakerTool, re_report: report, re_lookup: lookupTool, re_blueprint: blueprintTool,
   port_map: portMapTool, port_convert: convert, port_plan: planPort, port_unit: portUnit, port_write: portWrite, port_draft: portDraft, port_scene: portScene,
   re_sourcemap: sourcemapTool, re_secrets: secretsTool, re_rules: rulesTool, re_sqlite: sqliteTool, re_python: pythonTool, re_lua: luaTool, re_gosym: gosymTool, re_classes: classesTool, re_addressables: addressablesTool, re_sbom: sbomTool, port_material: portMaterialTool,
   // `write: true` without `out` asks for the default workspace folder; the modules take that as `out: true`.
