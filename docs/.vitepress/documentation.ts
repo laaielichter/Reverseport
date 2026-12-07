@@ -19,6 +19,11 @@ export const documentationSections = [
         route: "/tool-overview",
       },
       {
+        text: "CrossCheck function evidence",
+        source: "crosscheck.md",
+        route: "/crosscheck",
+      },
+      {
         text: "Prompt examples",
         source: "prompts-to-try.md",
         route: "/prompts-to-try",
