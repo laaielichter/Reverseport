@@ -88,7 +88,7 @@ function distance(a, b) {
 // ---------------------------------------------------------------------------------------------------- annotations
 // MCP hints: clients use them to skip approval prompts for reads and to run reads in parallel.
 // Tools with an `out` folder (re_sourcemap and re_wasm write by default) change files, so they are not read-only.
-const READ_ONLY = new Set(['re_scan', 're_graph', 're_symbols', 're_scene', 're_binary', 're_probe', 're_struct', 're_unreal', 're_compare', 're_refs', 're_apicheck', 're_secrets', 're_rules', 're_sqlite', 're_gosym', 're_classes', 're_addressables', 'port_map', 'port_convert', 'port_status', 'port_verify']);
+const READ_ONLY = new Set(['re_scan', 're_graph', 're_symbols', 're_scene', 're_binary', 're_probe', 're_struct', 're_unreal', 're_compare', 're_crosscheck', 're_refs', 're_apicheck', 're_secrets', 're_rules', 're_sqlite', 're_gosym', 're_classes', 're_addressables', 'port_map', 'port_convert', 'port_status', 'port_verify']);
 const OPEN_WORLD = new Set(['re_lookup']);
 
 export function annotationsFor(name) {

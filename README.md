@@ -136,7 +136,7 @@ That's it. The agent picks the tools; you get answers with the evidence behind t
 
 ## Only in ReversePort
 
-Two things we have not found in another reverse-engineering tool for agents.
+Three workflows for evidence-first reverse engineering and porting.
 
 **Formats from samples.** `re_struct` works out an unknown binary format from 2 to 32 sample files. Bytes that are
 the same everywhere are the format; a number that follows the file size is a length, one that follows the record
@@ -162,6 +162,19 @@ before the agent sees it; a hit adds an `untrusted` note with the place and the 
 removed and no model is involved. It matches known English phrasings, so text in another language or in new words
 passes: treat every string from a target as data, with or without a note. `REVERSEPORT_SHIELD=off` turns it off. See
 [the details](https://github.com/laaielichter/Reverseport/blob/main/docs/injection-shield.md).
+
+**CrossCheck.** `re_crosscheck` compares retained function Evidence from two to four distinct provider IDs on
+one binary. It checks the artifact SHA-256, format and architecture, reports entry-offset conflicts when mapping
+Evidence is supplied, and keeps symbol-only matches provisional. Its eight comparison dimensions and separate
+pseudocode/assembly hashes expose differences and unknowns without treating agreement as semantic proof.
+It runs locally against the built REA modules; it does not launch a decompiler or execute the target.
+
+```sh
+reverseport crosscheck --request sources.json
+```
+
+[CrossCheck guide and request example](https://github.com/laaielichter/Reverseport/blob/main/docs/crosscheck.md). Available in source builds containing this feature;
+check the installed release before using it. Real-provider acceptance verification is documented separately.
 
 ## What's new
 
@@ -270,8 +283,8 @@ For engine selection, see [Choose a provider](https://github.com/laaielichter/Re
 
 ## Tools
 
-One MCP server serves ReversePort's 50 recon, build, format, proof and porting tools; an agent sees 52 tools without
-the deep-analysis engine and 74 with it. See [the tool overview](https://github.com/laaielichter/Reverseport/blob/main/docs/tool-overview.md) and [generated contracts](https://github.com/laaielichter/Reverseport/blob/main/docs/reference/mcp-contracts.md#generated-catalog).
+One MCP server serves ReversePort's 51 recon, build, format, proof and porting tools; an agent sees 53 tools without
+the deep-analysis engine and 75 with it. [CrossCheck](https://github.com/laaielichter/Reverseport/blob/main/docs/crosscheck.md) compares retained function evidence from independent providers without claiming semantic equivalence. See [the tool overview](https://github.com/laaielichter/Reverseport/blob/main/docs/tool-overview.md) and [generated contracts](https://github.com/laaielichter/Reverseport/blob/main/docs/reference/mcp-contracts.md#generated-catalog).
 
 ## How it compares
 

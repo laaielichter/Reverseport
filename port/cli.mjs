@@ -19,7 +19,7 @@ import { RPError } from './src/util.mjs';
 
 export const ALIASES = {
   scan: 're_scan', graph: 're_graph', symbols: 're_symbols', scene: 're_scene', binary: 're_binary', bin: 're_binary', archive: 're_archive', pck: 're_archive',
-  probe: 're_probe', struct: 're_struct', unreal: 're_unreal', uasset: 're_unreal', format: 're_struct', extract: 're_extract', carve: 're_extract', compare: 're_compare', diff: 're_compare', 'compare-builds': 're_compare', refs: 're_refs', guids: 're_refs', strings: 're_strings', i18n: 're_strings', l10n: 're_strings', apicheck: 're_apicheck', decode: 're_decode', il2cpp: 're_il2cpp', gdc: 're_decode', api: 're_apicheck', upgrade: 'port_upgrade', 'godot3to4': 'port_upgrade', save: 're_save', savefile: 're_save', shader: 'port_shader', trace: 'port_trace', rpgmaker: 'port_rpgmaker', rpgm: 'port_rpgmaker', report: 're_report',
+  probe: 're_probe', struct: 're_struct', unreal: 're_unreal', uasset: 're_unreal', format: 're_struct', extract: 're_extract', carve: 're_extract', crosscheck: 're_crosscheck', compare: 're_compare', diff: 're_compare', 'compare-builds': 're_compare', refs: 're_refs', guids: 're_refs', strings: 're_strings', i18n: 're_strings', l10n: 're_strings', apicheck: 're_apicheck', decode: 're_decode', il2cpp: 're_il2cpp', gdc: 're_decode', api: 're_apicheck', upgrade: 'port_upgrade', 'godot3to4': 'port_upgrade', save: 're_save', savefile: 're_save', shader: 'port_shader', trace: 'port_trace', rpgmaker: 'port_rpgmaker', rpgm: 'port_rpgmaker', report: 're_report',
   sourcemap: 're_sourcemap', sourcemaps: 're_sourcemap', secrets: 're_secrets', rules: 're_rules', yara: 're_rules', wasm: 're_wasm', wire: 're_wire', protobuf: 're_wire', sqlite: 're_sqlite', python: 're_python', pyinstaller: 're_python', pyc: 're_python', lua: 're_lua', luac: 're_lua', gosym: 're_gosym', classes: 're_classes', rtti: 're_classes', demangle: 're_classes', addressables: 're_addressables', sbom: 're_sbom', investigate: 're_investigate', investigation: 're_investigate', material: 'port_material', materials: 'port_material',
   lookup: 're_lookup', recon: 're_lookup', web: 're_lookup', blueprint: 're_blueprint', rebuild: 're_blueprint',
   map: 'port_map', convert: 'port_convert', plan: 'port_plan', unit: 'port_unit', write: 'port_write', draft: 'port_draft', 'port-scene': 'port_scene', 'copy-assets': 'port_copy_assets', status: 'port_status', verify: 'port_verify', case: 're_case', proof: 're_case',
@@ -112,6 +112,7 @@ Reverse engineering
   unreal <file>              Unreal .uasset/.umap tables, IoStore .utoc file list, .locres texts, GVAS .sav save
   extract <file> --offset N  carve bytes out (--length N)
   diff <a> <b>               diff two folders, packs, binaries or files (builds)
+  crosscheck --request sources.json   compare retained function evidence from independent providers
   refs <path>                Unity GUID audit: dangling references, duplicate/missing .meta files
   strings <path>             extract user-facing text for translation, apply it back
   apicheck <path>            check GDScript/C# against the real Godot API for its target version
