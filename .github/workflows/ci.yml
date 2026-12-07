@@ -155,6 +155,10 @@ jobs:
         with:
           save: "true"
       - run: npm run test:prepare
+      - name: Test CrossCheck with compiled Evidence core
+        run: node --test port/test/crosscheck.test.mjs
+        env:
+          CROSSCHECK_REQUIRE_CORE: "1"
       - name: Find successful default-branch timing history
         id: history
         continue-on-error: true
