@@ -22,6 +22,9 @@ const execFileAsync = promisify(execFile);
 // coverage instrumentation and a shared CI runner: that is the spawnSync
 // ETIMEDOUT in #190. Run it asynchronously with a budget that fits the work.
 // A genuine hang still fails, with the child's last stderr in the message.
+// The converted cases also raise their Vitest deadline above this budget: an
+// awaited child no longer blocks the test timer, so the default 30 s/60 s
+// deadline would otherwise fire before the child budget could.
 const verifierTimeoutMs = 60_000;
 const runVerifier = async (
   verifierArguments: readonly string[],
@@ -51,7 +54,11 @@ const runVerifier = async (
       stdout?: string;
       stderr?: string;
     };
-    if (failure.killed === true || failure.signal != null) {
+    // execFile reports its own timeout as killed + SIGTERM. Anything else
+    // (maxBuffer overflow, a missing binary, an external kill) keeps its own
+    // error instead of being described as a timeout.
+    const timedOut = failure.killed === true && failure.signal === "SIGTERM";
+    if (timedOut) {
       throw new Error(
         `verify-real-kuna.mjs did not finish within ${verifierTimeoutMs} ms${
           failure.stderr === undefined ? "" : `: ${failure.stderr.trim()}`
@@ -151,7 +158,7 @@ it("accepts requested functions distributed across caller targets", async () => 
     cleanup: "complete",
     caller_target_selection: expectedCallerSelection(targets),
   });
-});
+}, 120_000);
 
 test.skipIf(
   process.platform === "win32" || process.env.REA_KUNA_COMMAND === undefined,
@@ -333,6 +340,7 @@ it.each([
       ["--version"],
     ]);
   },
+  120_000,
 );
 
 it("retains examined caller targets when a later symbol inspection fails", async () => {
@@ -390,7 +398,7 @@ it("retains examined caller targets when a later symbol inspection fails", async
   expect((await fakeKunaCalls(kuna)).map(({ argv }) => argv)).toEqual([
     ["--version"],
   ]);
-});
+}, 120_000);
 
 it.each([
   {
