@@ -153,3 +153,58 @@ test('scan: in a monorepo the root app wins over nested packages and Android mod
   assert.ok(s.engines.some(e => e.id === 'node' && e.details.frameworks.includes('Expo')));
   assert.ok(s.entryPoints.some(e => e.file === 'out/main/index.js'));
 });
+
+test('scan: reads Luau files and recognizes a Rojo (Roblox) project', async () => {
+  const { tempDir } = await import('./helpers.mjs');
+  const fs = await import('node:fs/promises');
+  const { languageOf } = await import('../src/symbols.mjs');
+  assert.equal(languageOf('src/server/main.server.luau'), 'lua');
+  const root = await tempDir();
+  const put = async (rel, content) => { await fs.mkdir(path.join(root, path.dirname(rel)), { recursive: true }); await fs.writeFile(path.join(root, rel), content); };
+  const tree = JSON.stringify({ tree: {
+    '$className': 'DataModel',
+    ReplicatedStorage: { '$path': 'src/shared' },
+    ServerScriptService: { '$path': 'src/server' },
+    StarterPlayerScripts: { '$path': 'src/client' },
+  } });
+  await put('default.project.json', tree);
+  await put('src/server/main.server.luau', 'local function boot()\n  print("boot")\nend\n');
+  await put('src/client/input.client.luau', 'local function onInput()\nend\n');
+  await put('src/shared/util.luau', 'local function util()\n  return 1\nend\n');
+  const s = await scanProject({ path: root });
+  const rojo = s.engines.find(e => e.id === 'roblox');
+  assert.ok(rojo, JSON.stringify(s.engines));
+  assert.equal(rojo.name, 'Roblox (Rojo)');
+  assert.equal(rojo.kind, 'project');
+  assert.deepEqual(rojo.evidence, ['default.project.json']);
+  assert.deepEqual(rojo.details.paths.sort(), ['src/client', 'src/server', 'src/shared']);
+  assert.equal(s.languages.lua.files, 3, JSON.stringify(s.languages));
+  const why = f => s.entryPoints.find(e => e.file === f)?.why;
+  assert.equal(why('src/server/main.server.luau'), 'Roblox server script');
+  assert.equal(why('src/client/input.client.luau'), 'Roblox client script');
+  const syms = await symbolsTool({ path: path.join(root, 'src/shared/util.luau') });
+  assert.ok(syms.functions.some(f => f.name === 'util'), JSON.stringify(syms.functions));
+  await fs.rm(root, { recursive: true, force: true });
+});
+
+test('scan: a default.project.json without a tree is not a Roblox project', async () => {
+  const { tempDir } = await import('./helpers.mjs');
+  const fs = await import('node:fs/promises');
+  const root = await tempDir();
+  await fs.writeFile(path.join(root, 'default.project.json'), JSON.stringify({ name: 'not-rojo' }));
+  const s = await scanProject({ path: root });
+  assert.ok(!s.engines.some(e => e.id === 'roblox'));
+  await fs.rm(root, { recursive: true, force: true });
+});
+
+test('scan: Rojo entry points also cover .lua suffixes', async () => {
+  const { tempDir } = await import('./helpers.mjs');
+  const fs = await import('node:fs/promises');
+  const root = await tempDir();
+  const put = async (rel, content) => { await fs.mkdir(path.join(root, path.dirname(rel)), { recursive: true }); await fs.writeFile(path.join(root, rel), content); };
+  await put('default.project.json', JSON.stringify({ tree: { ServerScriptService: { '$path': 'src/server' } } }));
+  await put('src/server/main.server.lua', 'local function boot() end\n');
+  const s = await scanProject({ path: root });
+  assert.equal(s.entryPoints.find(e => e.file === 'src/server/main.server.lua')?.why, 'Roblox server script');
+  await fs.rm(root, { recursive: true, force: true });
+});
