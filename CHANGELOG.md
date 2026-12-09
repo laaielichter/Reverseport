@@ -2,20 +2,20 @@
 
 ## [1.35.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.34.0...reverseport-1.35.0) (2026-12-09)
 
+### Highlights
 
-### Features
+* Map source dependencies before a port. `re_symbols` identifies declarations in Zig, Dart, and Nim, and `re_graph` follows supported literal imports. The readers use source patterns and some imports need manual review. [#231](https://github.com/laaielichter/Reverseport/pull/231), [#77](https://github.com/laaielichter/Reverseport/issues/77), [#78](https://github.com/laaielichter/Reverseport/issues/78), [#76](https://github.com/laaielichter/Reverseport/issues/76), [#102](https://github.com/laaielichter/Reverseport/issues/102). Thanks @laaielichter.
 
-* **recon:** discover Zig, Rust, Go, Dart, Nim and legacy RPG Maker projects ([#231](https://github.com/laaielichter/Reverseport/issues/231)) ([086bda3](https://github.com/laaielichter/Reverseport/commit/086bda3917d60e0ace5b2ff1a5a7cd68ec822940))
+### Changes
 
+* `re_scan` recognizes Rust crates and game libraries in Cargo manifests, Go game libraries in `go.mod`, and RPG Maker XP, VX, VX Ace, and 2000/2003 projects. It also identifies legacy RGSS archive signatures for inspection. [#231](https://github.com/laaielichter/Reverseport/pull/231).
+* The README and website explain source discovery and link to its supported syntax and limits. [#232](https://github.com/laaielichter/Reverseport/pull/232). Thanks @laaielichter.
 
-### Documentation
+### Fixes
 
-* describe source discovery and legacy game detection ([#232](https://github.com/laaielichter/Reverseport/issues/232)) ([212ac6f](https://github.com/laaielichter/Reverseport/commit/212ac6f00f153a70775e607e6827df070c5ea7c8))
+* The MCP session workflow test has more time to complete on slower macOS CI runners. [#233](https://github.com/laaielichter/Reverseport/pull/233). Thanks @laaielichter.
 
-
-### Tests
-
-* **mcp:** give the session workflow time on macOS CI ([#233](https://github.com/laaielichter/Reverseport/issues/233)) ([a486e74](https://github.com/laaielichter/Reverseport/commit/a486e74467a70030cf578166019115fd6470e71f))
+Full contribution record: [3 commits and 3 merged PRs](https://github.com/laaielichter/Reverseport/blob/reverseport-1.35.0/docs/releases/1.35.0.contributions.json).
 
 ## [1.34.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.33.0...reverseport-1.34.0) (2026-12-08)
 
