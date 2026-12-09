@@ -233,8 +233,107 @@ export async function detectEngines(root, files) {
     if (has(file) && !engines.some(e => e.id === id)) add({ id, name, kind: 'project', evidence: [file] });
   }
   if (engines.some(e => e.id === 'python')) {
+    // Python game libraries: a declared dependency (requirements.txt or pyproject.toml) or a
+    // real `import` in a .py file.
+    //
+    // Only actual dependency declarations count. Searching the whole file text - the obvious
+    // first thing to do - matches `name = "arcade"` in [project], a `# pygame` comment, or a
+    // string in an unrelated field. So each manifest is parsed for the place its dependencies
+    // live, and comments are stripped before anything is matched.
+    const PY_GAME_LIBS = [
+      ['pygame-ce', 'Pygame', 'pygame'],
+      ['pygame', 'Pygame', 'pygame'],
+      ['pyglet', 'pyglet', 'pyglet'],
+      ['arcade', 'Arcade', 'arcade'],
+      ['panda3d', 'Panda3D', 'panda3d'],
+      ['ursina', 'Ursina', 'ursina'],
+      ['pyxel', 'Pyxel', 'pyxel'],
+    ];
+    // Requirements lines: `name`, `name==1.0`, `name[extra]>=2`, `name @ url`. Drop comments
+    // and the `-r`/`--option` lines, then take the distribution name before any specifier.
+    const requirementNames = (text) => text
+      .split(/\r?\n/)
+      .map((l) => l.replace(/(^|\s)#.*$/, '').trim())
+      .filter((l) => l && !l.startsWith('-'))
+      .map((l) => (l.match(/^([A-Za-z0-9][A-Za-z0-9._-]*)/) ?? [])[1])
+      .filter(Boolean)
+      .map((n) => n.toLowerCase().replace(/[._]+/g, '-'));
+
+    // pyproject.toml: keep only the dependency declarations - PEP 621's `dependencies = [...]`,
+    // its optional groups, and poetry's dependency tables - so a project whose *name* is "arcade"
+    // is not mistaken for one that depends on it.
+    const pyprojectRequirementNames = (text) => {
+      const names = [];
+      const pushQuoted = (s) => {
+        for (const q of s.matchAll(/"([^"]+)"|'([^']+)'/g)) names.push(q[1] ?? q[2]);
+      };
+      // Split into `[table]` sections first: everything is then matched per section, with no
+      // lookahead needed. Taking a section body with a `^\[` lookahead is fragile - it ends the
+      // body at the first line that starts with `[`, which a multi-line array can do.
+      const sections = [];
+      let current = { name: '', body: '' };
+      for (const line of text.split(/\r?\n/)) {
+        const header = line.match(/^\s*\[([^\]]+)\]/);
+        if (header) {
+          if (current.name || current.body.trim()) sections.push(current);
+          current = { name: header[1].trim(), body: '' };
+        } else {
+          current.body += line + '\n';
+        }
+      }
+      sections.push(current);
+
+      for (const { name, body } of sections) {
+        if (name === 'project') {
+          // dependencies = [...] (PEP 621, may span lines)
+          for (const m of body.matchAll(/^\s*dependencies\s*=\s*\[([\s\S]*?)\]/gm)) pushQuoted(m[1]);
+        } else if (name === 'project.optional-dependencies') {
+          for (const m of body.matchAll(/^\s*[\w-]+\s*=\s*\[([\s\S]*?)\]/gm)) pushQuoted(m[1]);
+        } else if (/^tool\.poetry(\..+)?\.dependencies$/.test(name) || name === 'tool.poetry.dependencies') {
+          // Poetry: `name = "^1.0"` per line
+          for (const m of body.matchAll(/^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*=/gm)) names.push(m[1]);
+        }
+      }
+
+      return names
+        .map((n) => (n ?? '').match(/^([A-Za-z0-9][A-Za-z0-9._-]*)/)?.[1]) // "pyglet>=2.0" -> "pyglet"
+        .filter((n) => n && n.toLowerCase() !== 'python')
+        .map((n) => n.toLowerCase().replace(/[._]+/g, '-'));
+    };
+
     const reqs = await readText(path.join(root, 'requirements.txt'));
-    if (/^\s*pygame/im.test(reqs) || (await Promise.all(find(/\.py$/).slice(0, 200).map(f => readText(f.abs, 16384)))).some(t => /^\s*import\s+pygame|^\s*from\s+pygame/m.test(t))) add({ id: 'pygame', name: 'Pygame', kind: 'project', evidence: ['import pygame'] });
+    const pyproject = has('pyproject.toml') ? await readText(path.join(root, 'pyproject.toml')) : '';
+    const declared = new Set([...requirementNames(reqs), ...pyprojectRequirementNames(pyproject)]);
+
+    // Imports: strip comments (a `# import pygame` must not count), then match `import x` /
+    // `from x import` at the start of a logical line.
+    const pyFiles = find(/\.py$/).slice(0, 200);
+    const imports = await Promise.all(pyFiles.map((f) => readText(f.abs, 16384)));
+    const importedModules = new Set();
+    for (const text of imports) {
+      for (const line of text.split(/\r?\n/)) {
+        const code = line.replace(/(^|\s)#.*$/, '').trim();
+        const m = code.match(/^(?:from\s+([A-Za-z_][\w.]*)\s+import\b|import\s+([A-Za-z_][\w.]*))/);
+        if (!m) continue;
+        const mod = (m[1] ?? m[2]).split('.')[0].toLowerCase();
+        if (mod) importedModules.add(mod);
+      }
+    }
+
+    const pyFound = new Map();
+    for (const [pkg, name, module] of PY_GAME_LIBS) {
+      const evidence = [];
+      if (declared.has(pkg)) evidence.push(`requirements: ${pkg}`);
+      if (importedModules.has(module)) evidence.push(`import ${module}`);
+      if (!evidence.length) continue;
+      // pygame-ce is the maintained fork; name it once and do not add a second "Pygame".
+      if (pkg === 'pygame' && pyFound.has('pygame-ce')) continue;
+      pyFound.set(pkg, { name, evidence });
+    }
+    for (const [, { name, evidence }] of pyFound) {
+      const id = name.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      if (!engines.some(e => e.id === id)) add({ id, name, kind: 'project', evidence });
+    }
   }
   return engines;
 }
