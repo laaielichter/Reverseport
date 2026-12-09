@@ -218,9 +218,11 @@ function zstdDecompress() {
   return zlib.createZstdDecompress();
 }
 
-/** The first `n` bytes a zstd file unpacks to (fewer when it is shorter or damaged); reads at most 64 KiB of it. */
+/** The first `n` bytes a zstd file unpacks to (fewer when it is shorter or damaged). */
 async function zstdHead(abs, n) {
-  const src = createReadStream(abs, { end: 65535 });
+  // A zstd block can be 128 KiB, so a fixed 64 KiB read can end before the first block is complete and
+  // reject a valid archive. Read until the requested decoded prefix exists (or the file ends).
+  const src = createReadStream(abs);
   const z = zstdDecompress();
   const chunks = []; let got = 0;
   src.on('error', e => z.destroy(e));
@@ -286,9 +288,15 @@ async function walkTar(abs, compression, onEntry) {
       await handle();
       if (done) { source.destroy(); break; }
     }
+    // Node's zstd decoder can finish normally after a truncated frame and leave a partial entry. A tar that
+    // ends inside an entry, its padding or a header is cut short; never report it as a complete extraction.
+    if (!done && (state === 'data' || state === 'pad' || (state === 'header' && buf.length > 0))) {
+      const what = compression === 'zstd' ? 'tar.zst' : compression === 'gzip' ? 'tar.gz' : 'tar';
+      throw new RPError('BAD_FORMAT', `This ${what} ends in the middle of ${state === 'data' ? 'an entry' : 'a header'}; the archive is truncated. Get a fresh copy of the file.`);
+    }
   } catch (e) {
-    // A damaged gzip layer is a damaged file, not an internal error.
-    if (compression && typeof e?.code === 'string' && e.code.startsWith('Z_')) throw decompressError(e, 0, compression === 'zstd' ? 'This tar.zst' : 'This tar.gz');
+    // A damaged gzip or zstd layer is a damaged file, not an internal error.
+    if (compression && typeof e?.code === 'string' && (e.code.startsWith('Z_') || e.code.startsWith('ZSTD_error_'))) throw decompressError(e, 0, compression === 'zstd' ? 'This tar.zst' : 'This tar.gz');
     throw e;
   }
 }
