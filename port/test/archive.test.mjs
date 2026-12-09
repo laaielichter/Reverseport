@@ -110,10 +110,19 @@ test('refuses archive entries that escape the output folder', async () => {
   await assert.rejects(fs.access(path.join(dir, 'evil.txt')));
 });
 
-test('tar.zst: a zstd file that is not a tar is refused, not guessed at', async () => {
+test('tar.zst: a zstd file that is not a tar is refused and writes nothing', async () => {
   const file = path.join(dir, 'plain.zst');
+  const out = path.join(dir, 'x-plain');
   await fs.writeFile(file, zlib.zstdCompressSync(Buffer.from('just some text, not a tar')));
-  await assert.rejects(archiveTool({ file }), e => e.code === 'BAD_FORMAT' && /Zstandard data that is not a tar archive/.test(e.message));
+  await assert.rejects(archiveTool({ file, action: 'extract', out }), e => e.code === 'BAD_FORMAT' && /Zstandard data that is not a tar archive/.test(e.message));
+  await assert.rejects(fs.access(out));
+});
+
+test('tar.zst: a cut-short archive is a damaged file, not a crash', async () => {
+  const whole = zlib.zstdCompressSync(buildTar({ 'a.txt': 'hello' }));
+  const file = path.join(dir, 'cut.tar.zst');
+  await fs.writeFile(file, whole.subarray(0, Math.floor(whole.length / 2)));
+  await assert.rejects(archiveTool({ file }), e => e.code === 'BAD_FORMAT');
 });
 
 test('tar.zst: an entry that climbs out of the output folder is not written', async () => {

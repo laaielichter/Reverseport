@@ -381,7 +381,7 @@ export async function openArchive(file) {
     const compression = kind === 'gzip' ? 'gzip' : kind === 'zstd' ? 'zstd' : null;
     const entries = [];
     await walkTar(abs, compression, e => { if (entries.length < MAX_ENTRIES) entries.push({ path: e.path, size: e.size }); return null; });
-    return { abs, size, format: compression === 'gzip' ? 'tar.gz' : compression === 'zstd' ? 'tar.zst' : 'tar', compression, entries };
+    return { abs, size, format: compression === 'gzip' ? 'tar.gz' : compression === 'zstd' ? 'tar.zst' : 'tar', gz: compression === 'gzip', zstd: compression === 'zstd', entries };
   }
   if (kind === 'renpy-rpa') return { abs, size, ...(await readRpa(abs, size)) };
   if (kind === 'gamemaker-data') return { abs, size, ...(await readGameMaker(abs, size)) };
@@ -505,7 +505,7 @@ export async function archiveTool({ file, action = 'list', match, limit = 500, o
     }
   }
   if (arc.format === 'tar' || arc.format === 'tar.gz' || arc.format === 'tar.zst') {
-    await walkTar(arc.abs, arc.compression, async e => {
+    await walkTar(arc.abs, arc.zstd ? 'zstd' : arc.gz ? 'gzip' : null, async e => {
       if (!allow.has(e.path) || !canWrite(e)) return null;
       const dest = destFor(e);
       if (!dest) return null;
