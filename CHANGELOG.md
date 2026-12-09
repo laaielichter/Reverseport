@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.35.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.34.0...reverseport-1.35.0) (2026-12-09)
+
+
+### Features
+
+* **recon:** discover Zig, Rust, Go, Dart, Nim and legacy RPG Maker projects ([#231](https://github.com/laaielichter/Reverseport/issues/231)) ([086bda3](https://github.com/laaielichter/Reverseport/commit/086bda3917d60e0ace5b2ff1a5a7cd68ec822940))
+
+
+### Documentation
+
+* describe source discovery and legacy game detection ([#232](https://github.com/laaielichter/Reverseport/issues/232)) ([212ac6f](https://github.com/laaielichter/Reverseport/commit/212ac6f00f153a70775e607e6827df070c5ea7c8))
+
+
+### Tests
+
+* **mcp:** give the session workflow time on macOS CI ([#233](https://github.com/laaielichter/Reverseport/issues/233)) ([a486e74](https://github.com/laaielichter/Reverseport/commit/a486e74467a70030cf578166019115fd6470e71f))
+
 ## [1.34.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.33.0...reverseport-1.34.0) (2026-12-08)
 
 
