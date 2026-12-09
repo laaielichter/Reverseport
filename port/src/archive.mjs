@@ -211,8 +211,30 @@ async function mobileInfo(arc, { manifest, resourceStrings }) {
   return out;
 }
 
-// ---------------------------------------------------------------- tar / tar.gz (streaming)
-async function walkTar(abs, gz, onEntry) {
+// ---------------------------------------------------------------- tar / tar.gz / tar.zst (streaming)
+/** The zstd decompressor, or the same UNSUPPORTED answer godotbin.mjs gives on a Node that has none. */
+function zstdDecompress() {
+  if (typeof zlib.createZstdDecompress !== 'function') throw new RPError('UNSUPPORTED', 'This Node version cannot read zstd data (zstd needs Node 22.15+ / 23.8+).');
+  return zlib.createZstdDecompress();
+}
+
+/** The first `n` bytes a zstd file unpacks to (fewer when it is shorter or damaged); reads at most 64 KiB of it. */
+async function zstdHead(abs, n) {
+  const src = createReadStream(abs, { end: 65535 });
+  const z = zstdDecompress();
+  const chunks = []; let got = 0;
+  src.on('error', e => z.destroy(e));
+  try {
+    for await (const c of src.pipe(z)) { chunks.push(c); got += c.length; if (got >= n) break; }
+  } catch (e) {
+    // A readable head is enough to identify the file; only an empty result is a real failure.
+    if (!chunks.length) throw decompressError(e, 0, 'This tar.zst');
+  }
+  src.destroy(); z.destroy();
+  return Buffer.concat(chunks).subarray(0, n);
+}
+
+async function walkTar(abs, compression, onEntry) {
   let buf = Buffer.alloc(0), state = 'header', remaining = 0, pad = 0, current = null, longName = null, pax = null, sink = null, done = false;
   const handle = async () => {
     for (;;) {
@@ -255,7 +277,8 @@ async function walkTar(abs, gz, onEntry) {
     }
   };
   const source = createReadStream(abs);
-  const stream = gz ? source.pipe(zlib.createGunzip()) : source;
+  const stream = compression === 'gzip' ? source.pipe(zlib.createGunzip())
+    : compression === 'zstd' ? source.pipe(zstdDecompress()) : source;
   source.on('error', e => stream.destroy(e));
   try {
     for await (const chunk of stream) {
@@ -265,7 +288,7 @@ async function walkTar(abs, gz, onEntry) {
     }
   } catch (e) {
     // A damaged gzip layer is a damaged file, not an internal error.
-    if (gz && typeof e?.code === 'string' && e.code.startsWith('Z_')) throw decompressError(e, 0, 'This tar.gz');
+    if (compression && typeof e?.code === 'string' && e.code.startsWith('Z_')) throw decompressError(e, 0, compression === 'zstd' ? 'This tar.zst' : 'This tar.gz');
     throw e;
   }
 }
@@ -350,11 +373,15 @@ export async function openArchive(file) {
     if (isUnityWebData(inner)) return { abs, size, ...(await readUnityWebData(abs)) };
     if (!isTarHeader(inner)) return { abs, size, ...(await describeGzip(abs, size, head, inner)) };
   }
-  if (kind === 'tar' || kind === 'gzip') {
-    const gz = kind === 'gzip';
+  if (kind === 'zstd') {
+    // A zstd file is a tar.zst only when a tar header comes out of it; anything else is refused, never guessed at.
+    if (!isTarHeader(await zstdHead(abs, 4096))) throw new RPError('BAD_FORMAT', 'Zstandard data that is not a tar archive. Supported: Godot .pck (also embedded in a game .exe/binary), zip/apk/jar/ipa, tar, tar.gz/.unitypackage, tar.zst, Electron .asar, Unity asset bundles and .assets/level files, Ren\'Py .rpa, GameMaker data.win, FMOD .bank and .fsb, Wwise .bnk, Unreal .pak, Quake .pak, Doom .wad, Flash .swf.');
+  }
+  if (kind === 'tar' || kind === 'gzip' || kind === 'zstd') {
+    const compression = kind === 'gzip' ? 'gzip' : kind === 'zstd' ? 'zstd' : null;
     const entries = [];
-    await walkTar(abs, gz, e => { if (entries.length < MAX_ENTRIES) entries.push({ path: e.path, size: e.size }); return null; });
-    return { abs, size, format: gz ? 'tar.gz' : 'tar', gz, entries };
+    await walkTar(abs, compression, e => { if (entries.length < MAX_ENTRIES) entries.push({ path: e.path, size: e.size }); return null; });
+    return { abs, size, format: compression === 'gzip' ? 'tar.gz' : compression === 'zstd' ? 'tar.zst' : 'tar', compression, entries };
   }
   if (kind === 'renpy-rpa') return { abs, size, ...(await readRpa(abs, size)) };
   if (kind === 'gamemaker-data') return { abs, size, ...(await readGameMaker(abs, size)) };
@@ -371,7 +398,7 @@ export async function openArchive(file) {
   if (/\.pak$/i.test(abs)) { const d = await describeOnly(abs, size); if (d) return { abs, size, ...d }; }
   if (looksLikeSerializedFile(head, size)) return { abs, size, ...(await readUnityAssets(abs, size)) };
   try { return { abs, size, ...(await readPck(abs, size)) }; } catch (e) { if (e.code !== 'NOT_A_PCK') throw e; }
-  throw new RPError('BAD_FORMAT', `Not a supported archive (${identify(head).name}). Supported: Godot .pck (also embedded in a game .exe/binary), zip/apk/jar/ipa, tar, tar.gz/.unitypackage, Electron .asar, Unity asset bundles and .assets/level files, Ren'Py .rpa, GameMaker data.win, FMOD .bank and .fsb, Wwise .bnk, Unreal .pak, Quake .pak, Doom .wad, Flash .swf.`);
+  throw new RPError('BAD_FORMAT', `Not a supported archive (${identify(head).name}). Supported: Godot .pck (also embedded in a game .exe/binary), zip/apk/jar/ipa, tar, tar.gz/.unitypackage, tar.zst, Electron .asar, Unity asset bundles and .assets/level files, Ren'Py .rpa, GameMaker data.win, FMOD .bank and .fsb, Wwise .bnk, Unreal .pak, Quake .pak, Doom .wad, Flash .swf.`);
 }
 
 class Md5Pass extends Transform {
@@ -477,8 +504,8 @@ export async function archiveTool({ file, action = 'list', match, limit = 500, o
       written += 8 + body.length;
     }
   }
-  if (arc.format === 'tar' || arc.format === 'tar.gz') {
-    await walkTar(arc.abs, arc.gz, async e => {
+  if (arc.format === 'tar' || arc.format === 'tar.gz' || arc.format === 'tar.zst') {
+    await walkTar(arc.abs, arc.compression, async e => {
       if (!allow.has(e.path) || !canWrite(e)) return null;
       const dest = destFor(e);
       if (!dest) return null;

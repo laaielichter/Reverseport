@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { tempDir, buildPck, embedPck, buildDotNetDll, buildZip, buildAsar, buildTar } from './helpers.mjs';
 
 const dir = await tempDir();
@@ -84,7 +85,7 @@ test('encrypted pack directory is reported, not decrypted', async () => {
 
 test('zip, tar, tar.gz and asar', async () => {
   const files = { 'a/readme.txt': 'hello', 'b/data.json': '{"x":1}' };
-  for (const [name, buf, format] of [['t.zip', buildZip(files), 'zip'], ['t.tar', buildTar(files), 'tar'], ['t.unitypackage', buildTar(files, { gzip: true }), 'tar.gz'], ['app.asar', buildAsar(files), 'asar']]) {
+  for (const [name, buf, format] of [['t.zip', buildZip(files), 'zip'], ['t.tar', buildTar(files), 'tar'], ['t.unitypackage', buildTar(files, { gzip: true }), 'tar.gz'], ['t.tar.zst', zlib.zstdCompressSync(buildTar(files)), 'tar.zst'], ['app.asar', buildAsar(files), 'asar']]) {
     const file = path.join(dir, name);
     await fs.writeFile(file, buf);
     const list = await archiveTool({ file });
@@ -107,4 +108,21 @@ test('refuses archive entries that escape the output folder', async () => {
   assert.match(r.skipped[0].reason, /unsafe name/i);
   await assert.rejects(fs.access(path.join(dir, '..', 'evil.txt')));
   await assert.rejects(fs.access(path.join(dir, 'evil.txt')));
+});
+
+test('tar.zst: a zstd file that is not a tar is refused, not guessed at', async () => {
+  const file = path.join(dir, 'plain.zst');
+  await fs.writeFile(file, zlib.zstdCompressSync(Buffer.from('just some text, not a tar')));
+  await assert.rejects(archiveTool({ file }), e => e.code === 'BAD_FORMAT' && /Zstandard data that is not a tar archive/.test(e.message));
+});
+
+test('tar.zst: an entry that climbs out of the output folder is not written', async () => {
+  const file = path.join(dir, 'escape.tar.zst');
+  await fs.writeFile(file, zlib.zstdCompressSync(buildTar({ '../escape.txt': 'nope', 'ok.txt': 'yes' })));
+  const out = path.join(dir, 'x-escape');
+  const r = await archiveTool({ file, action: 'extract', out });
+  assert.equal(r.extracted, 1);
+  assert.equal(r.skipped.length, 1);
+  await assert.rejects(fs.access(path.join(dir, 'escape.txt')));
+  assert.equal(await fs.readFile(path.join(out, 'ok.txt'), 'utf8'), 'yes');
 });
