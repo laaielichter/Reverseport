@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.34.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.33.0...reverseport-1.34.0) (2026-12-08)
+
+
+### Bug Fixes
+
+* **deps:** update minimatch to 11.0.11 ([#226](https://github.com/laaielichter/Reverseport/issues/226)) ([37e1d8a](https://github.com/laaielichter/Reverseport/commit/37e1d8a6fd02873b4a8ca85aebfe3c5bccee8d57))
+
+
+### Tests
+
+* **kuna:** give the verifier spawn a budget that fits its work ([#224](https://github.com/laaielichter/Reverseport/issues/224)) ([d199d58](https://github.com/laaielichter/Reverseport/commit/d199d5862eb78122e1b793524cb61323a9b3ae1a))
+
 ## [1.33.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.32.0...reverseport-1.33.0) (2026-12-07)
 
 
