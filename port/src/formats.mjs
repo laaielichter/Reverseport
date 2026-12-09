@@ -60,6 +60,7 @@ export const FORMATS = [
   { id: 'zstd', name: 'Zstandard frame', category: 'archive', test: (b, o) => at(b, o, [0x28, 0xb5, 0x2f, 0xfd]) },
   { id: 'lz4', name: 'LZ4 frame', category: 'archive', test: (b, o) => at(b, o, [0x04, 0x22, 0x4d, 0x18]) },
   { id: 'bzip2', name: 'bzip2', category: 'archive', test: (b, o) => str(b, o, 'BZh') && b[o + 3] >= 0x31 && b[o + 3] <= 0x39 },
+  { id: 'rgssad', name: 'RPG Maker RGSS archive (detection only)', category: 'archive', test: (b, o) => str(b, o, 'RGSSAD\0') && [1, 3].includes(b[o + 7]) },
   { id: 'tar', name: 'tar archive', category: 'archive', test: (b, o) => str(b, o + 257, 'ustar') },
   { id: 'ole', name: 'OLE compound file (msi/doc/xls)', category: 'archive', test: (b, o) => at(b, o, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]) },
   { id: 'sqlite', name: 'SQLite database', category: 'data', test: (b, o) => str(b, o, 'SQLite format 3\0') },

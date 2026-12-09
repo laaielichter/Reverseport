@@ -31,6 +31,17 @@
 Every tool result is checked for text that is written for the AI agent that reads it. A hit adds an `untrusted` note;
 nothing is removed. It matches known English phrasings only. See the [injection shield](injection-shield.md).
 
+### Source discovery without a compiler
+
+- Zig: `re_symbols` reads named functions and struct/enum/union/opaque declarations. `re_graph` follows literal `@import("player.zig")` paths relative to their file; package imports such as `std` remain external. Computed imports are not evaluated.
+- Rust: `re_scan` names Bevy, macroquad, ggez, Fyrox, Notan and raylib from dependency keys or dependency tables in `Cargo.toml`. A package without a recognized library is a Rust crate. Renamed dependencies and workspace inheritance are not resolved.
+- Go: `re_scan` names Ebitengine, raylib-go and Pixel from single-line or grouped `require` directives in `go.mod`, including major-version module paths. Comments and replace directives alone do not establish use.
+- Dart: `re_symbols` reads named classes, mixins, enums, extensions and functions with return types. `re_graph` follows import/export/part literals and resolves `package:<self>/` against the nearest enclosing `pubspec.yaml`; SDK and other package imports remain external. Conditional imports, generated sources and full Dart syntax are not evaluated.
+- Nim: `re_symbols` reads named proc/func/method/iterator/template/macro declarations with parentheses and object/enum types. `re_graph` follows simple comma-separated imports and `from` imports relative to the file, then the scanned root. Grouped imports, compiler search paths and conditional compilation are not interpreted.
+- Legacy RPG Maker: XP, VX and VX Ace project and archive extensions, and paired `RPG_RT.ldb`/`.lmt` files for 2000/2003, identify the engine. RGSS archives are recognized by magic and version (1 or 3). Detection does not decrypt or extract them; MV/MZ retain the separate `rpgmaker` id used by the porting tool.
+
+These are pattern-based source readers tested with synthetic projects, not compiler-verified semantic analysis. Unresolved local paths do not prove that dependencies are absent. Run `reverseport scan ./game`, `reverseport symbols ./game/main.zig` or `reverseport graph ./game` to inspect the available evidence.
+
 ### Formats: what is read and what is only reported
 
 "Reported" means ReversePort names it and stops there. It is detection only: nothing is unpacked, decrypted or
