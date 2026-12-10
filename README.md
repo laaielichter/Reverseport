@@ -284,10 +284,22 @@ Per format: [Godot](docs/godot-pck.md), [Ren'Py](docs/renpy.md), [GameMaker](doc
 Run the same workflows from your shell and receive JSON results; see [game and porting examples](docs/getting-started/cli.md#game-and-porting-examples) and the [full CLI reference](docs/getting-started/cli.md).
 For engine selection, see [Choose a provider](docs/getting-started/cli.md#choose-a-provider).
 
+## Captured behavior for agents
+
+Have a saved HAR, an API contract or a project moving between platforms? Twenty passive analyses cover captured endpoints and JSON shapes, HTTP failures and latency, redirects/cache/CORS/GraphQL/cookie attributes, OpenAPI references/authentication/compatibility/traffic coverage, and project name/path/symlink portability. All work locally without a decompiler or running the target.
+
+```bash
+reverseport har ./session.har --section endpoints
+reverseport openapi ./api.json --capture ./session.har --section coverage
+reverseport portability ./project --section windows
+```
+
+Results include evidence locations, pagination and explicit missing coverage. [Usage and limits](docs/guides/web/captured-api-reconstruction.md).
+
 ## Tools
 
-One MCP server serves ReversePort's 51 recon, build, format, proof and porting tools; an agent sees 53 tools without
-the deep-analysis engine and 75 with it. [CrossCheck](docs/crosscheck.md) compares retained function evidence from independent providers without claiming semantic equivalence. See [the tool overview](docs/tool-overview.md) and [generated contracts](docs/reference/mcp-contracts.md#generated-catalog).
+One MCP server serves ReversePort's 57 recon, build, format, proof and porting tools; an agent sees 59 tools without
+the deep-analysis engine and 81 with it. [CrossCheck](docs/crosscheck.md) compares retained function evidence from independent providers without claiming semantic equivalence. See [the tool overview](docs/tool-overview.md) and [generated contracts](docs/reference/mcp-contracts.md#generated-catalog).
 
 ## How it compares
 

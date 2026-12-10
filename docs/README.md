@@ -30,6 +30,8 @@ product pages. The VitePress documentation source is this `docs/` tree.
 
 ## Browser and captured websites
 
+- [Captured API reconstruction and path portability](guides/web/captured-api-reconstruction.md)
+
 - [Website observation with CDP](guides/web/browser-observation.md)
 - [Browser scenario contract](guides/web/browser-scenario-contract.md)
 - [Website runtime source attribution](guides/web/web-runtime.md)
@@ -203,3 +205,6 @@ the exact commit messages and references from the release they describe.
 - [Find missing Unity references](guides/games/unity-missing-references.md)
 - [UnityFS AssetBundle archives](unityfs.md)
 - [Unreal Engine files](unreal.md)
+
+- [REA upstream assessment](development/rea-upstream-assessment.md)
+- [Portable local tool contracts](specs/agent-environments/portable-tool-contracts/spec.md)
