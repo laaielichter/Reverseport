@@ -135,12 +135,17 @@ export async function detectEngines(root, files) {
     try { json = JSON.parse(await readText(f.abs)); } catch { continue; }
     if (!json || typeof json.tree !== 'object' || json.tree === null) continue;
     const paths = [];
-    const walkTree = node => {
-      if (!node || typeof node !== 'object') return;
+    // Iterative walk: a Rojo tree is untrusted project data, and a deeply nested
+    // (but valid) tree must not exhaust the JS call stack. Explicit stack, one pass.
+    const stack = [json.tree];
+    while (stack.length) {
+      const node = stack.pop();
+      if (!node || typeof node !== 'object') continue;
       if (typeof node.$path === 'string' && node.$path) paths.push(node.$path.replace(/\\/g, '/'));
-      for (const [key, value] of Object.entries(node)) if (key !== '$path' && value && typeof value === 'object') walkTree(value);
-    };
-    walkTree(json.tree);
+      for (const [key, value] of Object.entries(node)) {
+        if (key !== '$path' && value && typeof value === 'object') stack.push(value);
+      }
+    }
     add({ id: 'roblox', name: 'Roblox (Rojo)', kind: 'project', evidence: [f.rel], details: { paths: [...new Set(paths)].sort() } });
   }
   if (has('main.lua') && has('conf.lua')) add({ id: 'love2d', name: 'LÖVE (Love2D)', kind: 'project', evidence: ['main.lua', 'conf.lua'] });

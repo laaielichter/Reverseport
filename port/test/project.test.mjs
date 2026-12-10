@@ -187,6 +187,24 @@ test('scan: reads Luau files and recognizes a Rojo (Roblox) project', async () =
   await fs.rm(root, { recursive: true, force: true });
 });
 
+test('scan: a deeply nested Rojo tree does not overflow the stack', async () => {
+  const { tempDir } = await import('./helpers.mjs');
+  const fs = await import('node:fs/promises');
+  const root = await tempDir();
+  // 5,000 nested objects with a leaf $path: valid JSON, but recursion would
+  // throw RangeError and make re_scan report BAD_FORMAT. Build the string by
+  // hand because JSON.stringify itself overflows at this depth.
+  const depth = 5000;
+  const tree = '{"tree":' + '{"node":'.repeat(depth) + '{"$path":"src/deep"}' + '}'.repeat(depth) + '}';
+  JSON.parse(tree); // sanity: the fixture is valid JSON
+  await fs.writeFile(path.join(root, 'default.project.json'), tree);
+  const s = await scanProject({ path: root });
+  const rojo = s.engines.find(e => e.id === 'roblox');
+  assert.ok(rojo, JSON.stringify(s.engines));
+  assert.deepEqual(rojo.details.paths, ['src/deep']);
+  await fs.rm(root, { recursive: true, force: true });
+});
+
 test('scan: a default.project.json without a tree is not a Roblox project', async () => {
   const { tempDir } = await import('./helpers.mjs');
   const fs = await import('node:fs/promises');
