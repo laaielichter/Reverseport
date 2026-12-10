@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
+import fs from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 
 const F = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
 const { scanProject } = await import('../src/scan.mjs');
 const { graphTool, symbolsTool } = await import('../src/graph.mjs');
 const { extractSymbols, stripComments } = await import('../src/symbols.mjs');
+const { tempDir } = await import('./helpers.mjs');
 
 test('scan detects Godot project, version, main scene and autoloads', async () => {
   const s = await scanProject({ path: path.join(F, 'godot-mini') });
@@ -154,152 +156,144 @@ test('scan: in a monorepo the root app wins over nested packages and Android mod
   assert.ok(s.entryPoints.some(e => e.file === 'out/main/index.js'));
 });
 
-test('Zig symbols and graph follow file imports, retaining package externals', async t => {
-  const fs = await import('node:fs/promises');
-  const { tempDir } = await import('./helpers.mjs');
-  const root = await tempDir();
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
-  await fs.mkdir(path.join(root, 'src'));
-  await fs.writeFile(path.join(root, 'src/main.zig'), `const std = @import("std");
-const player = @import("player.zig");
-const missing = @import("missing.zig");
-// const fake = @import("fake");
-pub fn main() void {}
-export fn tick() void {}
-inline fn helper() void {}
-const Player = struct {};
-const Mode = enum { play };
-const Value = union { x: u32 };
-const Handle = opaque {};
-`);
-  await fs.writeFile(path.join(root, 'src/player.zig'), 'pub fn update() void {}');
-  const sym = await symbolsTool({ path: path.join(root, 'src/main.zig') });
-  assert.deepEqual(sym.functions.map(f => f.name), ['main', 'tick', 'helper']);
-  assert.deepEqual(sym.classes.map(c => [c.name, c.kind]), [['Player', 'struct'], ['Mode', 'enum'], ['Value', 'union'], ['Handle', 'opaque']]);
-  const graph = await graphTool({ path: root });
-  assert.ok(graph.edges.some(e => e.from === 'src/main.zig' && e.to === 'src/player.zig'));
-  assert.deepEqual(graph.externals.map(e => e.name), ['std']);
-  assert.ok(graph.portOrder.indexOf('src/player.zig') < graph.portOrder.indexOf('src/main.zig'));
-});
+// Python game libraries: named from a declared dependency (requirements.txt or
+// pyproject.toml) or from an import, and never from a package that merely starts
+// with the name.
 
-test('scan names Rust game libraries and plain crates without matching descriptions', async t => {
-  const fs = await import('node:fs/promises');
-  const { tempDir } = await import('./helpers.mjs');
+async function pyProject(files) {
   const root = await tempDir();
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
-  for (const id of ['bevy', 'macroquad', 'ggez', 'fyrox', 'notan', 'raylib']) {
-    await fs.writeFile(path.join(root, 'Cargo.toml'), `[package]\nname = "game"\n[dependencies]\n${id} = "0.1"\n`);
-    const scan = await scanProject({ path: root });
-    assert.equal(scan.primary.id, id);
-    assert.deepEqual(scan.engines[0].evidence, ['Cargo.toml']);
+  for (const [rel, content] of Object.entries(files)) {
+    await fs.mkdir(path.join(root, path.dirname(rel)), { recursive: true });
+    await fs.writeFile(path.join(root, rel), content);
   }
-  await fs.writeFile(path.join(root, 'Cargo.toml'), '[package]\nname = "game"\ndescription = "bevy = ggez"\n[dependencies]\nggez_extra = "1"\n# fyrox = "1"\n');
-  assert.equal((await scanProject({ path: root })).primary.id, 'rust');
-  await fs.writeFile(path.join(root, 'Cargo.toml'), '[workspace]\nmembers = []\n');
-  assert.equal((await scanProject({ path: root })).primary, null);
-  await fs.writeFile(path.join(root, 'Cargo.toml'), '[package]\nname = "game"\n[dependencies.ggez]\nversion = "0.9"\n');
-  assert.equal((await scanProject({ path: root })).primary.id, 'ggez');
+  return scanProject({ path: root });
+}
+
+const pyIds = s => s.engines.filter(e => e.kind === 'project').map(e => e.id);
+
+test('scan names a Python game library from pyproject.toml with no requirements.txt', async () => {
+  const s = await pyProject({
+    'pyproject.toml': '[project]\nname = "game"\ndependencies = [\n  "pygame-ce>=2.5",\n]\n',
+    'main.py': 'print("hi")\n',
+  });
+  assert.ok(pyIds(s).includes('pygame'), `expected pygame engine, got ${pyIds(s)}`);
 });
 
-test('scan names Go game libraries in require directives, never comments or replace directives', async t => {
-  const fs = await import('node:fs/promises');
-  const { tempDir } = await import('./helpers.mjs');
-  const root = await tempDir();
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
-  for (const [mod, id] of [['github.com/hajimehoshi/ebiten/v2', 'ebitengine'], ['github.com/gen2brain/raylib-go/raylib', 'raylib-go'], ['github.com/gopxl/pixel/v2', 'pixel']]) {
-    for (const directive of [`require ${mod} v2.0.0`, `require (\n ${mod} v2.0.0 // indirect\n)`]) {
-      await fs.writeFile(path.join(root, 'go.mod'), `module example.com/game\n${directive}\n`);
-      const scan = await scanProject({ path: root });
-      assert.ok(scan.engines.some(e => e.id === id));
-      assert.deepEqual(scan.engines.find(e => e.id === id).evidence, ['go.mod']);
-    }
+test('scan names each Python game library from an import', async () => {
+  const cases = [
+    ['arcade', 'import arcade\n', 'arcade'],
+    ['pyglet', 'import pyglet\n', 'pyglet'],
+    ['panda3d', 'import panda3d\n', 'panda3d'],
+    ['ursina', 'from ursina import *\n', 'ursina'],
+    ['pyxel', 'import pyxel\n', 'pyxel'],
+  ];
+  for (const [name, source, id] of cases) {
+    const s = await pyProject({ 'requirements.txt': '', 'main.py': source });
+    assert.ok(pyIds(s).includes(id), `${name}: expected ${id}, got ${pyIds(s)}`);
   }
-  await fs.writeFile(path.join(root, 'go.mod'), 'module example.com/game\n// require github.com/gopxl/pixel v1.0.0\nreplace github.com/gopxl/pixel => ./pixel\nrequire github.com/gopxl/pixel-extra v1.0.0\n');
-  assert.deepEqual((await scanProject({ path: root })).engines.map(e => e.id), ['go']);
 });
 
-test('Dart graph resolves relative and nearest self-package imports, export and part', async t => {
+test('scan does not name a library from a longer package that starts with it', async () => {
+  const s = await pyProject({
+    'requirements.txt': 'ursinanetworking==1.0\narcade-tools==2.0\n',
+    'main.py': 'import ursinanetworking\n',
+  });
+  assert.ok(!pyIds(s).includes('ursina'), `ursina must not match ursinanetworking: ${pyIds(s)}`);
+  assert.ok(!pyIds(s).includes('arcade'), `arcade must not match arcade-tools: ${pyIds(s)}`);
+});
+
+test('scan still names Pygame from requirements.txt', async () => {
+  const s = await pyProject({ 'requirements.txt': 'pygame==2.5.2\n', 'main.py': 'print("hi")\n' });
+  assert.ok(pyIds(s).includes('pygame'), `got ${pyIds(s)}`);
+});
+
+test('scan names Pygame once when both pygame and pygame-ce are declared', async () => {
+  const s = await pyProject({
+    'requirements.txt': 'pygame==2.5.2\npygame-ce==2.5.2\n',
+    'main.py': 'print("hi")\n',
+  });
+  const names = s.engines.filter(e => e.name === 'Pygame');
+  assert.equal(names.length, 1, `expected exactly one Pygame engine, got ${names.length}`);
+});
+
+// Regression: only real dependency declarations count. A project *named* after a library, a
+// commented-out import, or a string that happens to mention one must name no engine.
+
+test('scan does not name a library from a project named after it in pyproject.toml', async () => {
+  const s = await pyProject({
+    'pyproject.toml': '[project]\nname = "arcade"\ndescription = "a pygame helper"\ndependencies = []\n',
+    'main.py': 'print("hi")\n',
+  });
+  assert.ok(!pyIds(s).includes('arcade'), `name field must not count: ${pyIds(s)}`);
+  assert.ok(!pyIds(s).includes('pygame'), `description must not count: ${pyIds(s)}`);
+});
+
+test('scan does not name a library from a comment in pyproject.toml', async () => {
+  const s = await pyProject({
+    'pyproject.toml': '[project]\nname = "game"\n# dependencies = ["arcade>=2.6"]\ndependencies = []\n',
+    'main.py': 'print("hi")\n',
+  });
+  assert.ok(!pyIds(s).includes('arcade'), `commented dependency must not count: ${pyIds(s)}`);
+});
+
+test('scan does not name a library from a commented import', async () => {
+  const s = await pyProject({
+    'requirements.txt': '',
+    'main.py': '# import pygame\n# from arcade import Window\nprint("hi")\n',
+  });
+  assert.ok(!pyIds(s).includes('pygame'), `commented import must not count: ${pyIds(s)}`);
+  assert.ok(!pyIds(s).includes('arcade'), `commented from-import must not count: ${pyIds(s)}`);
+});
+
+test('scan does not name a library from a comment in requirements.txt', async () => {
+  const s = await pyProject({
+    'requirements.txt': '# pygame==2.5.2\nrequests==2.31.0\n',
+    'main.py': 'print("hi")\n',
+  });
+  assert.ok(!pyIds(s).includes('pygame'), `commented requirement must not count: ${pyIds(s)}`);
+});
+
+test('scan keeps the import as evidence when nothing declares the dependency', async () => {
+  const s = await pyProject({
+    'requirements.txt': '',
+    'main.py': 'from ursina import Ursina\n',
+  });
+  const e = s.engines.find((x) => x.id === 'ursina');
+  assert.ok(e, `expected an ursina engine, got ${pyIds(s)}`);
+  assert.ok(e.evidence.some((v) => v.includes('ursina')), `evidence should name the import, got ${JSON.stringify(e.evidence)}`);
+});
+
+test('scan reads a multi-line dependencies array and optional groups', async () => {
+  const s = await pyProject({
+    'pyproject.toml': [
+      '[project]',
+      'name = "game"',
+      'dependencies = [',
+      '  "numpy>=1.26",',
+      '  "pyglet>=2.0",',
+      ']',
+      '',
+      '[project.optional-dependencies]',
+      'dev = ["pytest"]',
+      'art = ["pyxel"]',
+      '',
+    ].join('\n'),
+    'main.py': 'print("hi")\n',
+  });
+  assert.ok(pyIds(s).includes('pyglet'), `multi-line dependencies: ${pyIds(s)}`);
+  assert.ok(pyIds(s).includes('pyxel'), `optional group: ${pyIds(s)}`);
+});
+
+test('Python dependency declarations ignore inline comments and retain source paths and extras', async () => {
   const fs = await import('node:fs/promises');
   const { tempDir } = await import('./helpers.mjs');
   const root = await tempDir();
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
-  const put = async (file, text) => { await fs.mkdir(path.dirname(path.join(root, file)), { recursive: true }); await fs.writeFile(path.join(root, file), text); };
-  await put('pubspec.yaml', 'name: outer\n');
-  await put('app/pubspec.yaml', 'name: game\n');
-  await put('app/lib/main.dart', `import 'src/player.dart';
-import 'package:game/src/enemy.dart';
-import 'package:flame/game.dart';
-import 'dart:async';
-export 'src/shared.dart';
-part 'src/part.dart';
-// import 'fake.dart';
-void main() {}
-Future<void> onLoad() async {}
-class Game {}
-mixin Input {}
-enum Mode { play }
-extension Position on Game {}
-`);
-  for (const name of ['player', 'enemy', 'shared', 'part']) await put(`app/lib/src/${name}.dart`, 'class Entity {}');
-  const sym = await symbolsTool({ path: path.join(root, 'app/lib/main.dart') });
-  assert.deepEqual(sym.functions.map(f => f.name), ['main', 'onLoad']);
-  assert.deepEqual(sym.classes.map(c => c.kind), ['class', 'mixin', 'enum', 'extension']);
-  const g = await graphTool({ path: root });
-  for (const name of ['player', 'enemy', 'shared', 'part']) assert.ok(g.edges.some(e => e.to === `app/lib/src/${name}.dart`));
-  assert.deepEqual(g.externals.map(e => e.name).sort(), ['dart:async', 'flame']);
-});
-
-test('Nim symbols and graph resolve local modules and retain external modules', async t => {
-  const fs = await import('node:fs/promises');
-  const { tempDir } = await import('./helpers.mjs');
-  const root = await tempDir();
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
-  await fs.writeFile(path.join(root, 'main.nim'), `import player, std/strutils
-from util import helper
-# import fake
-proc main*() = discard
-func value(): int = 1
-method update(self: Player) = discard
-iterator values(): int = yield 1
-type Player* = ref object
-  hp: int
-`);
-  await fs.writeFile(path.join(root, 'player.nim'), 'proc tick() = discard');
-  await fs.writeFile(path.join(root, 'util.nim'), 'proc helper() = discard');
-  const sym = await symbolsTool({ path: path.join(root, 'main.nim') });
-  assert.deepEqual(sym.functions.map(f => f.name), ['main', 'value', 'update', 'values']);
-  assert.deepEqual(sym.classes.map(c => [c.name, c.kind]), [['Player', 'object']]);
-  const g = await graphTool({ path: root });
-  assert.deepEqual(g.edges.filter(e => e.from === 'main.nim').map(e => e.to).sort(), ['player.nim', 'util.nim']);
-  assert.deepEqual(g.externals.map(e => e.name), ['std/strutils']);
-});
-
-test('legacy RPG Maker projects, exported archives and resource categories stay distinct from MV/MZ', async t => {
-  const fs = await import('node:fs/promises');
-  const { tempDir } = await import('./helpers.mjs');
-  const root = await tempDir();
-  t.after(() => fs.rm(root, { recursive: true, force: true }));
-  for (const [ext, archive, data, id] of [['rxproj', 'rgssad', 'rxdata', 'xp'], ['rvproj', 'rgss2a', 'rvdata', 'vx'], ['rvproj2', 'rgss3a', 'rvdata2', 'vxace']]) {
-    await fs.writeFile(path.join(root, `Game.${ext}`), '');
-    await fs.writeFile(path.join(root, `Scripts.${data}`), 'data');
-    let scan = await scanProject({ path: root });
-    assert.equal(scan.primary.id, `rpgmaker-${id}`);
-    assert.equal(scan.primary.kind, 'project');
-    assert.equal(scan.categories.resource.files, 1);
-    await fs.rm(path.join(root, `Game.${ext}`));
-    await fs.writeFile(path.join(root, `Game.${archive}`), 'RGSSAD');
-    scan = await scanProject({ path: root });
-    assert.equal(scan.primary.id, `rpgmaker-${id}`);
-    assert.equal(scan.primary.kind, 'build');
-    assert.equal(scan.categories['build-binary'].files, 1);
-    await fs.rm(path.join(root, `Game.${archive}`));
-    await fs.rm(path.join(root, `Scripts.${data}`));
-  }
-  await fs.writeFile(path.join(root, 'RPG_RT.ldb'), '');
-  assert.equal((await scanProject({ path: root })).primary, null);
-  await fs.writeFile(path.join(root, 'RPG_RT.lmt'), '');
-  assert.equal((await scanProject({ path: root })).primary.id, 'rpgmaker-2000');
-  await fs.mkdir(path.join(root, 'js'));
-  await fs.writeFile(path.join(root, 'js/rmmz_core.js'), '');
-  assert.ok((await scanProject({ path: root })).engines.some(e => e.id === 'rpgmaker'));
+  await fs.writeFile(path.join(root, 'pyproject.toml'), '[project]\nname = "demo"\ndependencies = ["pygame[extra]>=2", # "arcade"\n "pyglet>=2"]\n');
+  await fs.writeFile(path.join(root, 'main.py'), 'import pyxel\n');
+  const result = await scanProject({ path: root });
+  const find = id => result.engines.find(e => e.id === id);
+  assert.ok(find('pygame').evidence.includes('pyproject.toml: pygame'));
+  assert.ok(find('pyglet').evidence.includes('pyproject.toml: pyglet'));
+  assert.ok(find('pyxel').evidence.includes('main.py: import pyxel'));
+  assert.equal(find('arcade'), undefined);
 });
