@@ -1,5 +1,6 @@
 // The merged MCP server: ReversePort's own tools plus the engine's, relayed through one stdio connection.
 import test from 'node:test';
+import { tools as localTools } from '../src/tools.mjs';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
@@ -146,7 +147,7 @@ test('relay: without an engine the local tools still work and the instructions s
     const i = await s.call(1, 'initialize', init);
     assert.equal(i.result.serverInfo.name, 'reverseport');
     const list = await s.call(2, 'tools/list', {});
-    assert.equal(list.result.tools.length, 53, "51 ReversePort tools + set_tool_profile + run_batch");
+    assert.equal(list.result.tools.length, localTools.length + 2, "Local tools + set_tool_profile + run_batch");
     const unknown = await s.call(3, 'tools/call', { name: 'decompile', arguments: {} });
     assert.equal(unknown.result.isError, true, 'unknown tools are tool results agents can read');
     assert.equal(unknown.result.structuredContent.error.code, 'UNKNOWN_TOOL');
@@ -167,7 +168,7 @@ test('relay: an engine that fails to start is reported, not fatal', async () => 
     const i = await s.call(1, 'initialize', init);
     assert.match(i.result.instructions, /did not start \(exited with code 1\)/);
     const list = await s.call(2, 'tools/list', {});
-    assert.equal(list.result.tools.length, 53, "51 ReversePort tools + set_tool_profile + run_batch");
+    assert.equal(list.result.tools.length, localTools.length + 2, "Local tools + set_tool_profile + run_batch");
   } finally { s.close(); }
 });
 
@@ -233,4 +234,41 @@ test('relay: the plugin skills are prompts, with or without the engine', async (
     assert.equal(skill.error, undefined, JSON.stringify(skill.error));
     assert.match(skill.result.messages[0].content.text, /re_blueprint/);
   } finally { e.close(); }
+});
+
+test('relay: compact agents discover, check and export local contracts with the engine off', async () => {
+  const s = session({ REVERSEPORT_ENGINE: 'off', REVERSEPORT_PROFILE: 'compact' });
+  try {
+    await s.call(1, 'initialize', init);
+    const listed = (await s.call(2, 'tools/list', {})).result.tools;
+    for (const name of ['re_discover', 're_preflight', 're_contract']) {
+      assert.equal(listed.find(t => t.name === name)?.annotations.readOnlyHint, true);
+    }
+    const discovered = await s.call(3, 'tools/call', { name: 're_discover', arguments: { query: 'shader' } });
+    assert.ok(discovered.result.structuredContent.items.some(t => t.name === 'port_shader'));
+    const checked = await s.call(4, 'tools/call', { name: 're_preflight', arguments: { calls: [{ tool: 're_scene', arguments: { file: '/missing.tscn' } }] } });
+    assert.equal(checked.result.structuredContent.valid, true);
+    assert.equal(checked.result.structuredContent.executed, false);
+    const exported = await s.call(5, 'tools/call', { name: 're_contract', arguments: { names: ['re_scene'], format: 'anthropic' } });
+    assert.equal(exported.result.structuredContent.definitions[0].name, 're_scene');
+  } finally { s.close(); }
+});
+
+test('relay: local reconstruction workflows run through MCP with no provider', async () => {
+  const fs = await import('node:fs/promises');
+  const file=path.join(home,'capture.har');
+  await fs.writeFile(file,JSON.stringify({log:{entries:[{request:{method:'GET',url:'https://example.test/items'},response:{status:500},time:25}]}}));
+  const s=session({REVERSEPORT_ENGINE:'off',REVERSEPORT_PROFILE:'compact'});
+  try {
+    await s.call(1,'initialize',init);
+    const discovery=await s.call(2,'tools/call',{name:'re_discover',arguments:{query:'re_capture'}});
+    assert.equal(discovery.result.structuredContent.items[0].name,'re_capture');
+    const capture=await s.call(3,'tools/call',{name:'re_capture',arguments:{file,section:'failures'}});
+    assert.equal(capture.result.structuredContent.sections.failures.items[0].status,500);
+    assert.equal(capture.result.structuredContent.source.sha256.length,64);
+    const checked=await s.call(4,'tools/call',{name:'re_preflight',arguments:{calls:[{tool:'re_openapi',arguments:{file:'/absent.json'}},{tool:'re_portability',arguments:{path:'/absent'}}]}});
+    assert.equal(checked.result.structuredContent.valid,true);
+    const schemas=await s.call(5,'tools/call',{name:'re_contract',arguments:{names:['re_capture','re_openapi','re_portability'],format:'responses'}});
+    assert.ok(schemas.result.structuredContent.definitions.every(d=>d.strict));
+  } finally { s.close(); }
 });

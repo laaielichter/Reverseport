@@ -102,6 +102,16 @@ voorbeelden staan in [prompts-to-try.md](prompts-to-try.md) (Engels).
 
 ## Nieuw
 
+**Voor agents: API’s en projecten onderzoeken** — met `re_capture` bekijk je vastgelegd HAR-verkeer: endpoints, JSON-structuren, fouten, timing, redirects, cache, CORS, GraphQL en cookie-attributen. `re_openapi` controleert OpenAPI-contracten en vergelijkt die met verkeer. `re_portability` vindt onder meer naamconflicten, ongeldige Windows-namen en symlinks voordat je een project verplaatst. De tools lezen lokale bestanden en vermelden wat ontbreekt; een waargenomen JSON-structuur is geen volledig schema.
+
+```bash
+reverseport har ./session.har --section endpoints
+reverseport openapi ./api.json --capture ./session.har --section coverage
+reverseport portability ./project --section windows
+```
+
+Agents kunnen daarnaast lokale tools vinden met `re_discover`, argumenten vooraf controleren met `re_preflight` en schema’s voor hun eigen API ophalen met `re_contract`. Zie de [handleiding voor vastgelegde API’s](guides/web/captured-api-reconstruction.md). Deze functies zijn beschikbaar in broncodeversies die ze bevatten; controleer je geïnstalleerde release.
+
 **Nieuw** — meer formaten, gelezen door de eigen engine van ReversePort (zonder Ghidra of IDA):
 
 - `re_struct` leidt een onbekend binair formaat af uit 2 tot 32 voorbeeldbestanden; het injectieschild controleert
@@ -166,7 +176,7 @@ Alles staat in de [changelog](https://github.com/laaielichter/reverseport/blob/m
 
 ## Tools en skills
 
-Eén MCP-server levert de 50 tools van ReversePort; een agent ziet er 52 zonder de diepe-analyse-engine en 74 met.
+Eén MCP-server levert de 57 tools van ReversePort; een agent ziet er 59 zonder de diepe-analyse-engine en 81 met.
 Zie [tool-overview.md](tool-overview.md) en, voor de commandoregel, [cli.md](getting-started/cli.md) (beide Engels).
 
 Setup en de Claude Code-plugin installeren skills, zodat de agent zelf weet welke stap volgt: `reverse-engineer`

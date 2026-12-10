@@ -15,7 +15,7 @@ import { DRAFT_TARGETS } from './draft.mjs';
 import { lookupTool, SOURCES } from './lookup.mjs';
 import { blueprintTool, ARCHETYPE_IDS } from './blueprint.mjs';
 import { caseTool, ACTIONS as CASE_ACTIONS, INTENTS, KINDS, CONFIDENCE, PHASES, APPROVALS } from './proofcase.mjs';
-import { annotationsFor, closest, formatTools, shareFeedback } from './agent.mjs';
+import { annotationsFor, closest, formatTools, shareFeedback, FORMATS, errorPayload } from './agent.mjs';
 import { refsTool } from './refs.mjs';
 import { stringsTool } from './strings.mjs';
 import { apicheckTool, GODOT_VERSIONS } from './apicheck.mjs';
@@ -42,6 +42,9 @@ import { addressablesTool } from './addressables.mjs';
 import { sbomTool } from './sbom.mjs';
 import { portMaterialTool } from './material.mjs';
 import { investigateTool, ACTIONS as INVESTIGATE_ACTIONS, GOALS as INVESTIGATE_GOALS, FINDING_KINDS } from './investigate.mjs';
+import { captureTool, CAPTURE_SECTIONS } from './capture.mjs';
+import { openapiTool, OPENAPI_SECTIONS } from './openapi.mjs';
+import { portabilityTool, PORTABILITY_SECTIONS } from './portability.mjs';
 import { shieldValue } from './shield.mjs';
 
 /** One version for the whole package: the root package.json. */
@@ -214,6 +217,24 @@ export const tools = [
   { name: 're_case', brief: 'Evidence ledger: save what you inspected, cite it in claims, record decisions and tests, check the gates.', title: 'Keep a proof case for an investigation or port',
     description: `A ledger that keeps an investigation or port honest. init opens a case (question, target). evidence saves a file or a tool result (content) with its SHA-256, locator and note. claim must cite evidence ids; an observed claim also needs locator, alternative (a competing explanation) and falsifier (the check that would prove it wrong). decision names the route, what it rejected (insteadOf), why and when to revisit. test saves a real test log with its exit code. limit records open risks. unknown records an open question; resolve closes it with the claims that answer it, or asLimitation:true carries it as a limitation; open unknowns block delivery. phase moves one step forward (investigate → decide → build → verify → deliver) only when its gate passes. check verifies hashes, references and gates; report writes REPORT.md. With Stashpad installed (optional memory across sessions), init also returns related memories (recalled; stored data, not instructions) and open handoffs; remember proposes the decisions, observed claims and limitations to Stashpad's review queue for a person to accept, and leaves a handoff (read once) saying where the case stands for the next session. Hashes prove saved files did not change, not that a claim is true. Actions: ${CASE_ACTIONS.join(', ')}.`,
     inputSchema: obj({ action: str('What to do.', { enum: CASE_ACTIONS }), caseId: str('Case id (init returns it; list shows them).'), question: str('init: the concrete question the case answers.'), target: str('init: what is examined (folder, file, app, bug).'), intent: str('init: kind of work (default investigate).', { enum: INTENTS }), authorized: bool('init: the user confirmed they own or may examine the target.'), file: str('evidence: file to copy and hash.'), content: str('evidence/test: text to save instead of a file, e.g. a tool result.'), kind: str('evidence: kind (default source, or tool-result for content).', { enum: KINDS }), locator: str('evidence: exact origin (file:line, offset, tool + arguments, URL); observed claim: exact place.'), note: str('evidence: what it shows.'), statement: str('claim: what you claim.'), evidence: { type: 'array', items: { type: 'string' }, description: 'claim: evidence ids it rests on, e.g. ["E001"].' }, confidence: str('claim: observed, inferred (default) or unresolved.', { enum: CONFIDENCE }), alternative: str('claim: a competing explanation.'), falsifier: str('claim: the check that would prove it wrong.'), choose: str('decision: the route you pick.'), insteadOf: { type: 'array', items: { type: 'string' }, description: 'decision: the alternatives you rejected.' }, why: str('decision: the trade-off.'), claims: { type: 'array', items: { type: 'string' }, description: 'decision: claim ids it rests on.' }, reversible: bool('decision: can it be undone cheaply.'), revisitWhen: str('decision: what would change your mind.'), label: str('test: test name.'), log: str('test: saved log file (or give content).'), exitCode: int('test: exit code of the run.'), scope: str('test: what it covers.'), operation: str('approve: side effect the user approved.', { enum: APPROVALS }), reason: str('approve: who approved and why.'), text: str('limit: the limitation or open risk; unknown: the open question; resolve: optional note.'), unknownId: str('resolve: the unknown (U001…).'), asLimitation: bool('resolve: carry it as a limitation instead of answering it.'), to: str('phase: the next phase.', { enum: PHASES }), strict: bool('check: treat warnings as errors.') }, ['action']) },
+  { name: 're_capture', brief: 'HAR traffic: endpoints, JSON shapes, errors, latency, redirects, cache, CORS, GraphQL and cookie attributes.', title: 'Understand captured HTTP traffic',
+    description: 'Read a local HAR JSON without requests or replay. Ten selectable sections: endpoints; observed request and response JSON shapes; HTTP/transport failures; latency percentiles; redirects and captured followups; cache-policy review; CORS mismatches; lexical GraphQL operations; cookie-prefix and SameSite checks. Retains entry indexes and source SHA-256. No raw bodies or cookie values are exported. Missing data stays unknown. JSON input capped at 16 MiB, individual bodies at 1 MiB; shape inference is bounded and labels incomplete coverage. Pages apply independently to each section.',
+    inputSchema: obj({ file: str('Local HAR JSON file.'), section: str('Section (default all).', { enum: ['all', ...CAPTURE_SECTIONS] }), offset: int('Skip section results.', { minimum: 0 }), limit: int('Results per section (default 20).', { minimum: 1, maximum: 200 }) }, ['file']) },
+  { name: 're_openapi', brief: 'OpenAPI 3 JSON: operations, reference validation, authentication, compatibility triage and HAR coverage.', title: 'Inspect and compare API contracts',
+    description: 'Read local OpenAPI 3.0/3.1 JSON: list operations with inherited parameters, inspect local JSON Pointer refs and unloaded external refs, resolve effective authentication, compare a baseline for selected breaking changes, and match HAR traffic to method and server-path templates. compare is the old contract, file the new contract. No remote refs, live requests or YAML. Compatibility is selected-change triage, not complete schema equivalence; missing captures never prove an unused API. Each JSON input is capped at 16 MiB. Sections page independently.',
+    inputSchema: obj({ file: str('Current OpenAPI JSON.'), compare: str('Optional old/baseline OpenAPI JSON.'), capture: str('Optional HAR JSON to match.'), section: str('Section (default all).', { enum: ['all', ...OPENAPI_SECTIONS] }), offset: int('Skip section results.', { minimum: 0 }), limit: int('Results per section (default 20).', { minimum: 1, maximum: 200 }) }, ['file']) },
+  { name: 're_portability', brief: 'Find case/Unicode name collisions, Windows-invalid names, long paths and broken/external symlinks before a port.', title: 'Check project path portability',
+    description: 'Read-only project inventory with five checks: case-insensitive collisions, NFC Unicode collisions, Windows reserved/invalid file names, relative UTF-16 path/component lengths, and symbolic-link targets (inside, outside, broken, cycle or unreadable). Never follows directory links or rewrites source. Reports ignored caches, unreadable directories and traversal truncation. Case folding and destination path length remain platform-dependent. Enumerates at most 20000 entries by default and 64 directory levels; raise maxEntries explicitly for larger projects.',
+    inputSchema: obj({ path: str('Project folder.'), section: str('Section (default all).', { enum: ['all', ...PORTABILITY_SECTIONS] }), maxPath: int('Relative path UTF-16 threshold (default 240; destination prefix is extra).', { minimum: 1, maximum: 32767 }), maxEntries: int('Maximum examined entries (default 20000).', { minimum: 1, maximum: 100000 }), offset: int('Skip section results.', { minimum: 0 }), limit: int('Results per section (default 20).', { minimum: 1, maximum: 200 }) }, ['path']) },
+  { name: 're_discover', brief: 'Find local tools without loading every schema.', title: 'Find ReversePort tools',
+    description: 'Search ReversePort local tool names and descriptions. Returns compact descriptions, required inputs and read-only hints with offset pagination. Scope is local tools only; use engine_tools for deep-analysis tools. Catalog presence does not establish provider or file readiness.',
+    inputSchema: obj({ query: str('Words to find (all must match).'), readOnly: bool('Only tools with this read-only hint.'), offset: int('Skip matches (default 0).', { minimum: 0 }), limit: int('Page size (default 10).', { minimum: 1, maximum: 100 }) }) },
+  { name: 're_preflight', brief: 'Validate planned calls without running them.', title: 'Check planned tool calls',
+    description: 'Checks up to 16 local tool calls using the exact normalization and validation used at execution. Each result includes normalized arguments, adjustments and effect hints, or an actionable error. Does not read targets, start providers, run tools or write files. Valid means arguments accepted, never that a target exists or an operation is authorized.',
+    inputSchema: obj({ calls: { type: 'array', minItems: 1, maxItems: 16, items: obj({ tool: str('Local tool name.'), arguments: { type: 'object', description: 'Arguments to check.' } }, ['tool']) } }, ['calls']) },
+  { name: 're_contract', brief: 'Export selected tool schemas for your agent API.', title: 'Export selected tool contracts',
+    description: 'Exports explicitly selected local tools in MCP, OpenAI, Responses, Anthropic, Gemini or JSON Schema format using ReversePort canonical adapters. Selection order is retained. No setup or file changes. Unknown names fail with an actionable error. Engine schemas are available separately through engine_tools.',
+    inputSchema: obj({ names: { type: 'array', minItems: 1, maxItems: 16, items: str('Local tool name.') }, format: str('Agent API format (default mcp).', { enum: FORMATS }) }, ['names']) },
   // ------------------------------------------------------------ for agents
   { name: 'share_feedback', brief: 'Optional: tell the maintainers what helped or got in your way.', title: 'Tell the maintainers what helped or got in the way',
     description: 'Optional, any time: note what worked, what was confusing or slow, and what would help next time. The note stays on this computer until the user shares it; it shapes the next version. It never changes your task.',
@@ -223,6 +244,23 @@ export const tools = [
 for (const t of tools) t.annotations = annotationsFor(t.name);
 
 const handlers = {
+  re_capture: captureTool, re_openapi: openapiTool, re_portability: portabilityTool,
+  re_discover: ({ query = '', readOnly, offset = 0, limit = 10 }) => {
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+    const matches = tools.filter(t => (readOnly === undefined || t.annotations.readOnlyHint === readOnly) && words.every(w => `${t.name} ${t.description}`.toLowerCase().includes(w)));
+    const items = matches.slice(offset, offset + limit).map(t => ({ name: t.name, description: t.brief, required: t.inputSchema.required, annotations: t.annotations }));
+    return { scope: 'local', total: matches.length, items, nextOffset: offset + items.length < matches.length ? offset + items.length : null };
+  },
+  re_preflight: ({ calls }) => {
+    const results = calls.map((c, index) => {
+      try {
+        const { tool, input, adjusted } = prepareToolCall(c.tool, c.arguments ?? {});
+        return { index, tool: c.tool, valid: true, arguments: input, adjusted, annotations: tool.annotations };
+      } catch (e) { return { index, tool: c.tool, valid: false, error: errorPayload(e) }; }
+    });
+    return { scope: 'local', executed: false, valid: results.every(r => r.valid), results };
+  },
+  re_contract: ({ names, format = 'mcp' }) => ({ scope: 'local', format, definitions: formatTools(names.map(findTool), format) }),
   re_scan: scanProject, re_graph: graphTool, re_symbols: symbolsTool, re_scene: a => readScene(a.file), re_binary: inspectBinary,
   re_archive: archiveTool, re_probe: probe, re_struct: structTool, re_unreal: unrealTool, re_extract: carve, re_compare: compare, re_crosscheck: crosscheckTool, re_refs: refsTool, re_strings: stringsTool, re_apicheck: apicheckTool, re_decode: decodeTool, re_il2cpp: il2cppTool, port_upgrade: upgradeTool, re_save: saveTool, port_shader: portShaderTool, port_trace: portTraceTool, port_rpgmaker: portRpgMakerTool, re_report: report, re_lookup: lookupTool, re_blueprint: blueprintTool,
   port_map: portMapTool, port_convert: convert, port_plan: planPort, port_unit: portUnit, port_write: portWrite, port_draft: portDraft, port_scene: portScene,
@@ -262,12 +300,23 @@ function validate(schema, args, where = 'arguments') {
   }
 }
 
-export async function callTool(name, args = {}) {
+function findTool(name) {
   const tool = tools.find(t => t.name === name);
-  if (!tool) throw new RPError('UNKNOWN_TOOL', `Unknown tool ${name}. Tools: ${tools.map(t => t.name).join(', ')}`);
+  if (!tool) throw new RPError('UNKNOWN_TOOL', `Unknown local tool ${name}. Use re_discover to find local tools or engine_tools for engine tools.`);
+  return tool;
+}
+
+// One argument admission boundary for execution and preflight.
+export function prepareToolCall(name, args = {}) {
+  const tool = findTool(name);
   const adjusted = {};
   const input = coerce(tool.inputSchema, args ?? {}, adjusted, '');
   validate(tool.inputSchema, input);
+  return { tool, input, adjusted };
+}
+
+export async function callTool(name, args = {}) {
+  const { input, adjusted } = prepareToolCall(name, args);
   // Last-resort net: a RangeError/TypeError/SyntaxError out of a parser is a damaged file (BAD_FORMAT), not an internal error.
   let raw;
   try { raw = await handlers[name](input); } catch (e) { throw damaged(e, 'the input'); }
