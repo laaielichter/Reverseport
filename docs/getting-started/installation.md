@@ -1879,7 +1879,7 @@ terminal, run the package at this release:
 <!-- x-release-please-start-version -->
 
 ```bash
-npx -y reverseport@1.35.0 doctor --provider ghidra --json
+npx -y reverseport@1.30.2 doctor --provider ghidra --json
 ```
 
 <!-- x-release-please-end -->
