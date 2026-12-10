@@ -222,8 +222,8 @@ function zstdDecompress() {
 async function zstdHead(abs, n) {
   // A zstd block can be 128 KiB, so a fixed 64 KiB read can end before the first block is complete and
   // reject a valid archive. Read until the requested decoded prefix exists (or the file ends).
-  const src = createReadStream(abs);
   const z = zstdDecompress();
+  const src = createReadStream(abs);
   const chunks = []; let got = 0;
   src.on('error', e => z.destroy(e));
   try {
@@ -231,8 +231,9 @@ async function zstdHead(abs, n) {
   } catch (e) {
     // A readable head is enough to identify the file; only an empty result is a real failure.
     if (!chunks.length) throw decompressError(e, 0, 'This tar.zst');
+  } finally {
+    src.destroy(); z.destroy();
   }
-  src.destroy(); z.destroy();
   return Buffer.concat(chunks).subarray(0, n);
 }
 
@@ -278,9 +279,9 @@ async function walkTar(abs, compression, onEntry) {
       }
     }
   };
+  const decoder = compression === 'gzip' ? zlib.createGunzip() : compression === 'zstd' ? zstdDecompress() : null;
   const source = createReadStream(abs);
-  const stream = compression === 'gzip' ? source.pipe(zlib.createGunzip())
-    : compression === 'zstd' ? source.pipe(zstdDecompress()) : source;
+  const stream = decoder ? source.pipe(decoder) : source;
   source.on('error', e => stream.destroy(e));
   try {
     for await (const chunk of stream) {
@@ -298,6 +299,9 @@ async function walkTar(abs, compression, onEntry) {
     // A damaged gzip or zstd layer is a damaged file, not an internal error.
     if (compression && typeof e?.code === 'string' && (e.code.startsWith('Z_') || e.code.startsWith('ZSTD_error_'))) throw decompressError(e, 0, compression === 'zstd' ? 'This tar.zst' : 'This tar.gz');
     throw e;
+  } finally {
+    source.destroy();
+    decoder?.destroy();
   }
 }
 

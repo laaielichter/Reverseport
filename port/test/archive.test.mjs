@@ -167,3 +167,20 @@ test('tar.zst: an entry that climbs out of the output folder is not written', as
   await assert.rejects(fs.access(path.join(dir, 'escape.txt')));
   assert.equal(await fs.readFile(path.join(out, 'ok.txt'), 'utf8'), 'yes');
 });
+
+test('damaged compressed tar streams release source file handles', { skip: process.platform !== 'linux' }, async () => {
+  const badProbe = path.join(dir, 'bad-probe.tar.zst');
+  const badZstd = path.join(dir, 'bad-later.tar.zst');
+  const badGzip = path.join(dir, 'bad-later.tar.gz');
+  const tar = buildTar({ 'large.bin': crypto.randomBytes(1024 * 1024) });
+  const zstd = Buffer.concat([zlib.zstdCompressSync(tar.subarray(0, 100000)), Buffer.from([0x28, 0xb5, 0x2f, 0xfd, 0xff, 0xff, 0xff, 0xff])]);
+  const gzipPart = zlib.gzipSync(tar.subarray(0, 100000));
+  const gzip = Buffer.concat([gzipPart, Buffer.from([0x1f, 0x8b, 0x08, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff])]);
+  await fs.writeFile(badProbe, Buffer.concat([Buffer.from([0x28, 0xb5, 0x2f, 0xfd]), crypto.randomBytes(1024 * 1024)]));
+  await fs.writeFile(badZstd, zstd); await fs.writeFile(badGzip, gzip);
+  const openCount = async () => (await fs.readdir('/proc/self/fd')).length;
+  const before = await openCount();
+  for (const file of [badProbe, badZstd, badGzip]) for (let i = 0; i < 12; i++) await assert.rejects(archiveTool({ file }), undefined, file);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok((await openCount()) <= before + 2, 'failed reads close all source streams');
+});
