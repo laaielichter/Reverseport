@@ -388,6 +388,28 @@ body.demo-only .demo-stage .term-body { min-height: 0; height: 676px; }
     </div>
   </section>
 
+  <section id="captured-api" class="proof">
+    <div class="wrap split">
+      <div>
+        <h2>Understand an API from its captured traffic</h2>
+        <p class="intro">Give your agent a saved HAR and an OpenAPI contract. ReversePort shows what the client actually sent, where the contract differs and which project paths may break on another platform.</p>
+        <p><a href="https://github.com/laaielichter/Reverseport/blob/main/docs/guides/web/captured-api-reconstruction.md">Explore the workflow and its limits</a></p>
+      </div>
+      <div>
+        <ul>
+          <li><strong>Captured traffic:</strong> endpoints, observed JSON shapes, errors, latency, redirects, cache, CORS, GraphQL and cookie attributes.</li>
+          <li><strong>OpenAPI contracts:</strong> operations, references, authentication, selected compatibility changes and coverage by captured traffic.</li>
+          <li><strong>Portable projects:</strong> case and Unicode collisions, Windows names, long paths and symbolic links.</li>
+          <li><strong>Built for agents:</strong> discover local tools, check arguments before execution and export selected schemas for your agent API.</li>
+        </ul>
+<pre><code>reverseport har ./session.har --section endpoints
+reverseport openapi ./api.json --capture ./session.har --section coverage
+reverseport portability ./project --section windows</code></pre>
+        <p class="note">Reads local files without sending requests. Results identify their sources and missing coverage. Captures may contain sensitive URLs; shapes describe observed JSON, not a complete schema. Available in source builds containing these tools; check your installed release.</p>
+      </div>
+    </div>
+  </section>
+
   <section id="samples" class="proof">
     <div class="wrap split">
       <div>

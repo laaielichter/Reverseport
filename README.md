@@ -294,7 +294,7 @@ reverseport openapi ./api.json --capture ./session.har --section coverage
 reverseport portability ./project --section windows
 ```
 
-Results include evidence locations, pagination and explicit missing coverage. [Usage and limits](docs/guides/web/captured-api-reconstruction.md).
+Results include evidence locations, pagination and explicit missing coverage. Agents can use `re_discover` to find local tools, `re_preflight` to check arguments before execution, and `re_contract` to export selected tool definitions for their API. Available in source builds containing these tools; check your installed release. [Usage and limits](docs/guides/web/captured-api-reconstruction.md).
 
 ## Tools
 
