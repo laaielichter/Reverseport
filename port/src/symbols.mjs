@@ -149,6 +149,30 @@ export function extractSymbols(text, language) {
       if (/\bexport\s+default\b/.test(code)) out.defaultExport = true;
       break;
     }
+    case 'dart': {
+      for (const m of all(/^[ \t]*(?:import|export|part)[ \t]+['"]([^'"\n]+)['"]/gm, code)) dep(m[1]);
+      for (const m of all(/\b(class|mixin|enum|extension)\s+(\w+)/g, code)) cls(m[2], m, { kind: m[1] });
+      for (const m of all(/^[ \t]*(?:(?:static|external|abstract)[ \t]+){0,3}([\w?.]+(?:<[^>\n]{1,200}>)?)[ \t]+(\w+)[ \t]*\([^)]{0,1000}\)[ \t]*(?:async\*?[ \t]*)?(?:\{|=>|;)/gm, code)) {
+        if (!KEYWORDS.has(m[1])) fn(m[2], m, { returns: m[1] });
+      }
+      break;
+    }
+    case 'nim': {
+      for (const m of all(/^[ \t]*(?:proc|func|method|iterator|template|macro)[ \t]+(\w+)\*?[ \t]*(?:\[[^\]\n]{0,300}\])?[ \t]*\(/gm, code)) fn(m[1], m);
+      for (const m of all(/^[ \t]*(?:type[ \t]+)?(\w+)\*?[ \t]*=[ \t]*(?:ref[ \t]+|ptr[ \t]+)?(object|enum)\b/gm, code)) cls(m[1], m, { kind: m[2] });
+      for (const m of all(/^[ \t]*import[ \t]+([^\n]+)/gm, code)) for (const item of m[1].split(',')) {
+        const spec = item.trim().replace(/[ \t]+as[ \t]+\w+$/, '').replace(/^["']|["']$/g, '');
+        if (/^[\w./-]+$/.test(spec)) dep(spec);
+      }
+      for (const m of all(/^[ \t]*from[ \t]+([\w./-]+)[ \t]+import\b/gm, code)) dep(m[1]);
+      break;
+    }
+    case 'zig': {
+      for (const m of all(/@import\s*\(\s*"([^"\n]+)"\s*\)/g, code)) dep(m[1]);
+      for (const m of all(/\bconst[ \t]+(\w+)[ \t]*=[ \t]*(?:(?:packed|extern)[ \t]+)?(struct|enum|union|opaque)\b/g, code)) cls(m[1], m, { kind: m[2] });
+      for (const m of all(/\bfn[ \t]+(\w+)[ \t]*\(/g, code)) fn(m[1], m);
+      break;
+    }
     case 'lua': {
       for (const m of all(/\bfunction\s+([\w.:]+)\s*\(/g, code)) fn(m[1].split(/[.:]/).pop(), m, { qualified: m[1] });
       for (const m of all(/\blocal\s+function\s+(\w+)/g, code)) fn(m[1], m, { local: true });
