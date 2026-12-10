@@ -35,7 +35,9 @@ const ERRORS = {
   ENGINE_RESTART_LIMIT: ['unavailable', false, 'The engine kept stopping and will not restart in this session. Tell the user, suggest `reverseport doctor` and a client restart, and continue with ReversePort\'s own tools.'],
   PLAN_UNREADABLE: ['execution_failure', false, 'Tell the user the plan file is damaged and has no usable backup. A new port_plan into a new output folder starts over; files already written stay where they are.'],
   UNKNOWN_PLAN: ['invalid_input', false, 'port_status {} lists the port plans in this workspace; use one of their planIds.'],
+  UNKNOWN_INVESTIGATION: ['invalid_input', false, 're_investigate {action:"list"} lists the investigations; use one of their ids, or start one with re_investigate {path}.'],
   UNKNOWN_CASE: ['invalid_input', false, 're_case {action:"list"} lists the cases; use one of their caseIds, or init a new one.'],
+  RULE_SYNTAX: ['invalid_input', false, 'Fix the rule at the line named in the message (the re_rules description lists the YARA subset it reads), then call again.'],
   GATE_FAILED: ['invalid_input', false, 'Do what the gate names (save evidence, record a decision, a test or limitations), then move the phase again. re_case {action:"check"} shows every finding.'],
   UNKNOWN_UNIT: ['invalid_input', false, 'port_status {planId} lists the units; omit unit to get the next one.'],
   UNKNOWN_ENDPOINT: ['invalid_input', false, 'Use one of the endpoints the message lists; GET /api/openapi.json describes every tool call.'],
@@ -85,7 +87,8 @@ function distance(a, b) {
 
 // ---------------------------------------------------------------------------------------------------- annotations
 // MCP hints: clients use them to skip approval prompts for reads and to run reads in parallel.
-const READ_ONLY = new Set(['re_scan', 're_graph', 're_symbols', 're_scene', 're_binary', 're_probe', 're_compare', 're_refs', 're_strings', 're_apicheck', 're_save', 're_decode', 're_il2cpp', 'port_map', 'port_trace', 'port_convert', 'port_status', 'port_verify']);
+// Tools with an `out` folder (re_sourcemap and re_wasm write by default) change files, so they are not read-only.
+const READ_ONLY = new Set(['re_capture', 're_openapi', 're_portability', 're_discover', 're_preflight', 're_contract', 're_scan', 're_graph', 're_symbols', 're_scene', 're_binary', 're_probe', 're_struct', 're_unreal', 're_compare', 're_crosscheck', 're_refs', 're_apicheck', 're_secrets', 're_rules', 're_sqlite', 're_gosym', 're_classes', 're_addressables', 'port_map', 'port_convert', 'port_status', 'port_verify']);
 const OPEN_WORLD = new Set(['re_lookup']);
 
 export function annotationsFor(name) {

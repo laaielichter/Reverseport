@@ -6,6 +6,7 @@ import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import path from 'node:path';
 import net from 'node:net';
+import dns from 'node:dns';
 import { fileURLToPath } from 'node:url';
 import { RPError, sha256, readJson, writeJson, MiB, nextFields } from './util.mjs';
 import { workspaceDir, safeJoin } from './workspace.mjs';
@@ -17,6 +18,16 @@ const USER_AGENT = 'ReversePort (+https://github.com/laaielichter/reverseport)';
 const DAY = 24 * 60 * 60 * 1000;
 export const SOURCES = ['steam', 'pcgamingwiki', 'wikidata', 'github', 'appstore', 'web'];
 
+/** What input each source needs before it can run (named in the note when no source could run for the input). */
+const SOURCE_NEEDS = {
+  steam: 'a name (query) or a steamAppId, with kind "game" or "auto"',
+  pcgamingwiki: 'a name (query) or a steamAppId, with kind "game" or "auto"',
+  wikidata: 'a name (query) or a steamAppId',
+  appstore: 'an appStoreId, or a name (query) with kind "app" or "auto"',
+  web: 'a url',
+  github: 'a github repo (owner/repo), or a name (query) for the open-source search',
+};
+
 // ------------------------------------------------------------------ http
 
 /** Refuse anything that is not a public http(s) address (the HTTP door must not become a proxy into the LAN). */
@@ -26,15 +37,44 @@ export function assertPublicUrl(raw) {
   if (!['http:', 'https:'].includes(u.protocol)) throw new RPError('INVALID_ARGUMENT', `Only http(s) URLs: ${raw}`);
   const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
   const privateName = host === 'localhost' || /\.(localhost|local|internal|lan|home|test)$/.test(host) || !host.includes('.') && !net.isIP(host);
-  let privateIp = false;
+  if (privateName || isPrivateIp(host)) throw new RPError('PRIVATE_ADDRESS', `re_lookup only reads public addresses (${host}). For local files use re_scan.`);
+  return u;
+}
+
+/** Loopback, private, link-local, carrier-grade NAT, multicast and reserved addresses (IPv4 and IPv6). */
+export function isPrivateIp(ip) {
+  const host = String(ip).replace(/^\[|\]$/g, '').toLowerCase();
   if (net.isIPv4(host)) {
     const [a, b] = host.split('.').map(Number);
-    privateIp = a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
-  } else if (net.isIPv6(host)) {
-    privateIp = host === '::' || host === '::1' || /^f[cd]/.test(host) || /^fe[89ab]/.test(host) || /^::ffff:/.test(host);
+    return a === 0 || a === 10 || a === 127 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
   }
-  if (privateName || privateIp) throw new RPError('PRIVATE_ADDRESS', `re_lookup only reads public addresses (${host}). For local files use re_scan.`);
-  return u;
+  if (net.isIPv6(host)) return host === '::' || host === '::1' || /^f[cd]/.test(host) || /^fe[89ab]/.test(host) || /^ff/.test(host) || /^::ffff:/.test(host) || /^64:ff9b:/.test(host);
+  return false;
+}
+
+// A public name can still point at a private address (DNS that answers 127.0.0.1 or 10.x): the name is resolved and
+// every address it has must be public. A name that does not resolve here is left to fetch (a proxy may resolve it).
+const DNS_TTL = 5 * 60 * 1000, DNS_TIMEOUT = 3000;
+const resolved = new Map();
+let resolver = host => dns.promises.lookup(host, { all: true, verbatim: true });
+/** Tests stand in for DNS here, as they do for fetch. Returns the previous resolver. */
+export function setLookupResolver(fn) { const before = resolver; resolver = fn ?? (host => dns.promises.lookup(host, { all: true, verbatim: true })); resolved.clear(); return before; }
+
+async function assertPublicHost(u) {
+  const host = u.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  if (net.isIP(host)) return; // a literal address was judged by assertPublicUrl
+  let hit = resolved.get(host);
+  if (!hit || Date.now() - hit.at > DNS_TTL) {
+    let timer;
+    const addresses = await Promise.race([Promise.resolve().then(() => resolver(host)).catch(() => null), new Promise(r => { timer = setTimeout(() => r(null), DNS_TIMEOUT); })]);
+    clearTimeout(timer);
+    if (!Array.isArray(addresses)) return;
+    hit = { at: Date.now(), addresses: addresses.map(a => String(a?.address ?? a)) };
+    resolved.set(host, hit);
+    if (resolved.size > 500) resolved.delete(resolved.keys().next().value);
+  }
+  const bad = hit.addresses.find(isPrivateIp);
+  if (bad) throw new RPError('PRIVATE_ADDRESS', `re_lookup only reads public addresses: ${host} resolves to ${bad}, which is on this machine or a private network. For local files use re_scan.`);
 }
 
 async function readLimited(res, maxBytes) {
@@ -58,6 +98,7 @@ async function readLimited(res, maxBytes) {
  * GET a URL. Returns {status, url, headers, text, json}. Successful responses are cached in the workspace for a day
  * (fresh:true skips the cache). Uses globalThis.fetch at call time so tests can stand in for the network.
  */
+const MAX_REDIRECTS = 5;
 export async function httpGet(url, { as = 'json', headers = {}, maxBytes = 4 * MiB, timeout = 20000, fresh = false, redirect = 'follow' } = {}) {
   const key = sha256(Buffer.from(`${as} ${redirect} ${url}`));
   const cacheFile = path.join(await workspaceDir('lookup-cache'), `${key}.json`);
@@ -68,11 +109,26 @@ export async function httpGet(url, { as = 'json', headers = {}, maxBytes = 4 * M
   const h = { 'user-agent': USER_AGENT, accept: as === 'json' ? 'application/json' : 'text/html,application/xhtml+xml,*/*;q=0.8', ...headers };
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeout);
-  let res;
-  try { res = await globalThis.fetch(url, { headers: h, signal: ctrl.signal, redirect }); }
-  catch (e) { throw new RPError('NETWORK', `${new URL(url).hostname}: ${e.name === 'AbortError' ? 'timed out' : (e.cause?.code ?? e.message)}`); }
-  finally { clearTimeout(timer); }
-  const out = { status: res.status, url: res.url || url, headers: Object.fromEntries([...(res.headers?.entries?.() ?? [])].map(([k, v]) => [k.toLowerCase(), v])) };
+  // Redirects are followed here, one hop at a time, so every hop passes the same public-address rule as the first
+  // URL (fetch's own redirect:"follow" would walk from a public page straight into the LAN).
+  let res, current = String(url);
+  try {
+    for (let hop = 0; ; hop++) {
+      const at = assertPublicUrl(current);
+      await assertPublicHost(at);
+      try { res = await globalThis.fetch(current, { headers: h, signal: ctrl.signal, redirect: 'manual' }); }
+      catch (e) { throw new RPError('NETWORK', `${at.hostname}: ${e.name === 'AbortError' ? 'timed out' : (e.cause?.code ?? e.message)}`); }
+      const location = res.status >= 300 && res.status < 400 ? res.headers?.get?.('location') : null;
+      if (redirect !== 'follow' || !location) break;
+      if (hop >= MAX_REDIRECTS) throw new RPError('NETWORK', `${new URL(url).hostname}: more than ${MAX_REDIRECTS} redirects; the address loops or is misconfigured.`);
+      let next;
+      try { next = new URL(location, current); } catch { throw new RPError('SOURCE_ERROR', `${at.hostname} redirected to something that is not a URL (${String(location).slice(0, 120)}).`); }
+      if (next.origin !== at.origin) for (const k of Object.keys(h)) if (/^(authorization|cookie|proxy-authorization)$/i.test(k)) delete h[k]; // credentials never follow to another site
+      await res.body?.cancel?.().catch(() => {});
+      current = next.href;
+    }
+  } finally { clearTimeout(timer); }
+  const out = { status: res.status, url: res.url || current, headers: Object.fromEntries([...(res.headers?.entries?.() ?? [])].map(([k, v]) => [k.toLowerCase(), v])) };
   if (res.status >= 300 && res.status < 400) return { ...out, text: '' };
   const body = await readLimited(res, maxBytes);
   out.text = body.toString('utf8');
@@ -534,7 +590,8 @@ export async function lookupTool({ query, url, steamAppId, appStoreId, github, k
   const log = [];
   const run = async (name, fn) => {
     if (!use.has(name)) return null;
-    try { const r = await fn(); log.push({ source: name, ok: true, found: !!r?.found }); return r; }
+    // githubSearchSource returns an array of repos, not a { found } result: a non-empty array found something.
+    try { const r = await fn(); log.push({ source: name, ok: true, found: Array.isArray(r) ? r.length > 0 : !!r?.found }); return r; }
     catch (e) { log.push({ source: name, ok: false, error: e.message }); return { found: false, error: e.message }; }
   };
   const r = {};
@@ -567,6 +624,17 @@ export async function lookupTool({ query, url, steamAppId, appStoreId, github, k
   const footprints = fpKeys.map(k => ({ key: k, ...FOOTPRINTS[k] })).map(({ match, ...f }) => f);
   const genres = uniq([...(r.steam?.genres ?? []), ...(r.wikidata?.genres ?? []), ...(r.appstore?.genres ?? []), ...Object.values(r.pcgamingwiki?.taxonomy ?? {}).flat()]);
   const graphicsApi = uniq([...(r.steam?.graphicsApi ?? []), ...Object.entries(r.pcgamingwiki?.api ?? {}).filter(([k]) => /versions/i.test(k)).map(([k, v]) => `${k.replace(/ versions/i, '')} ${v}`)]);
+  // What the empty result means, so the dossier never comes back as bare nulls and []:
+  // Steam's near matches are a lead (not a find), the open-source search counts as a find when it returned repos.
+  const steamCandidates = r.steam?.candidates ?? [];
+  const foundAnything = [r.steam, r.pcgamingwiki, r.wikidata, r.appstore, r.web, r.github].some(x => x?.found)
+    || steamCandidates.length > 0 || (Array.isArray(openSource) && openSource.length > 0);
+  const answered = log.filter(l => l.ok);
+  const ranSources = uniq(answered.map(l => l.source));
+  const skippedSources = [...use].filter(s => !log.some(l => l.source === s));
+  const orList = a => a.length > 1 ? `${a.slice(0, -1).join(', ')} or ${a.at(-1)}` : a[0] ?? '';
+  const untriedInputs = [...(!t.url ? ['a url'] : []), ...(!t.steamAppId ? ['a steamAppId'] : []), ...(!t.github ? ['a github repo'] : [])];
+
   const dossier = {
     input: { query: query ?? null, url: url ?? null, steamAppId: steamAppId ?? null, appStoreId: appStoreId ?? null, github: github ?? null, kind },
     kind: theKind, name,
@@ -601,11 +669,16 @@ export async function lookupTool({ query, url, steamAppId, appStoreId, github, k
         r.github?.found && { title: 'GitHub', url: r.github.url }, r.web?.found && { title: 'Web page', url: r.web.url }].filter(Boolean),
     },
     openSource: Array.isArray(openSource) ? openSource : [],
+    candidates: steamCandidates.length ? { steam: steamCandidates } : {},
     sources: log,
     notes: [
       'Public information only. Engine names come from community wikis and page fingerprints: confidence "high" means two independent sources agree or project files prove it.',
       ...(t.playId ? ['Google Play has no public API: open the store page for details, or attach the .apk and run re_archive.'] : []),
       ...(engines.length ? [] : ['No engine found in public sources. Owning a copy? re_scan on the install folder identifies it from the files.']),
+      ...(steamCandidates.length ? [`No exact name match on Steam: rerun re_lookup with a steamAppId from candidates.steam, for example re_lookup {steamAppId:"${steamCandidates[0].id}"}.`] : []),
+      ...(log.length && answered.length === log.length && !foundAnything
+        ? [`None of the sources that ran found "${t.name ?? name}" (${ranSources.join(', ')}). ${untriedInputs.length ? `Try ${orList(untriedInputs)} instead.` : 'Check the spelling of the name.'}`] : []),
+      ...(log.length === 0 ? [`No source could run for this input: ${skippedSources.map(s => `${s} needs ${SOURCE_NEEDS[s]}`).join('; ')}.`] : []),
       ...(log.length && log.every(l => !l.ok) ? ['Every source failed: this machine cannot reach the public web from Node. Behind a proxy, set NODE_USE_ENV_PROXY=1 (Node 22.21+/24). Otherwise gather the facts with your own web search and pass them to re_blueprint (name, genres, tags, description, engine).'] : []),
     ],
   };

@@ -10,14 +10,14 @@ import { workspaceTooling, pnpmWorkspaceGlobs } from './jsworkspace.mjs';
 const CATEGORY_BY_EXT = {};
 const cat = (name, exts) => exts.split(' ').forEach(e => { CATEGORY_BY_EXT[`.${e}`] = name; });
 cat('scene', 'tscn scn unity prefab umap');
-cat('resource', 'tres res asset mat anim controller overrideController uasset physicmaterial mask playable lighting');
-cat('image', 'png jpg jpeg tga bmp gif webp psd exr hdr dds ktx ktx2 svg tif tiff ico basis');
+cat('resource', 'rxdata rvdata rvdata2 ldb lmt lmu tres res asset mat anim controller overrideController uasset physicmaterial mask playable lighting');
+cat('image', 'png jpg jpeg tga bmp gif webp psd exr hdr dds ktx ktx2 pvr astc qoi svg tif tiff ico basis');
 cat('audio', 'wav ogg mp3 flac aif aiff opus wem bnk bank fsb xm it mod s3m mid midi');
 cat('model', 'fbx obj gltf glb blend dae 3ds max ma mb ply stl usd usda usdc usdz vox');
 cat('font', 'ttf otf woff woff2 fnt');
 cat('video', 'mp4 webm ogv mov avi mkv bik bk2 usm');
 cat('config', 'json yaml yml toml ini cfg xml plist properties godot import meta csproj sln vcxproj uproject uplugin gradle cmake lock editorconfig gitignore gitattributes');
-cat('build-binary', 'exe dll so dylib pck pak ucas utoc bundle assets ress resource apk aab ipa jar class dex wasm pdb lib a o obj node');
+cat('build-binary', 'rgssad rgss2a rgss3a exe dll so dylib pck pak mpq cpk bsa ba2 ucas utoc bundle assets ress resource apk aab ipa jar class dex wasm pdb lib a o x86_64 x86_32 arm64 node');
 cat('docs', 'md txt rst pdf html htm');
 
 // npm dependency → framework name, for "what is this built with" in JS/TS projects.
@@ -121,9 +121,19 @@ export async function detectEngines(root, files) {
   if (paks.length) add({ id: 'unreal-build', name: 'Unreal Engine game build', kind: 'build', evidence: paks.slice(0, 5).map(f => f.rel), details: { paks: paks.map(f => f.rel), ioStore: rels.some(r => /\.utoc$/i.test(r)) } });
   // Other engines and frameworks
   if (find(/\.yyp$/i).length) add({ id: 'gamemaker', name: 'GameMaker project', kind: 'project', evidence: find(/\.yyp$/i).map(f => f.rel) });
-  if (find(/(^|\/)data\.win$/i).length) add({ id: 'gamemaker-build', name: 'GameMaker game build', kind: 'build', evidence: find(/(^|\/)data\.win$/i).map(f => f.rel) });
+  // GameMaker data files share the FORM format on every platform: data.win (Windows),
+  // game.unx (Linux), game.ios (macOS) and game.droid (Android) — re_archive reads them all.
+  const gmData = find(/(^|\/)(data\.win|game\.unx|game\.ios|game\.droid)$/i);
+  if (gmData.length) add({ id: 'gamemaker-build', name: 'GameMaker game build', kind: 'build', evidence: gmData.map(f => f.rel) });
   const rpg = find(/(^|\/)js\/(rpg_core|rmmz_core)\.js$/);
   if (rpg.length) add({ id: 'rpgmaker', name: rpg[0].rel.includes('rmmz') ? 'RPG Maker MZ' : 'RPG Maker MV', kind: 'project', evidence: rpg.map(f => f.rel) });
+  for (const [id, name, projectExt, archiveExt] of [['rpgmaker-xp', 'RPG Maker XP', 'rxproj', 'rgssad'], ['rpgmaker-vx', 'RPG Maker VX', 'rvproj', 'rgss2a'], ['rpgmaker-vxace', 'RPG Maker VX Ace', 'rvproj2', 'rgss3a']]) {
+    const projects = find(new RegExp(`\\.${projectExt}$`, 'i'));
+    const builds = find(new RegExp(`\\.${archiveExt}$`, 'i'));
+    if (projects.length || builds.length) add({ id, name, kind: projects.length ? 'project' : 'build', evidence: [...projects, ...builds].slice(0, 5).map(f => f.rel) });
+  }
+  const oldRpg = find(/(^|\/)RPG_RT\.ldb$/i).filter(f => has(f.rel.replace(/\.ldb$/i, '.lmt')));
+  if (oldRpg.length) add({ id: 'rpgmaker-2000', name: 'RPG Maker 2000/2003', kind: 'project', evidence: oldRpg.flatMap(f => [f.rel, lower.get(f.rel.replace(/\.ldb$/i, '.lmt').toLowerCase()).rel]).slice(0, 10) });
   if (find(/\.rpy$/).length || find(/\.rpa$/).length) add({ id: 'renpy', name: "Ren'Py", kind: find(/\.rpy$/).length ? 'project' : 'build', evidence: [...find(/\.rpy$/), ...find(/\.rpa$/)].slice(0, 5).map(f => f.rel) });
   if (has('main.lua') && has('conf.lua')) add({ id: 'love2d', name: 'LÖVE (Love2D)', kind: 'project', evidence: ['main.lua', 'conf.lua'] });
   if (has('main.lua') && has('build.settings')) add({ id: 'solar2d', name: 'Solar2D (Corona)', kind: 'project', evidence: ['main.lua', 'build.settings'] });
@@ -134,7 +144,7 @@ export async function detectEngines(root, files) {
   for (const f of find(/(^|\/)project\.json$/).slice(0, 5)) {
     let json = {};
     try { json = JSON.parse(await readText(f.abs)); } catch { continue; }
-    if (typeof json.engine !== 'string' || !json.engine.startsWith('cocos-creator')) continue;
+    if (!json || typeof json !== 'object' || typeof json.engine !== 'string' || !json.engine.startsWith('cocos-creator')) continue;
     const version = typeof json.version === 'string' ? json.version : null;
     add({ id: 'cocos-creator', name: `Cocos Creator${version ? ` ${version}` : ''}`, kind: 'project', root: path.posix.dirname(f.rel) === '.' ? '' : path.posix.dirname(f.rel), version, evidence: [f.rel], details: { engine: json.engine } });
   }
@@ -142,6 +152,7 @@ export async function detectEngines(root, files) {
   for (const f of find(/(^|\/)game\.json$/).slice(0, 5)) {
     let json = {};
     try { json = JSON.parse(await readText(f.abs)); } catch { continue; }
+    if (!json || typeof json !== 'object') continue;
     const gd = json.gdVersion;
     if (!gd || typeof gd !== 'object') continue;
     const version = typeof gd.major === 'number' ? `${gd.major}${typeof gd.minor === 'number' ? `.${gd.minor}` : ''}` : null;
@@ -175,8 +186,38 @@ export async function detectEngines(root, files) {
   }
   for (const f of find(/(^|\/)Cargo\.toml$/).slice(0, 5)) {
     const t = await readText(f.abs);
-    if (/^\s*bevy\s*=/m.test(t)) add({ id: 'bevy', name: 'Bevy (Rust)', kind: 'project', evidence: [f.rel] });
-    else if (/^\s*macroquad\s*=/m.test(t)) add({ id: 'macroquad', name: 'macroquad (Rust)', kind: 'project', evidence: [f.rel] });
+    // Only dependency tables count: a description, comment or similarly named crate is not evidence.
+    const deps = new Set();
+    let dependencyTable = false;
+    for (const raw of t.split('\n')) {
+      const line = raw.replace(/#.*$/, '').trim();
+      const section = line.match(/^\[([^\]]+)\]$/)?.[1];
+      if (section) {
+        dependencyTable = /(?:^|\.)(?:dependencies|dev-dependencies|build-dependencies)$/.test(section);
+        const tableCrate = section.match(/(?:^|\.)(?:dependencies|dev-dependencies|build-dependencies)\.([\w-]+)$/)?.[1];
+        if (tableCrate) deps.add(tableCrate);
+      } else if (dependencyTable) {
+        const name = line.match(/^["']?([\w-]+)["']?\s*=/)?.[1];
+        if (name) deps.add(name);
+      }
+    }
+    const libs = [['bevy', 'Bevy (Rust)'], ['macroquad', 'macroquad (Rust)'], ['ggez', 'ggez (Rust)'], ['fyrox', 'Fyrox (Rust)'], ['notan', 'Notan (Rust)'], ['raylib', 'raylib (Rust)']];
+    const matched = libs.filter(([id]) => deps.has(id));
+    for (const [id, name] of matched) add({ id, name, kind: 'project', evidence: [f.rel] });
+    if (!matched.length && /^\s*\[package\]/m.test(t)) add({ id: 'rust', name: 'Rust crate', kind: 'project', evidence: [f.rel] });
+  }
+  for (const f of find(/(^|\/)go\.mod$/).slice(0, 5)) {
+    const modules = new Set();
+    let block = false;
+    for (const raw of (await readText(f.abs)).split('\n')) {
+      const line = raw.replace(/\/\/.*$/, '').trim();
+      if (/^require\s*\($/.test(line)) { block = true; continue; }
+      if (line === ')') { block = false; continue; }
+      const spec = (block ? line : line.replace(/^require\s+/, '')).match(/^(\S+)\s+v\d[^\s]*$/)?.[1];
+      if (spec && (block || /^require\s+/.test(line))) modules.add(spec);
+    }
+    const libs = [['ebitengine', 'Ebitengine', 'github.com/hajimehoshi/ebiten'], ['raylib-go', 'raylib-go', 'github.com/gen2brain/raylib-go'], ['pixel', 'Pixel', 'github.com/gopxl/pixel']];
+    for (const [id, name, mod] of libs) if ([...modules].some(m => m === mod || /^\/v(?:[2-9]|[1-9][0-9]+)$/.test(m.slice(mod.length)) && m.startsWith(mod) || (id === 'raylib-go' && m === `${mod}/raylib`))) add({ id, name, kind: 'project', evidence: [f.rel] });
   }
   for (const f of find(/\.csproj$/i).slice(0, 20)) {
     const t = await readText(f.abs);
@@ -184,6 +225,20 @@ export async function detectEngines(root, files) {
     else if (/\bFNA\b/.test(t)) add({ id: 'fna', name: 'FNA', kind: 'project', evidence: [f.rel] });
     else if (/Godot\.NET\.Sdk/i.test(t)) { /* part of a Godot .NET project */ }
   }
+  // JVM game libraries, named by their Maven group in a build file (root and sub-projects)
+  const JVM_GAME_LIBS = [
+    ['libgdx', 'libGDX', /(?<![\w.-])com\.badlogicgames\.gdx(?![\w])/],
+    ['lwjgl', 'LWJGL', /(?<![\w.-])org\.lwjgl(?![\w])/],
+    ['jmonkeyengine', 'jMonkeyEngine', /(?<![\w.-])org\.jmonkeyengine(?![\w])/],
+  ];
+  const jvmFound = new Map();
+  for (const f of find(/(^|\/)(build\.gradle(\.kts)?|pom\.xml|libs\.versions\.toml)$/i).sort((a, b) => depth(a.rel) - depth(b.rel)).slice(0, 20)) {
+    const t = await readText(f.abs);
+    for (const [id, , re] of JVM_GAME_LIBS) if (re.test(t)) jvmFound.set(id, [...(jvmFound.get(id) ?? []), f.rel]);
+  }
+  // libGDX's desktop backend pulls LWJGL in, so LWJGL is only named when libGDX was not found
+  if (jvmFound.has('libgdx')) jvmFound.delete('lwjgl');
+  for (const [id, name] of JVM_GAME_LIBS) if (jvmFound.has(id)) add({ id, name, kind: 'project', evidence: jvmFound.get(id).slice(0, 5) });
   const pkgFiles = find(/(^|\/)package\.json$/).filter(f => !f.rel.includes('node_modules')).sort((a, b) => a.rel.split('/').length - b.rel.split('/').length);
   const PKG_MAX = 60;
   for (const f of pkgFiles.slice(0, PKG_MAX)) {
@@ -277,7 +332,7 @@ export async function scanProject({ path: dir, maxFiles = 50000 } = {}) {
     root: abs, files: files.length, truncated, totalBytes: files.reduce((s, f) => s + f.size, 0), skippedDirs: skippedDirs.slice(0, 40), ...(unreadable.length ? { unreadable, warnings: [`${unreadable.length} folder(s) could not be read; results do not cover them.`] } : {}),
     primary: primary ? { id: primary.id, name: primary.name, kind: primary.kind } : null, engines, languages: sortObj(languages), categories: sortObj(categories),
     entryPoints, biggest, binaries,
-    ...nextFields(nextSteps(engines, binaries, abs)),
+    ...nextFields([...nextSteps(engines, binaries, abs), ...formatSteps(files, abs)]),
   };
 }
 
@@ -287,6 +342,24 @@ function packageScripts(scripts = {}) {
   const key = /^(start|dev|build|test|serve|preview|lint|typecheck|check|format)(?::|$)/;
   const ordered = [...names.filter(n => key.test(n)), ...names.filter(n => !key.test(n))];
   return { scripts: ordered.slice(0, 20), ...(names.length > 20 ? { scriptCount: names.length } : {}) };
+}
+
+/** Follow-up tools for file formats seen in the tree (by name only; listed after the engine's own steps). */
+function formatSteps(files, root) {
+  const steps = [];
+  const j = v => JSON.stringify(v);
+  const first = test => files.find(f => test.test(f.rel));
+  const at = f => `${root}/${f.rel}`;
+  if (first(/\.(js|mjs|cjs|css)\.map$/i)) steps.push(`re_sourcemap ${j({ path: root })} rebuilds the original source tree from the source maps`);
+  const catalog = first(/(^|\/)aa\/(catalog[^/]*\.json|settings\.json)$/i);
+  if (catalog) steps.push(`re_addressables ${j({ path: at(catalog) })} maps Addressables keys to assets and bundles`);
+  const wasm = first(/\.wasm$/i);
+  if (wasm) steps.push(`re_wasm ${j({ file: at(wasm) })} for the WebAssembly module's functions and strings`);
+  const db = first(/\.(sqlite3?|db)$/i);
+  if (db) steps.push(`re_sqlite ${j({ file: at(db) })} for the schema and rows, when it is a SQLite database`);
+  const lua = first(/\.(luac|ljbc)$/i);
+  if (lua) steps.push(`re_lua ${j({ file: at(lua) })} for compiled Lua`);
+  return steps;
 }
 
 function nextSteps(engines, binaries, root) {
@@ -304,8 +377,19 @@ function nextSteps(engines, binaries, root) {
     if (unityBuild.details.assetBundles?.length) steps.push(`re_archive ${j({ file: `${root}/${unityBuild.details.assetBundles[0]}` })} unpacks an asset bundle the same way`);
     if (unityBuild.details.scriptingBackend !== 'IL2CPP') steps.push(`re_binary ${j({ file: `${root}/<Game>_Data/Managed/Assembly-CSharp.dll` })} lists the game classes (Mono builds)`);
   }
+  const gmBuild = engines.find(e => e.id === 'gamemaker-build');
+  if (gmBuild?.evidence?.length) steps.push(`re_archive ${j({ file: `${root}/${gmBuild.evidence[0]}` })} to list the packed game data`);
+  const renpy = engines.find(e => e.id === 'renpy');
+  const rpa = renpy?.evidence?.find(f => /\.rpa$/i.test(f));
+  if (rpa) steps.push(`re_archive ${j({ file: `${root}/${rpa}` })} to list the archive's scripts, images and audio`);
+  const electronBuild = engines.find(e => e.id === 'electron-build');
+  if (electronBuild?.evidence?.length) steps.push(`re_archive ${j({ file: `${root}/${electronBuild.evidence[0]}` })} to list the app's packed files`);
+  const unrealBuild = engines.find(e => e.id === 'unreal-build');
+  if (unrealBuild?.details?.paks?.length) steps.push(`re_archive ${j({ file: `${root}/${unrealBuild.details.paks[0]}` })} to list the pak's cooked assets`);
   // Unity serialized files are read by re_archive (above), not re_binary.
-  const exe = binaries.filter(b => !(unityBuild && /(\.(assets|resS|resource)|\/level\d+|globalgamemanagers|data\.unity3d)$/.test(b.file ?? b.rel ?? b)));
+  // Packs and archives are read by re_archive too: re_binary never names one.
+  const PACK_EXT = /\.(pck|pak|utoc|ucas|bundle|assets|ress|resource)$/i;
+  const exe = binaries.filter(b => { const f = b.file ?? b.rel ?? b; return !PACK_EXT.test(f) && !(unityBuild && /(\/level\d+|globalgamemanagers|data\.unity3d)$/.test(f)); });
   if (exe.length) { const b = exe[0]; steps.push(`re_binary ${j({ file: `${root}/${b.file ?? b.rel ?? b}` })} for executables and libraries`); }
   return steps;
 }

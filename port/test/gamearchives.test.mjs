@@ -57,7 +57,7 @@ async function buildGameMaker(dir) {
   // layout computed later: we build chunks sequentially and patch pointers.
   const chunk = (name, body) => Buffer.concat([Buffer.from(name), u32(body.length), body]);
   // Compute absolute offsets: FORM header 8, GEN8 chunk first.
-  const gen8Body = Buffer.alloc(0x50);
+  const gen8Body = Buffer.alloc(0x84);
   const gen8 = chunk('GEN8', gen8Body);
   const gen8Start = 8;
   const strgStart = gen8Start + gen8.length;
@@ -66,7 +66,8 @@ async function buildGameMaker(dir) {
   const records = [];
   for (const s of strings) { const b = Buffer.from(s); ptrs.push(cursor + 4); records.push(Buffer.concat([u32(b.length), b, Buffer.alloc(1)])); cursor += 4 + b.length + 1; }
   const strg = chunk('STRG', Buffer.concat([u32(strings.length), ...ptrs.map(u32), ...records]));
-  gen8Body[1] = 17; gen8Body.writeUInt32LE(ptrs[0], 4); gen8Body.writeUInt32LE(ptrs[1], 0x2c); gen8Body.writeUInt32LE(2, 0x30); gen8Body.writeUInt32LE(3, 0x34); gen8Body.writeUInt32LE(1, 0x38); gen8Body.writeUInt32LE(0, 0x3c); gen8Body.writeUInt32LE(1280, 0x40); gen8Body.writeUInt32LE(720, 0x44);
+  // The real layout: name 0x28, version 0x2c-0x38, default window 0x3c/0x40, display name 0x64.
+  gen8Body[1] = 17; gen8Body.writeUInt32LE(ptrs[0], 4); gen8Body.writeUInt32LE(ptrs[0], 0x28); gen8Body.writeUInt32LE(2, 0x2c); gen8Body.writeUInt32LE(3, 0x30); gen8Body.writeUInt32LE(1, 0x34); gen8Body.writeUInt32LE(0, 0x38); gen8Body.writeUInt32LE(1280, 0x3c); gen8Body.writeUInt32LE(720, 0x40); gen8Body.writeUInt32LE(ptrs[1], 0x64);
   const gen8b = chunk('GEN8', gen8Body);
   const sprtStart = strgStart + strg.length;
   const sprtRec = sprtStart + 8 + 4 + 4; // one record right after the pointer list
@@ -91,11 +92,19 @@ async function buildGameMaker(dir) {
 }
 
 // ---------------------------------------------------------------- FMOD bank with FSB5 (PCM16)
-async function buildFmod(dir) {
+function buildFsb5() {
   const pcm = Buffer.alloc(64, 1);
   const names = Buffer.concat([u32(4), Buffer.from('jump\0')]);
   const sampleHeader = (() => { const freqIdx = 8n, channels = 0n, dataOffset = 0n, samples = 32n; const v = (samples << 34n) | (dataOffset << 6n) | (channels << 5n) | (freqIdx << 1n); const b = Buffer.alloc(8); b.writeBigUInt64LE(v); return b; })();
-  const fsb = Buffer.concat([Buffer.from('FSB5'), u32(1), u32(1), u32(8), u32(names.length), u32(pcm.length), u32(2), Buffer.alloc(60 - 28), sampleHeader, names, pcm]);
+  return Buffer.concat([Buffer.from('FSB5'), u32(1), u32(1), u32(8), u32(names.length), u32(pcm.length), u32(2), Buffer.alloc(60 - 28), sampleHeader, names, pcm]);
+}
+async function buildFsb(dir) {
+  const file = path.join(dir, 'music.fsb');
+  await fs.writeFile(file, buildFsb5());
+  return file;
+}
+async function buildFmod(dir) {
+  const fsb = buildFsb5();
   const strings = Buffer.from('event:/Player/Jump\0bus:/Master\0');
   const chunk = (id, body) => Buffer.concat([Buffer.from(id), u32(body.length), body, body.length & 1 ? Buffer.alloc(1) : Buffer.alloc(0)]);
   const body = Buffer.concat([Buffer.from('FEV '), chunk('PROJ', strings), chunk('SND ', fsb)]);
@@ -142,6 +151,65 @@ async function buildPak(dir) {
   const file = path.join(dir, 'Game-WindowsNoEditor.pak');
   await fs.writeFile(file, Buffer.concat([data, index, footer]));
   return { file, content1, content2 };
+}
+
+// ---------------------------------------------------------------- Quake PAK / Doom WAD
+async function buildQuakePak(dir, files = { 'progs.dat': Buffer.from('quake-progs-bytes'), 'maps/start.bsp': Buffer.from('bsp-bytes-here') }) {
+  const chunks = [Buffer.alloc(12)];
+  const entries = [];
+  let off = 12;
+  for (const [name, data] of Object.entries(files)) {
+    entries.push({ name, off, size: data.length });
+    chunks.push(data);
+    off += data.length;
+  }
+  const dirOff = off;
+  const dirBuf = Buffer.concat(entries.map(e => {
+    const name = Buffer.alloc(56);
+    name.write(e.name, 0, 'latin1');
+    return Buffer.concat([name, u32(e.off), u32(e.size)]);
+  }));
+  chunks.push(dirBuf);
+  const buf = Buffer.concat(chunks);
+  buf.write('PACK', 0, 'latin1');
+  buf.writeUInt32LE(dirOff, 4);
+  buf.writeUInt32LE(dirBuf.length, 8);
+  const file = path.join(dir, 'pak0.pak');
+  await fs.writeFile(file, buf);
+  return { file, files };
+}
+
+async function buildDoomWad(dir, lumps = [
+  ['E1M1', Buffer.alloc(0)],
+  ['THINGS', Buffer.from('e1m1-things')],
+  ['LINEDEFS', Buffer.from('e1m1-linedefs')],
+  ['MAP01', Buffer.alloc(0)],
+  ['THINGS', Buffer.from('map01-things')],
+  ['PLAYPAL', Buffer.from('palette-one')],
+  ['PLAYPAL', Buffer.from('palette-two')],
+]) {
+  const chunks = [Buffer.alloc(12)];
+  const entries = [];
+  let off = 12;
+  for (const [name, data] of lumps) {
+    entries.push({ name, off, size: data.length });
+    chunks.push(data);
+    off += data.length;
+  }
+  const dirOff = off;
+  const dirBuf = Buffer.concat(entries.map(e => {
+    const name = Buffer.alloc(8);
+    name.write(e.name, 0, 'latin1');
+    return Buffer.concat([u32(e.off), u32(e.size), name]);
+  }));
+  chunks.push(dirBuf);
+  const buf = Buffer.concat(chunks);
+  buf.write('IWAD', 0, 'latin1');
+  buf.writeUInt32LE(lumps.length, 4);
+  buf.writeUInt32LE(dirOff, 8);
+  const file = path.join(dir, 'doom.wad');
+  await fs.writeFile(file, buf);
+  return { file, lumps };
 }
 
 // ---------------------------------------------------------------- SWF (FWS) with a JPEG, a sound, DoABC and SymbolClass
@@ -227,6 +295,23 @@ test('FMOD bank: event paths and FSB5 samples; Wwise bank: media, objects and na
   await fs.rm(dir, { recursive: true, force: true });
 });
 
+test('Standalone FMOD .fsb: samples listed and extracted as WAV', async () => {
+  const dir = await tempDir();
+  const list = await archiveTool({ file: await buildFsb(dir) });
+  assert.equal(list.format, 'fsb5');
+  assert.equal(list.fsb.codec, 'PCM16');
+  assert.equal(list.fsb.samples, 1);
+  assert.equal(list.entries[0].path, 'samples/jump.wav');
+  assert.equal(list.entries[0].frequency, 44100);
+  assert.equal(list.entries[0].size, 64 + 44, 'the PCM data plus a WAV header');
+  const ex = await archiveTool({ file: path.join(dir, 'music.fsb'), action: 'extract', out: path.join(dir, 'out') });
+  assert.equal(ex.extracted, 1);
+  const wav = await fs.readFile(path.join(dir, 'out', 'samples', 'jump.wav'));
+  assert.equal(wav.length, 108);
+  assert.equal(wav.toString('latin1', 0, 4) + wav.toString('latin1', 8, 12), 'RIFFWAVE');
+  await fs.rm(dir, { recursive: true, force: true });
+});
+
 test('Unreal pak v8: footer, index, stored and zlib entries extract; Oodle/encrypted are only listed', async () => {
   const dir = await tempDir();
   const { file, content1, content2 } = await buildPak(dir);
@@ -240,6 +325,55 @@ test('Unreal pak v8: footer, index, stored and zlib entries extract; Oodle/encry
   assert.equal(ex.extracted, 2);
   assert.deepEqual(await fs.readFile(path.join(dir, 'out', 'Game', 'Content', 'Thing.uasset')), content1);
   assert.deepEqual(await fs.readFile(path.join(dir, 'out', 'Game', 'Maps', 'Level.umap')), content2);
+  await fs.rm(dir, { recursive: true, force: true });
+});
+
+test('Quake .pak: list and extract, subfolder entry; escaping entry refused; bad directory rejected', async () => {
+  const dir = await tempDir();
+  const { file, files } = await buildQuakePak(dir);
+  const list = await archiveTool({ file });
+  assert.equal(list.format, 'quake-pak');
+  assert.deepEqual(list.entries.map(e => e.path), ['progs.dat', 'maps/start.bsp']);
+  assert.deepEqual(list.entries.map(e => [e.offset, e.size]), [[12, files['progs.dat'].length], [12 + files['progs.dat'].length, files['maps/start.bsp'].length]]);
+  const ex = await archiveTool({ file, action: 'extract', out: path.join(dir, 'out') });
+  assert.equal(ex.extracted, 2);
+  for (const [name, data] of Object.entries(files)) assert.deepEqual(await fs.readFile(path.join(dir, 'out', name)), data);
+  // An entry that escapes the output folder is refused, and nothing is written outside it.
+  const evil = await buildQuakePak(dir, { 'good.txt': Buffer.from('ok'), '../evil.txt': Buffer.from('x') });
+  // The safe entry is still extracted; the unsafe one is skipped with the reason.
+  const refused = await archiveTool({ file: evil.file, action: 'extract', out: path.join(dir, 'evil-out') });
+  assert.deepEqual(refused.files.map(f => f.path), ['good.txt']);
+  assert.deepEqual(refused.skipped.map(s => s.path), ['../evil.txt']);
+  assert.match(refused.skipped[0].reason, /unsafe name/i);
+  assert.equal(await fs.readFile(path.join(dir, 'evil-out', 'good.txt'), 'utf8'), 'ok');
+  await assert.rejects(fs.readFile(path.join(dir, 'evil.txt')));
+  // A directory that points outside the file is BAD_FORMAT, not a silent empty listing.
+  const bad = Buffer.from(await fs.readFile(file));
+  bad.writeUInt32LE(bad.length + 100, 4);
+  const badFile = path.join(dir, 'bad.pak');
+  await fs.writeFile(badFile, bad);
+  await assert.rejects(archiveTool({ file: badFile }), e => e.code === 'BAD_FORMAT');
+  await fs.rm(dir, { recursive: true, force: true });
+});
+
+test('Doom .wad: list and extract, map lumps in map folders, repeated names suffixed; bad directory rejected', async () => {
+  const dir = await tempDir();
+  const { file, lumps } = await buildDoomWad(dir);
+  const list = await archiveTool({ file });
+  assert.equal(list.format, 'doom-wad');
+  assert.equal(list.wadType, 'IWAD');
+  assert.deepEqual(list.entries.map(e => e.path), ['E1M1/THINGS', 'E1M1/LINEDEFS', 'MAP01/THINGS', 'PLAYPAL', 'PLAYPAL~2']);
+  const ex = await archiveTool({ file, action: 'extract', out: path.join(dir, 'out') });
+  assert.equal(ex.extracted, 5);
+  assert.deepEqual(await fs.readFile(path.join(dir, 'out', 'E1M1', 'THINGS')), lumps[1][1]);
+  assert.deepEqual(await fs.readFile(path.join(dir, 'out', 'MAP01', 'THINGS')), lumps[4][1]);
+  assert.deepEqual(await fs.readFile(path.join(dir, 'out', 'PLAYPAL')), lumps[5][1]);
+  assert.deepEqual(await fs.readFile(path.join(dir, 'out', 'PLAYPAL~2')), lumps[6][1]);
+  const bad = Buffer.from(await fs.readFile(file));
+  bad.writeUInt32LE(bad.length + 100, 8);
+  const badFile = path.join(dir, 'bad.wad');
+  await fs.writeFile(badFile, bad);
+  await assert.rejects(archiveTool({ file: badFile }), e => e.code === 'BAD_FORMAT');
   await fs.rm(dir, { recursive: true, force: true });
 });
 

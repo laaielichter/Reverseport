@@ -14,12 +14,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VERSION = JSON.parse(readFileSync(path.join(REPO, 'package.json'), 'utf8')).version;
-const PORT_COMMANDS = new Set([
-  'scan', 'graph', 'symbols', 'scene', 'binary', 'bin', 'archive', 'pck', 'probe', 'extract', 'carve', 'diff',
-  'compare-builds', 'report', 'lookup', 'recon', 'web', 'blueprint', 'rebuild', 'map', 'convert', 'plan', 'unit',
-  'write', 'port-scene', 'copy-assets', 'status', 'verify', 'case', 'proof', 'tools', 'serve', 'describe', 'feedback',
+const PORT_COMMANDS = new Set(['capture', 'har', 'openapi', 'portability',
+  'scan', 'graph', 'symbols', 'scene', 'binary', 'bin', 'archive', 'pck', 'probe', 'struct', 'format', 'unreal', 'uasset', 'extract', 'carve', 'diff',
+  'compare-builds', 'crosscheck', 'report', 'lookup', 'recon', 'web', 'blueprint', 'rebuild', 'map', 'convert', 'plan', 'unit',
+  'write', 'draft', 'port-scene', 'copy-assets', 'status', 'verify', 'case', 'proof', 'tools', 'serve', 'describe', 'feedback',
   'connect', 'skills', 'refs', 'guids', 'strings', 'i18n', 'l10n', 'apicheck', 'api', 'upgrade', 'godot3to4', 'save',
-  'savefile', 'shader', 'trace', 'rpgmaker', 'rpgm', 'decode', 'gdc', 'il2cpp',
+  'savefile', 'shader', 'trace', 'rpgmaker', 'rpgm', 'decode', 'gdc', 'il2cpp', 'sourcemap', 'sourcemaps', 'secrets', 'rules', 'yara',
+  'wasm', 'wire', 'protobuf', 'sqlite', 'python', 'pyinstaller', 'pyc', 'lua', 'luac', 'gosym', 'classes', 'rtti', 'demangle', 'addressables',
+  'sbom', 'material', 'materials', 'investigate', 'investigation',
 ]);
 // ReversePort's own tools by name (re_scan, port_plan, share_feedback, run_batch, …): answered without the engine.
 const LOCAL_TOOL = /^((re|port)_[a-z_]+|share_feedback|run_batch|set_tool_profile)$/;
@@ -61,14 +63,23 @@ Start
 
 Understand anything (no build needed)
   reverseport scan <folder>          engine + version, languages, entry points — projects and exported games
+  reverseport investigate <path>     one resumable investigation: plans and runs the right tools, notebook with provenance, dossier + port route
   reverseport lookup "<name>"        no files: engine, stack, structure, remakes from public sources (--url, --github)
-  reverseport binary <file>          PE/.NET/ELF/Mach-O/wasm/class/dex at a glance
-  reverseport archive <file>         Godot .pck (also inside .exe), zip/apk/jar, tar.gz, asar — list or extract
+  reverseport binary <file>          PE/.NET/ELF/Mach-O/wasm/class/dex: packer, installer, compiler, capabilities, version info
+  reverseport archive <file>         Godot .pck (also inside .exe), zip/apk/ipa/jar, tar.gz, asar — list or extract
+  reverseport struct <folder> [match]  an unknown binary format from 2+ sample files: fields, counts, checksums, .ksy
+  reverseport unreal <file>          Unreal .uasset/.umap tables, IoStore .utoc lists, .locres texts, GVAS saves
   reverseport diff <a> <b>           what changed between two builds, packs or binaries
   reverseport refs <unity-project>   broken Unity GUID references, duplicate and missing .meta files
   reverseport strings <folder>       extract translatable text (.pot/.csv); --action apply writes a translated copy
-  reverseport decode <folder|file>   Godot export → .gd/.tscn/.tres/project.godot (after re_archive extract)
+  reverseport decode <folder|file>   Godot export → .gd/.tscn/.tres, textures → PNG, audio → WAV/OGG; Ren'Py .rpyc → .rpy; GameMaker data.win → .gml
   reverseport il2cpp <global-metadata.dat>  Unity IL2CPP: classes, methods, literals, C# skeleton
+  reverseport sourcemap <file|folder> rebuild the original source tree of a web bundle from its source maps
+  reverseport secrets | rules | sbom <path>  endpoints and keys (redacted), known middleware and packers, components + licences
+  reverseport wasm | sqlite | python | lua | gosym | classes <file>  WebAssembly, SQLite, PyInstaller/.pyc, Lua bytecode, Go/Rust names, C++ RTTI
+  reverseport wire <file>            decode protobuf/MessagePack/CBOR/BSON without a schema; --format descriptors recovers .proto
+  reverseport addressables <path>    Unity Addressables catalog: which key loads which asset from which bundle
+  reverseport material <path> [out]  Unity .mat materials → Godot StandardMaterial3D .tres
   reverseport apicheck <file|folder> Godot 3 names, invented members, too-new classes; --engine godot@4.3
   reverseport upgrade <godot3-project> Godot 3 → 4 as a copy; --action apply --out <folder>; lists what needs a human
   reverseport save <file> [other]    save file: layers, fields with roles, checksums, diff against another save; --action schema
@@ -110,13 +121,14 @@ function fail(code, message, action, exitCode) {
 }
 
 async function runEngine(args) {
+  // A command neither engine has is answered here, by this command's name, whether or not the engine is built.
+  const known = engineCommands();
+  const cmd = args[0];
+  if (known && cmd && !cmd.startsWith('-') && !known.has(cmd)) {
+    const near = suggestion(cmd, [...PORT_COMMANDS, ...known]);
+    return fail('UNKNOWN_COMMAND', `Unknown command "${cmd}".${near ? ` Did you mean "${near}"?` : ''}`, 'Run `reverseport help` for the commands.', 2);
+  }
   if (!engineBuilt()) {
-    const known = engineCommands();
-    const cmd = args[0];
-    if (known && cmd && !cmd.startsWith('-') && !known.has(cmd)) {
-      const near = suggestion(cmd, [...PORT_COMMANDS, ...known]);
-      return fail('UNKNOWN_COMMAND', `Unknown command "${cmd}".${near ? ` Did you mean "${near}"?` : ''}`, 'Run `reverseport help` for the commands.', 2);
-    }
     return fail('ENGINE_UNAVAILABLE', !cmd || cmd.startsWith('-') ? 'The deep-analysis engine commands need the built engine, which is not built in this copy.' : `"${cmd}" is a deep-analysis engine command and the engine is not built in this copy.`, 'Ask the user first, then `npx -y reverseport@latest setup`, or in this checkout `npm ci && npm run build`. ReversePort\'s own commands work without it.', 1);
   }
   // In-process, so agent registrations written by `setup` point at this command (process.argv[1]).

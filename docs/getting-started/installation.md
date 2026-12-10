@@ -1879,7 +1879,7 @@ terminal, run the package at this release:
 <!-- x-release-please-start-version -->
 
 ```bash
-npx -y reverseport@1.21.0 doctor --provider ghidra --json
+npx -y reverseport@1.30.2 doctor --provider ghidra --json
 ```
 
 <!-- x-release-please-end -->
@@ -1902,7 +1902,7 @@ Two registration forms are current, and `reverseport doctor` accepts both:
 
 - **Package runner (portable).** `npx -y reverseport@<version> mcp`, `npx -y reverseport@latest mcp` or
   `npx -y reverseport mcp` (on Windows wrapped as `cmd /c npx …`). This is what the Registry metadata,
-  `reverseport connect <client>` and [llms-install.md](../../llms-install.md) print. It works anywhere Node.js
+  `reverseport connect <client>` and [llms-install.md](https://github.com/laaielichter/reverseport/blob/main/llms-install.md) print. It works anywhere Node.js
   and npm do; npm resolves the package each time the client starts the server. A version pin older than the
   CLI that runs doctor is reported as drift: print a fresh snippet with `reverseport connect <client>` or run
   setup.

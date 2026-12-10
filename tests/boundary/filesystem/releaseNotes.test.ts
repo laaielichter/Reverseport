@@ -58,6 +58,19 @@ beforeAll(async () => {
     join(directory, ".release-please-manifest.json"),
     JSON.stringify({ ".": "6.3.0" }),
   );
+  await mkdir(join(directory, ".claude-plugin"));
+  await writeFile(
+    join(directory, ".claude-plugin/plugin.json"),
+    '{"version": "6.3.0", "name": "reverseport"}',
+  );
+  await writeFile(
+    join(directory, "CITATION.cff"),
+    "version: 6.3.0 # x-release-please-version\n",
+  );
+  await writeFile(
+    join(directory, "llms-install.md"),
+    'Install using "reverseport@6.3.0".\n',
+  );
   await git(directory, ["add", "."]);
   await git(directory, ["commit", "-m", "chore: baseline"]);
   const base = await git(directory, ["rev-parse", "HEAD"]);
@@ -406,6 +419,41 @@ it("binds publication to complete recorded history and the reviewed base", async
   ).rejects.toMatchObject({
     stderr: expect.stringContaining("complete local Git history"),
   });
+});
+
+it("allows Release Please version markers and rejects other edits to those files", async () => {
+  const f = await fixture();
+  const files = [
+    ".claude-plugin/plugin.json",
+    "CITATION.cff",
+    "llms-install.md",
+  ];
+  for (const file of files) {
+    const path = join(f.directory, file);
+    await writeFile(
+      path,
+      (await readFile(path, "utf8")).replaceAll("6.3.0", "6.4.0"),
+    );
+  }
+  await git(f.directory, ["add", "CHANGELOG.md", ...files]);
+  await git(f.directory, ["commit", "-m", "chore: bump release versions"]);
+  const check = ["check", "--manifest", f.manifest, "--source", "HEAD"];
+  await f.invoke(check);
+  for (const file of files) {
+    const path = join(f.directory, file);
+    const original = await readFile(path, "utf8");
+    await writeFile(path, original + "\n");
+    await git(f.directory, ["add", file]);
+    await git(f.directory, ["commit", "--amend", "--no-edit"]);
+    await expect(f.invoke(check)).rejects.toMatchObject({
+      stderr: expect.stringContaining(
+        "Product changed after notes target; regenerate inventory: " + file,
+      ),
+    });
+    await writeFile(path, original);
+    await git(f.directory, ["add", file]);
+    await git(f.directory, ["commit", "--amend", "--no-edit"]);
+  }
 });
 
 it("checks the live merged PR and exact Git snapshot before either publication route", async () => {

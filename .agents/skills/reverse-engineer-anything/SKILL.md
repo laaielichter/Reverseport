@@ -83,7 +83,7 @@ These tools run without an analysis engine or provider:
 - Project folder or exported game build: `re_scan` (engine and version,
   languages, entry points), then `re_graph`, `re_symbols`, `re_scene`.
 - Quick look at an executable, pack or unknown file: `re_binary`, `re_archive`
-  (Godot `.pck` also inside an `.exe`, zip/apk/jar, tar.gz, asar), `re_probe`,
+  (Godot `.pck` also inside an `.exe`, zip/apk/jar, tar.gz, asar), `re_probe`, `re_struct` (an unknown format from 2+ samples),
   `re_extract`. Two builds: `re_compare`. Write-up: `re_report`.
 - Unity project with pink materials, "missing script" components or GUID
   trouble after moving files: `re_refs` (reports only; fix in Unity).
@@ -121,7 +121,7 @@ explicit path or endpoint and do not need it.
 - Archive or pack members: `re_archive` lists or extracts zip/apk/jar/asar,
   Godot .pck, Unity asset bundles and .assets (textures as PNG, meshes as OBJ,
   audio, objects as JSON), Ren'Py .rpa, GameMaker data.win, FMOD/Wwise banks,
-  Unreal .pak and Flash .swf. For IPA/MSIX/AppX/DMG or a PyInstaller executable, or when you need
+  Unreal .pak, Quake .pak, Doom .wad and Flash .swf. For IPA/MSIX/AppX/DMG or a PyInstaller executable, or when you need
   Evidence IDs and integrity findings: `open_binary` with the local path, then
   `inspect_artifact`, starting with `detail: "summary"` for large inventories. A
   PyInstaller CArchive is the application layer; the bootloader is only the

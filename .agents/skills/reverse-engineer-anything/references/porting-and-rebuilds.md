@@ -33,7 +33,28 @@ routes in the main skill and cite their Evidence.
 - Godot packs can sit inside the `.exe`: `re_archive {file}` lists them; add
   `action: "extract", match: "*.gd"` to extract. Encrypted packs are reported,
   never opened. Exported packs hold .gdc, binary .scn/.res and project.binary:
-  `re_decode {path: <extracted folder>}` writes an editable project back.
+  `re_decode {path: <extracted folder>}` writes an editable project back,
+  with imported textures, audio and translations as PNG, WAV, OGG, MP3 and CSV.
+- Ren'Py: `re_archive` extracts the `.rpa`, `re_decode` writes `.rpyc` back
+  as `.rpy`. GameMaker: `re_decode` on `data.win` writes GML per script,
+  object event and room; unsure entries stay assembly with the reason.
+- Unreal: `re_archive` for `.pak`; `re_unreal` for `.uasset`/`.umap` names,
+  imports and exports, `.utoc` file lists, `.locres` texts and GVAS saves.
+- `.apk` and `.ipa`: `re_archive` adds the decoded manifest or `Info.plist`.
+- An unknown format with 2+ sample files: `re_struct` returns fields with
+  evidence and a Kaitai `.ksy` draft; it is a hypothesis from those samples.
+- A whole build in one resumable call: `re_investigate {path}` plans and runs
+  the tools that fit, keeps findings with tool, file and offset, and writes
+  `DOSSIER.md` with the port route; call again with `id` to go on.
+- What a build holds besides its engine: `re_sourcemap` (web bundle → the
+  original sources), `re_secrets` (URLs, hosts, keys; values redacted),
+  `re_rules` (known middleware and packers), `re_sbom` (components, versions,
+  licences), `re_wasm`, `re_wire` (protobuf, MessagePack, CBOR, BSON),
+  `re_sqlite`, `re_python` (PyInstaller, `.pyc`), `re_lua`, `re_gosym` (Go and
+  Rust names), `re_classes` (C++ RTTI) and `re_addressables` (Unity). They
+  read names and structure; none decompiles, decrypts or runs anything.
+- `re_binary` also names packers, protectors, installers and compilers with
+  the evidence. Detection only: nothing is unpacked, decrypted or patched.
 - `re_binary` reads PE (with .NET types and methods), ELF, Mach-O, wasm, Java
   class and dex files; `Assembly-CSharp.dll` shows a Unity game's scripts.
 - `re_compare {a, b}` diffs folders, packs or binaries. Report changes grouped
@@ -93,6 +114,10 @@ Unity → Unreal, or any language.
    Scenes, uGUI, prefab variants, `.anim` and `.controller`: `port_scene {planId, unit}`. Code: write the port, then
    `port_write {planId, unit, files}` and fix every leftover and
    missing function it reports before moving on.
+   GDScript to Godot C# or Unity: `port_draft {planId, unit}` (or `all: true`)
+   writes a parsed first draft and marks the unit partial. Review it against
+   the source, resolve each `PORT:` line, then `port_write` the finished file.
+   A draft is unbuilt code: never report it as done or as compiling.
    Shaders: `port_shader {file, to}` gives a marked first draft (uniforms,
    intrinsics, built-ins); resolve its leftovers and `PORT:` markers, then
    `port_write` it as the unit's file.

@@ -4,9 +4,9 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
-import crypto from 'node:crypto';
-import { RPError, readAt, requireFile, statOrNull, walk, MiB, sha256File, limit, pascalCase } from './util.mjs';
+import { RPError, readAt, requireFile, statOrNull, walk, MiB, limit, pascalCase } from './util.mjs';
 import { identify, findSignatures, entropyProfile, strideGuess } from './formats.mjs';
+import { parseMetadata, SYSTEM_ASM, typeName } from './il2cpp.mjs';
 import { inspectBinary } from './binary.mjs';
 import { openArchive } from './archive.mjs';
 import { workspaceDir } from './workspace.mjs';
@@ -53,7 +53,7 @@ export async function carve({ file, offset, length, name } = {}) {
     else throw new RPError('INVALID_ARGUMENT', `Give length: the size of a ${kind.name} at this offset is not stored in its header.`);
   }
   len = Math.min(len, size - offset);
-  const ext = { png: 'png', jpeg: 'jpg', gif: 'gif', webp: 'webp', wav: 'wav', ogg: 'ogg', flac: 'flac', mp4: 'mp4', glb: 'glb', zip: 'zip', 'godot-pck': 'pck', pe: 'exe', elf: 'elf', dds: 'dds', fbx: 'fbx', sqlite: 'sqlite', pdf: 'pdf', otf: 'otf', woff: 'woff', woff2: 'woff2', midi: 'mid', 'godot-ctex': 'ctex', 'godot-resource': 'res', unityfs: 'bundle', wasm: 'wasm' }[kind.id] ?? 'bin';
+  const ext = { png: 'png', jpeg: 'jpg', gif: 'gif', webp: 'webp', wav: 'wav', ogg: 'ogg', flac: 'flac', mp4: 'mp4', glb: 'glb', zip: 'zip', 'godot-pck': 'pck', pe: 'exe', elf: 'elf', dds: 'dds', fbx: 'fbx', sqlite: 'sqlite', pdf: 'pdf', otf: 'otf', woff: 'woff', woff2: 'woff2', midi: 'mid', 'godot-ctex': 'ctex', 'godot-resource': 'res', unityfs: 'bundle', wasm: 'wasm', spirv: 'spv', dxbc: 'dxbc', ttc: 'ttc' }[kind.id] ?? 'bin';
   const dir = await workspaceDir('extracted', 'carved');
   const base = (name ? String(name).replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 80) : `${path.basename(abs).replace(/[^A-Za-z0-9._-]+/g, '_')}@${offset.toString(16)}`) + (name && path.extname(name) ? '' : `.${ext}`);
   const dest = path.join(dir, base);
@@ -62,11 +62,192 @@ export async function carve({ file, offset, length, name } = {}) {
   return { file: dest, bytes: len, identified: kind, from: { file: abs, offset } };
 }
 
-async function quickHash(file, size) {
-  if (size <= 64 * MiB) return sha256File(file);
-  const h = crypto.createHash('sha256');
-  h.update(await readAt(file, 0, MiB)); h.update(await readAt(file, Math.floor(size / 2), MiB)); h.update(await readAt(file, size - MiB, MiB));
-  return `sampled:${h.digest('hex')}`;
+/**
+ * Are `length` bytes at `offA` in fileA the same as at `offB` in fileB? Reads both in full (no sampling) and stops
+ * at the first difference, so "unchanged" always means every byte was compared.
+ */
+async function sameRange(fileA, offA, fileB, offB, length) {
+  const fa = await fs.open(fileA, 'r');
+  try {
+    const fb = await fs.open(fileB, 'r');
+    try {
+      const ba = Buffer.alloc(Math.min(MiB, Math.max(1, length))), bb = Buffer.alloc(ba.length);
+      for (let done = 0; done < length;) {
+        const want = Math.min(ba.length, length - done);
+        const [ra, rb] = await Promise.all([fa.read(ba, 0, want, offA + done), fb.read(bb, 0, want, offB + done)]);
+        if (ra.bytesRead !== rb.bytesRead || !ba.subarray(0, ra.bytesRead).equals(bb.subarray(0, rb.bytesRead))) return false;
+        if (!ra.bytesRead) return false; // a range that ends before its declared length: cannot be called equal
+        done += ra.bytesRead;
+      }
+      return true;
+    } finally { await fb.close(); }
+  } finally { await fa.close(); }
+}
+
+/** An entry whose bytes sit as-is at `offset` in the archive file, so two of them can be compared directly. */
+const storedPlain = e => Number.isSafeInteger(e.offset) && Number.isSafeInteger(e.size) && !e.produce && !e.zlibBlocks && !e.inflated && !e.inMemory && !e.unpacked && !e.link && !e.encrypted && !e.gunzip && e.extractable !== false && e.method === undefined;
+
+/**
+ * Same-size entries of two archives: 'changed', 'same', or 'unverified' when the format keeps no checksum and the
+ * bytes cannot be read straight from the file. Uses what the containers store (Godot md5, ZIP CRC-32, Unreal SHA-1).
+ */
+async function entryState(arcA, ea, arcB, eb) {
+  if (ea.size !== eb.size) return 'changed';
+  for (const k of ['md5', 'crc32', 'sha1']) {
+    const x = ea[k], y = eb[k];
+    if (x == null || y == null || (typeof x === 'string' && (/^0+$/.test(x) || /^0+$/.test(y)))) continue;
+    // A stored (uncompressed, unencrypted) zip entry with an equal CRC is as good as it gets; CRC-32 differing is certain.
+    return x === y ? 'same' : 'changed';
+  }
+  if (storedPlain(ea) && storedPlain(eb)) {
+    const pa = Buffer.from(ea.prefix ?? []), pb = Buffer.from(eb.prefix ?? []);
+    if (!pa.equals(pb)) return 'changed';
+    const body = ea.size - pa.length;
+    return body <= 0 || await sameRange(arcA.abs, ea.offset, arcB.abs, eb.offset, body) ? 'same' : 'changed';
+  }
+  return 'unverified';
+}
+
+function usableType(t) {
+  return t.name && t.name !== '<Module>' && !t.name.startsWith('<');
+}
+
+function methodCounts(methods) {
+  const m = new Map();
+  for (const name of methods) m.set(name, (m.get(name) ?? 0) + 1);
+  return m;
+}
+
+function byKey(types) {
+  const m = new Map();
+  for (const t of types) {
+    const key = `${t.assembly}|${typeName(t)}`;
+    if (!m.has(key)) m.set(key, []);
+    m.get(key).push(t);
+  }
+  return m;
+}
+
+function diffMethodPair(a, b, label, out, touched) {
+  const before = out.methodsAdded.length + out.methodsRemoved.length + out.overloadsChanged.length;
+  const ca = methodCounts(a.methods), cb = methodCounts(b.methods);
+  for (const [name, n] of cb) {
+    const prev = ca.get(name) ?? 0;
+    if (!prev) out.methodsAdded.push(`${label}::${name}`);
+    else if (n !== prev) out.overloadsChanged.push({ method: `${label}::${name}`, before: prev, after: n });
+  }
+  for (const name of ca.keys()) if (!cb.has(name)) out.methodsRemoved.push(`${label}::${name}`);
+  if (out.methodsAdded.length + out.methodsRemoved.length + out.overloadsChanged.length !== before) touched.add(a.assembly);
+}
+
+function systemDelta(aTypes, bTypes) {
+  const group = list => {
+    const m = new Map();
+    for (const t of list) {
+      const n = typeName(t);
+      if (!m.has(n)) m.set(n, []);
+      m.get(n).push(t);
+    }
+    return m;
+  };
+  const ga = group(aTypes), gb = group(bTypes);
+  let typesAdded = 0, typesRemoved = 0, methodsAdded = 0, methodsRemoved = 0;
+  for (const n of new Set([...ga.keys(), ...gb.keys()])) {
+    const la = ga.get(n) ?? [], lb = gb.get(n) ?? [];
+    // shortcut: a repeated name is not paired, only the two counts are, until the parser reads the declaring type
+    if (la.length > 1 || lb.length > 1) {
+      typesAdded += Math.max(0, lb.length - la.length);
+      typesRemoved += Math.max(0, la.length - lb.length);
+      const na = la.reduce((s, t) => s + t.methods.length, 0), nb = lb.reduce((s, t) => s + t.methods.length, 0);
+      methodsAdded += Math.max(0, nb - na);
+      methodsRemoved += Math.max(0, na - nb);
+      continue;
+    }
+    if (!la.length) { typesAdded++; methodsAdded += lb[0].methods.length; continue; }
+    if (!lb.length) { typesRemoved++; methodsRemoved += la[0].methods.length; continue; }
+    const ca = methodCounts(la[0].methods), cb = methodCounts(lb[0].methods);
+    for (const [name, nB] of cb) { const nA = ca.get(name) ?? 0; if (nB > nA) methodsAdded += nB - nA; }
+    for (const [name, nA] of ca) { const nB = cb.get(name) ?? 0; if (nA > nB) methodsRemoved += nA - nB; }
+  }
+  return { typesAdded, typesRemoved, methodsAdded, methodsRemoved };
+}
+
+function diffMetadata(ma, mb, cap) {
+  const game = meta => meta.types.filter(t => usableType(t) && !SYSTEM_ASM.test(t.assembly ?? ''));
+  const ga = game(ma), gb = game(mb);
+  const ka = byKey(ga), kb = byKey(gb);
+  const namesOf = list => {
+    const m = new Map();
+    for (const t of list) {
+      const n = typeName(t);
+      if (!m.has(n)) m.set(n, []);
+      m.get(n).push(t);
+    }
+    return m;
+  };
+  const na = namesOf(ga), nb = namesOf(gb);
+  const out = { methodsAdded: [], methodsRemoved: [], overloadsChanged: [] };
+  const touched = new Set(), skip = new Set(), movedAssembly = [];
+  for (const [n, la] of na) {
+    const lb = nb.get(n);
+    if (!lb || la.length !== 1 || lb.length !== 1 || la[0].assembly === lb[0].assembly) continue;
+    movedAssembly.push({ type: n, from: la[0].assembly, to: lb[0].assembly });
+    skip.add(`${la[0].assembly}|${n}`);
+    skip.add(`${lb[0].assembly}|${n}`);
+    diffMethodPair(la[0], lb[0], n, out, touched);
+  }
+  const typesAdded = [], typesRemoved = [], repeatedNames = [];
+  for (const key of new Set([...ka.keys(), ...kb.keys()])) {
+    if (skip.has(key)) continue;
+    const la = ka.get(key) ?? [], lb = kb.get(key) ?? [];
+    if (la.length > 1 || lb.length > 1) {
+      if (la.length !== lb.length) {
+        const sample = lb[0] ?? la[0];
+        repeatedNames.push({ type: typeName(sample), assembly: sample.assembly, before: la.length, after: lb.length });
+      }
+      continue;
+    }
+    if (la.length === 1 && lb.length === 1) diffMethodPair(la[0], lb[0], typeName(lb[0]), out, touched);
+    else if (lb.length === 1) typesAdded.push(typeName(lb[0]));
+    else if (la.length === 1) typesRemoved.push(typeName(la[0]));
+  }
+  const countAsm = list => {
+    const m = new Map();
+    for (const t of list) m.set(t.assembly, (m.get(t.assembly) ?? 0) + 1);
+    return m;
+  };
+  const ca = countAsm(ga), cb = countAsm(gb);
+  const assembliesAdded = [...cb.keys()].filter(n => !ca.has(n));
+  const assembliesRemoved = [...ca.keys()].filter(n => !cb.has(n));
+  const assembliesChanged = [...ca.keys()].filter(n => cb.has(n) && (ca.get(n) !== cb.get(n) || touched.has(n))).map(n => ({ name: n, typesA: ca.get(n), typesB: cb.get(n) }));
+  const sys = meta => {
+    const m = new Map();
+    for (const t of meta.types) {
+      if (!usableType(t) || !SYSTEM_ASM.test(t.assembly ?? '')) continue;
+      if (!m.has(t.assembly)) m.set(t.assembly, []);
+      m.get(t.assembly).push(t);
+    }
+    return m;
+  };
+  const sa = sys(ma), sb = sys(mb);
+  const system = [];
+  for (const asm of new Set([...sa.keys(), ...sb.keys()])) {
+    const d = systemDelta(sa.get(asm) ?? [], sb.get(asm) ?? []);
+    if (d.typesAdded || d.typesRemoved || d.methodsAdded || d.methodsRemoved) system.push({ assembly: asm, ...d });
+  }
+  // shortcut: duplicate literals compare as a set, a count change needs a multiset
+  const litA = new Set(ma.literals), litB = new Set(mb.literals);
+  const literalsAdded = [...litB].filter(s => !litA.has(s)), literalsRemoved = [...litA].filter(s => !litB.has(s));
+  const cut = list => list.slice(0, cap);
+  const identical = ma.version === mb.version && ![assembliesAdded, assembliesRemoved, assembliesChanged, typesAdded, typesRemoved, repeatedNames, out.methodsAdded, out.methodsRemoved, out.overloadsChanged, movedAssembly, literalsAdded, literalsRemoved, system].some(list => list.length);
+  return {
+    kind: 'il2cpp-metadata', metadataVersion: [ma.version, mb.version], identical,
+    assemblies: { added: cut(assembliesAdded), removed: cut(assembliesRemoved), changed: cut(assembliesChanged) },
+    typesAdded: cut(typesAdded), typesRemoved: cut(typesRemoved), repeatedNames: cut(repeatedNames), methodsAdded: cut(out.methodsAdded), methodsRemoved: cut(out.methodsRemoved), overloadsChanged: cut(out.overloadsChanged), movedAssembly: cut(movedAssembly),
+    stringLiterals: { added: cut(literalsAdded), removed: cut(literalsRemoved) }, system: cut(system),
+    counts: { assembliesAdded: assembliesAdded.length, assembliesRemoved: assembliesRemoved.length, assembliesChanged: assembliesChanged.length, typesAdded: typesAdded.length, typesRemoved: typesRemoved.length, repeatedNames: repeatedNames.length, methodsAdded: out.methodsAdded.length, methodsRemoved: out.methodsRemoved.length, overloadsChanged: out.overloadsChanged.length, movedAssembly: movedAssembly.length, literalsAdded: literalsAdded.length, literalsRemoved: literalsRemoved.length, system: system.length },
+    ...(identical ? {} : { next: 'Method bodies are not in the metadata. Read the native code (GameAssembly.dll / libil2cpp.so / .wasm) with re_binary.' }),
+  };
 }
 
 export async function compare({ a, b, limit: max = 300 } = {}) {
@@ -84,22 +265,42 @@ export async function compare({ a, b, limit: max = 300 } = {}) {
       const fb = mb.get(rel);
       if (!fb) continue;
       if (fa.size !== fb.size) changed.push({ file: rel, sizeA: fa.size, sizeB: fb.size, delta: fb.size - fa.size });
-      else if (fa.size && (await quickHash(fa.abs, fa.size)) !== (await quickHash(fb.abs, fb.size))) changed.push({ file: rel, sizeA: fa.size, sizeB: fb.size, delta: 0 });
+      else if (fa.size && !(await sameRange(fa.abs, 0, fb.abs, 0, fa.size))) changed.push({ file: rel, sizeA: fa.size, sizeB: fb.size, delta: 0 });
     }
     changed.sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta));
-    return { kind: 'folders', a: A, b: Bp, summary: { added: added.length, removed: removed.length, changed: changed.length, unchanged: ma.size - removed.length - changed.length }, added: limit(added, cap), removed: limit(removed, cap), changed: limit(changed, cap) };
+    const metaFile = changed.find(c => c.file.endsWith('global-metadata.dat'));
+    const next = metaFile ? `re_compare {a:${JSON.stringify(ma.get(metaFile.file).abs)}, b:${JSON.stringify(mb.get(metaFile.file).abs)}}` : undefined;
+    return { kind: 'folders', a: A, b: Bp, summary: { added: added.length, removed: removed.length, changed: changed.length, unchanged: ma.size - removed.length - changed.length }, added: limit(added, cap), removed: limit(removed, cap), changed: limit(changed, cap), ...(next ? { next } : {}) };
   }
   if (!sa.isFile() || !sb.isFile()) throw new RPError('INVALID_ARGUMENT', 'Compare two folders or two files.');
   const ka = identify(await readAt(A, 0, 4096)), kb = identify(await readAt(Bp, 0, 4096));
+  let metadataNote;
+  if (ka.id === 'il2cpp-metadata' && kb.id === 'il2cpp-metadata') {
+    try {
+      const [bufA, bufB] = await Promise.all([fs.readFile(A), fs.readFile(Bp)]);
+      return { a: A, b: Bp, ...diffMetadata(parseMetadata(bufA), parseMetadata(bufB), cap) };
+    } catch (e) {
+      if (e?.code !== 'BAD_FORMAT') throw e;
+      metadataNote = e.message;
+    }
+  }
   // Archives / packs
   const arcA = await openArchive(A).catch(() => null), arcB = arcA ? await openArchive(Bp).catch(() => null) : null;
   if (arcA?.entries?.length && arcB?.entries) {
     const ea = new Map(arcA.entries.map(e => [e.path, e])), eb = new Map(arcB.entries.map(e => [e.path, e]));
     const added = [...eb.keys()].filter(k => !ea.has(k)).map(k => ({ path: k, size: eb.get(k).size }));
     const removed = [...ea.keys()].filter(k => !eb.has(k)).map(k => ({ path: k, size: ea.get(k).size }));
-    const changed = [...ea.keys()].filter(k => eb.has(k) && (ea.get(k).size !== eb.get(k).size || (ea.get(k).md5 && eb.get(k).md5 && ea.get(k).md5 !== eb.get(k).md5))).map(k => ({ path: k, sizeA: ea.get(k).size, sizeB: eb.get(k).size, delta: eb.get(k).size - ea.get(k).size }));
+    const changed = [], unverified = [];
+    for (const [k, x] of ea) {
+      const y = eb.get(k);
+      if (!y) continue;
+      const state = await entryState(arcA, x, arcB, y);
+      if (state === 'changed') changed.push({ path: k, sizeA: x.size, sizeB: y.size, delta: (y.size ?? 0) - (x.size ?? 0) });
+      else if (state === 'unverified') unverified.push(k);
+    }
     changed.sort((x, y) => Math.abs(y.delta) - Math.abs(x.delta));
-    return { kind: 'archives', format: [arcA.format, arcB.format], a: A, b: Bp, ...(arcA.godotVersion ? { godotVersion: [arcA.godotVersion, arcB.godotVersion] } : {}), summary: { added: added.length, removed: removed.length, changed: changed.length, entriesA: ea.size, entriesB: eb.size }, added: limit(added, cap), removed: limit(removed, cap), changed: limit(changed, cap) };
+    return { kind: 'archives', format: [arcA.format, arcB.format], a: A, b: Bp, ...(arcA.godotVersion ? { godotVersion: [arcA.godotVersion, arcB.godotVersion] } : {}), summary: { added: added.length, removed: removed.length, changed: changed.length, ...(unverified.length ? { unverified: unverified.length } : {}), entriesA: ea.size, entriesB: eb.size }, added: limit(added, cap), removed: limit(removed, cap), changed: limit(changed, cap),
+      ...(unverified.length ? { unverified: limit(unverified, Math.min(cap, 100)), note: `${unverified.length} entr${unverified.length === 1 ? 'y has' : 'ies have'} the same size in both and this format stores no checksum for them, so their content was not compared: they are neither "changed" nor "unchanged". Extract both archives (re_archive action "extract") and run re_compare on the two folders for a byte-by-byte answer.` } : {}) };
   }
   // Executables
   if (ka.category === 'executable' && kb.category === 'executable') {
@@ -146,7 +347,7 @@ export async function compare({ a, b, limit: max = 300 } = {}) {
       }
     }
   } finally { await fa.close(); await fb.close(); }
-  return { kind: 'bytes', a: A, b: Bp, formats: [ka.name, kb.name], size: [sizeA, sizeB], identical: blocks === 0 && sizeA === sizeB, firstDifference: first, differingBlocks4K: blocks, regions: regions.map(r => ({ start: r.start, end: r.end, length: r.end - r.start })), scannedBytes: scan, hint: first !== null ? `re_probe {file, offset:${first}} on each file shows the bytes around the first difference.` : undefined };
+  return { kind: 'bytes', a: A, b: Bp, formats: [ka.name, kb.name], size: [sizeA, sizeB], identical: blocks === 0 && sizeA === sizeB, firstDifference: first, differingBlocks4K: blocks, regions: regions.map(r => ({ start: r.start, end: r.end, length: r.end - r.start })), scannedBytes: scan, ...(metadataNote ? { note: metadataNote } : {}), hint: first !== null ? `re_probe {file, offset:${first}} on each file shows the bytes around the first difference.` : undefined };
 }
 
 export async function report({ path: dir, out } = {}) {

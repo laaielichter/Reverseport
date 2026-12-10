@@ -437,7 +437,43 @@ export async function verifyInventoryHistory(run, raw, source) {
     )
       .split("\0")
       .filter(Boolean);
-    const product = paths.filter((path) => !allowed.has(path));
+    const versionMarkers = new Map([
+      [".claude-plugin/plugin.json", (version) => `"version": "${version}"`],
+      [
+        "CITATION.cff",
+        (version) => `version: ${version} # x-release-please-version`,
+      ],
+      ["llms-install.md", (version) => `"reverseport@${version}"`],
+    ]);
+    const product = [];
+    for (const path of paths) {
+      if (allowed.has(path)) continue;
+      const marker = versionMarkers.get(path);
+      if (marker) {
+        const targetPackage = JSON.parse(
+          await run("git", ["show", `${inventory.target}:package.json`]),
+        );
+        const previousVersion = targetPackage.version;
+        if (
+          typeof previousVersion === "string" &&
+          valid(previousVersion) === previousVersion
+        ) {
+          const before = await run("git", [
+            "show",
+            `${inventory.target}:${path}`,
+          ]);
+          const after = await run("git", ["show", `${resolved}:${path}`]);
+          if (
+            before.replaceAll(
+              marker(previousVersion),
+              marker(inventory.version),
+            ) === after
+          )
+            continue;
+        }
+      }
+      product.push(path);
+    }
     if (product.length)
       throw new Error(
         `Product changed after notes target; regenerate inventory: ${product.join(", ")}`,

@@ -1,0 +1,92 @@
+{
+  "version": 1,
+  "note": "Bundled rule pack for re_rules. Every string is a published name, magic value or algorithm constant. Protection rules report presence only.",
+  "packs": {
+    "middleware": {
+      "description": "Game middleware and runtime libraries, by exported function names, library file names and file magics.",
+      "rules": [
+        {"name":"fmod","tags":["middleware","audio"],"meta":{"description":"FMOD audio (API names or library file names)."},"strings":{"$a":"FMOD_System_Create","$b":"FMOD_Studio_System_Create","$c":{"text":"fmodstudio","nocase":true},"$d":{"text":"fmod.dll","nocase":true},"$e":"libfmod"}},
+        {"name":"fmod_fsb5_bank","tags":["middleware","audio","file"],"meta":{"description":"FMOD sample bank: the file starts with \"FSB5\"."},"strings":{"$magic":"FSB5"},"condition":"$magic at 0"},
+        {"name":"wwise","tags":["middleware","audio"],"meta":{"description":"Audiokinetic Wwise audio (library and vendor names)."},"strings":{"$a":"AkSoundEngine","$b":"Audiokinetic","$c":"Wwise"}},
+        {"name":"wwise_soundbank","tags":["middleware","audio","file"],"meta":{"description":"Wwise SoundBank (.bnk): the file starts with the \"BKHD\" chunk."},"strings":{"$magic":"BKHD"},"condition":"$magic at 0"},
+        {"name":"wwise_package","tags":["middleware","audio","file"],"meta":{"description":"Wwise file package (.pck): the file starts with \"AKPK\"."},"strings":{"$magic":"AKPK"},"condition":"$magic at 0"},
+        {"name":"bink","tags":["middleware","video"],"meta":{"description":"RAD Bink video (library file names or API names)."},"strings":{"$a":{"text":"binkw32.dll","nocase":true},"$b":{"text":"binkw64.dll","nocase":true},"$c":{"text":"bink2w32.dll","nocase":true},"$d":{"text":"bink2w64.dll","nocase":true},"$e":"BinkOpen","$f":"BinkDoFrame"}},
+        {"name":"bink_video","tags":["middleware","video","file"],"meta":{"description":"Bink video file: starts with \"BIK\" (Bink 1) or \"KB2\" (Bink 2)."},"strings":{},"condition":"(uint16(0) == 0x4942 and uint8(2) == 0x4B) or (uint16(0) == 0x424B and uint8(2) == 0x32)"},
+        {"name":"criware","tags":["middleware","audio","video"],"meta":{"description":"CRIWARE (CRI Middleware) audio/video (vendor string, Unity plugin name or API prefix)."},"strings":{"$a":"CRI Middleware","$b":"cri_ware_unity","$c":"criAtomEx_","$d":"CRIWARE"}},
+        {"name":"criware_file","tags":["middleware","file"],"meta":{"description":"CRIWARE container: starts with \"CRID\" (USM video), \"AFS2\" (AWB audio), \"CPK \" (archive) or \"@UTF\" (table, e.g. ACB)."},"strings":{"$usm":"CRID","$awb":"AFS2","$cpk":"CPK ","$utf":"@UTF"},"condition":"$usm at 0 or $awb at 0 or $cpk at 0 or $utf at 0"},
+        {"name":"steamworks","tags":["middleware","platform"],"meta":{"description":"Steamworks API (steam_api library or its flat API names)."},"strings":{"$a":{"text":"steam_api64.dll","nocase":true},"$b":{"text":"steam_api.dll","nocase":true},"$c":"libsteam_api","$d":"SteamAPI_Init","$e":"SteamAPI_RunCallbacks","$f":"steam_appid.txt"}},
+        {"name":"epic_online_services","tags":["middleware","platform"],"meta":{"description":"Epic Online Services SDK (library names or API names)."},"strings":{"$a":"EOSSDK-Win64-Shipping","$b":"EOSSDK-Win32-Shipping","$c":"libEOSSDK","$d":"EOS_Platform_Create","$e":"EOS_Initialize"}},
+        {"name":"discord_sdk","tags":["middleware","platform"],"meta":{"description":"Discord Game SDK or discord-rpc."},"strings":{"$a":"discord_game_sdk","$b":"DiscordCreate","$c":"Discord_Initialize","$d":"discord-rpc"}},
+        {"name":"physx","tags":["middleware","physics"],"meta":{"description":"NVIDIA PhysX (entry points or library names)."},"strings":{"$a":"PxCreateFoundation","$b":"PxCreatePhysics","$c":"PxCreateBasePhysics","$d":"PhysX3Common","$e":"PhysXCommon","$f":"PhysXCooking","$g":"PhysX3_x64"}},
+        {"name":"havok","tags":["middleware","physics"],"meta":{"description":"Havok (class names kept in type information and packfiles)."},"strings":{"$a":"hkpWorld","$b":"hkBaseSystem","$c":"hkRootLevelContainer"}},
+        {"name":"bullet_physics","tags":["middleware","physics"],"meta":{"description":"Bullet Physics (two or more of its class names)."},"strings":{"$a":"btDiscreteDynamicsWorld","$b":"btCollisionDispatcher","$c":"btRigidBody","$d":"btDbvtBroadphase"},"condition":"2 of them"},
+        {"name":"box2d","tags":["middleware","physics"],"meta":{"description":"Box2D (two or more of its class names)."},"strings":{"$a":"b2World","$b":"b2PolygonShape","$c":"b2ContactListener","$d":"b2Fixture"},"condition":"2 of them"},
+        {"name":"spine","tags":["middleware","animation"],"meta":{"description":"Esoteric Spine 2D animation runtime (spine-c function names or the spine-unity namespace)."},"strings":{"$a":"spSkeleton_create","$b":"spAnimationState_create","$c":"spSkeletonData","$d":"Spine.Unity"}},
+        {"name":"lua","tags":["middleware","scripting"],"meta":{"description":"Lua interpreter (copyright string or C API names)."},"strings":{"$a":"Lua.org, PUC-Rio","$b":"lua_newstate","$c":"luaL_openlibs","$d":"luaL_newstate"}},
+        {"name":"lua_bytecode","tags":["middleware","scripting","file"],"meta":{"description":"Compiled Lua chunk: starts with ESC \"Lua\"."},"strings":{"$sig":{"hex":"1B 4C 75 61"}},"condition":"$sig at 0"},
+        {"name":"luajit","tags":["middleware","scripting"],"meta":{"description":"LuaJIT (version string or its own API names)."},"strings":{"$a":"LuaJIT 2.","$b":"luaJIT_setmode","$c":"luaJIT_BC_"}},
+        {"name":"luajit_bytecode","tags":["middleware","scripting","file"],"meta":{"description":"LuaJIT bytecode: starts with ESC \"LJ\"."},"strings":{"$sig":{"hex":"1B 4C 4A"}},"condition":"$sig at 0"},
+        {"name":"mono","tags":["middleware","scripting","dotnet"],"meta":{"description":"Mono runtime (embedding API names or library names)."},"strings":{"$a":"mono_jit_init","$b":"mono_runtime_invoke","$c":"mono_assembly_load","$d":"mono-2.0-bdwgc","$e":"libmonobdwgc-2.0","$f":"libmonosgen-2.0"}},
+        {"name":"il2cpp","tags":["middleware","scripting","dotnet"],"meta":{"description":"Unity IL2CPP runtime (library names, API names or the metadata file name)."},"strings":{"$a":{"text":"GameAssembly.dll","nocase":true},"$b":"libil2cpp.so","$c":"il2cpp_init","$d":"il2cpp_domain_get","$e":"global-metadata.dat"}},
+        {"name":"il2cpp_metadata","tags":["middleware","dotnet","file"],"meta":{"description":"IL2CPP global-metadata.dat: starts with the magic 0xFAB11BAF (little-endian)."},"strings":{"$magic":{"hex":"AF 1B B1 FA"}},"condition":"$magic at 0"},
+        {"name":"sdl","tags":["middleware","platform"],"meta":{"description":"SDL (API names or library names)."},"strings":{"$a":"SDL_CreateWindow","$b":"SDL_GetError","$c":"SDL_Init","$d":{"text":"SDL2.dll","nocase":true},"$e":{"text":"SDL3.dll","nocase":true},"$f":"libSDL2","$g":"libSDL3"}},
+        {"name":"openal","tags":["middleware","audio"],"meta":{"description":"OpenAL / OpenAL Soft (library names or API names)."},"strings":{"$a":{"text":"OpenAL32.dll","nocase":true},"$b":{"text":"soft_oal.dll","nocase":true},"$c":"alcOpenDevice","$d":"OpenAL Soft","$e":"libopenal"}},
+        {"name":"enet","tags":["middleware","network"],"meta":{"description":"ENet reliable UDP library (API names)."},"strings":{"$a":"enet_host_create","$b":"enet_initialize","$c":"enet_peer_send","$d":"enet_host_service"}},
+        {"name":"photon","tags":["middleware","network"],"meta":{"description":"Exit Games Photon networking (namespaces and assembly names)."},"strings":{"$a":"Photon.Realtime","$b":"Photon.Pun","$c":"PhotonNetwork","$d":"ExitGames.Client.Photon","$e":"Photon3Unity3D"}},
+        {"name":"playfab","tags":["middleware","network","backend"],"meta":{"description":"PlayFab backend SDK (API host or SDK type names)."},"strings":{"$a":"playfabapi.com","$b":"PlayFabClientAPI","$c":"PlayFab.ClientModels","$d":"PlayFabSettings"}}
+      ]
+    },
+    "protection": {
+      "description": "Anti-cheat and DRM markers. Presence only: these rules name what is there and say nothing about how it works.",
+      "rules": [
+        {"name":"easy_anti_cheat","tags":["protection","anticheat"],"meta":{"description":"Easy Anti-Cheat is referenced (name in ASCII or UTF-16)."},"strings":{"$a":{"text":"EasyAntiCheat","nocase":true,"ascii":true,"wide":true}}},
+        {"name":"battleye","tags":["protection","anticheat"],"meta":{"description":"BattlEye is referenced (name, client library or service name)."},"strings":{"$a":{"text":"BattlEye","ascii":true,"wide":true},"$b":"BEClient_x64","$c":"BEClient.dll","$d":{"text":"BEService","fullword":true},"$e":{"text":"BEDaisy","fullword":true}}},
+        {"name":"denuvo_marker","tags":["protection","drm","anticheat"],"meta":{"description":"The name Denuvo appears (ASCII or UTF-16). Protected builds often carry no plain marker, so no match does not mean no Denuvo."},"strings":{"$a":{"text":"Denuvo","nocase":true,"ascii":true,"wide":true}}},
+        {"name":"vmprotect","tags":["protection","protector"],"meta":{"description":"VMProtect: default section names .vmp0/.vmp1 in a PE header, or the VMProtect SDK library name. Section names can be changed by the user of the protector."},"strings":{"$s0":{"hex":"2E 76 6D 70 30 00 00 00"},"$s1":{"hex":"2E 76 6D 70 31 00 00 00"},"$sdk":"VMProtectSDK"},"condition":"(uint16(0) == 0x5A4D and ($s0 in (0..4096) or $s1 in (0..4096))) or $sdk"},
+        {"name":"themida_winlicense","tags":["protection","protector"],"meta":{"description":"Themida / WinLicense: section names .themida or .winlice in a PE header (newer versions; older ones use unnamed sections)."},"strings":{"$t":{"hex":"2E 74 68 65 6D 69 64 61"},"$w":{"hex":"2E 77 69 6E 6C 69 63 65"}},"condition":"uint16(0) == 0x5A4D and ($t in (0..4096) or $w in (0..4096))"},
+        {"name":"steam_drm_stub","tags":["protection","drm"],"meta":{"description":"Steam DRM wrapper (SteamStub): a .bind section in a PE header."},"strings":{"$bind":{"hex":"2E 62 69 6E 64 00 00 00"}},"condition":"uint16(0) == 0x5A4D and $bind in (0..4096)"}
+      ]
+    },
+    "packers": {
+      "description": "Executable packers, by their magic values and section names.",
+      "rules": [
+        {"name":"upx","tags":["packer"],"meta":{"description":"UPX: the \"UPX!\" magic together with UPX0/UPX1 section names or the UPX info string."},"strings":{"$magic":"UPX!","$s0":"UPX0","$s1":"UPX1","$info":"This file is packed with the UPX executable packer"},"condition":"$magic and any of ($s*, $info)"},
+        {"name":"mpress","tags":["packer"],"meta":{"description":"MPRESS: section names .MPRESS1/.MPRESS2 in a PE header."},"strings":{"$a":".MPRESS1","$b":".MPRESS2"},"condition":"uint16(0) == 0x5A4D and ($a in (0..4096) or $b in (0..4096))"},
+        {"name":"aspack","tags":["packer"],"meta":{"description":"ASPack: an .aspack section in a PE header."},"strings":{"$a":{"hex":"2E 61 73 70 61 63 6B 00"}},"condition":"uint16(0) == 0x5A4D and $a in (0..4096)"},
+        {"name":"pecompact","tags":["packer"],"meta":{"description":"PECompact 2: \"PECompact2\" or PEC2 section markers in a PE header."},"strings":{"$a":"PECompact2","$b":"PEC2TO","$c":"PEC2MO"},"condition":"uint16(0) == 0x5A4D and ($a in (0..4096) or $b in (0..4096) or $c in (0..4096))"}
+      ]
+    },
+    "crypto": {
+      "description": "Constants of common algorithms. They show the algorithm is compiled in, not where or how it is used.",
+      "rules": [
+        {"name":"aes_tables","tags":["crypto","cipher"],"meta":{"description":"AES: the first 16 bytes of the S-box or of the inverse S-box."},"strings":{"$sbox":{"hex":"63 7C 77 7B F2 6B 6F C5 30 01 67 2B FE D7 AB 76"},"$inverse":{"hex":"52 09 6A D5 30 36 A5 38 BF 40 A3 9E 81 F3 D7 FB"}}},
+        {"name":"sha256_constants","tags":["crypto","hash"],"meta":{"description":"SHA-256: the first four round constants K (0x428a2f98 …) as a table, little- or big-endian."},"strings":{"$le":{"hex":"98 2F 8A 42 91 44 37 71 CF FB C0 B5 A5 DB B5 E9"},"$be":{"hex":"42 8A 2F 98 71 37 44 91 B5 C0 FB CF E9 B5 DB A5"}}},
+        {"name":"md5_constants","tags":["crypto","hash"],"meta":{"description":"MD5: the first sine constants T (0xd76aa478 …), as a table or as separate immediates."},"strings":{"$table":{"hex":"78 A4 6A D7 56 B7 C7 E8 DB 70 20 24 EE CE BD C1"},"$k1":{"hex":"78 A4 6A D7"},"$k2":{"hex":"56 B7 C7 E8"},"$k3":{"hex":"DB 70 20 24"}},"condition":"$table or all of ($k*)"},
+        {"name":"crc32_table","tags":["crypto","checksum"],"meta":{"description":"CRC-32 (polynomial 0xEDB88320): the start of the lookup table, 00000000 77073096 EE0E612C 990951BA."},"strings":{"$le":{"hex":"00 00 00 00 96 30 07 77 2C 61 0E EE BA 51 09 99"}}},
+        {"name":"chacha_salsa_constant","tags":["crypto","cipher"],"meta":{"description":"ChaCha / Salsa20: the \"expand 32-byte k\" (or 16-byte) constant."},"strings":{"$a":"expand 32-byte k","$b":"expand 16-byte k"}},
+        {"name":"blowfish_p_array","tags":["crypto","cipher"],"meta":{"description":"Blowfish: the start of the P-array (digits of pi, 243F6A88 85A308D3 …), little- or big-endian."},"strings":{"$le":{"hex":"88 6A 3F 24 D3 08 A3 85 2E 8A 19 13 44 73 70 03"},"$be":{"hex":"24 3F 6A 88 85 A3 08 D3 13 19 8A 2E 03 70 73 44"}}},
+        {"name":"zlib","tags":["crypto","compression"],"meta":{"description":"zlib: its deflate or inflate copyright string."},"strings":{"$deflate":" deflate 1.","$inflate":" inflate 1.","$gailly":"Jean-loup Gailly","$adler":"Mark Adler"},"condition":"($deflate and $gailly) or ($inflate and $adler)"}
+      ]
+    },
+    "engines": {
+      "description": "Game engines and app shells, by runtime names and file magics.",
+      "rules": [
+        {"name":"unity","tags":["engine"],"meta":{"description":"Unity player (player library or core module names)."},"strings":{"$a":{"text":"UnityPlayer.dll","nocase":true,"ascii":true,"wide":true},"$b":"libunity.so","$c":"UnityEngine.CoreModule","$d":"UnityEngine.dll"}},
+        {"name":"unity_asset_bundle","tags":["engine","file"],"meta":{"description":"Unity asset bundle: the file starts with \"UnityFS\"."},"strings":{"$magic":"UnityFS"},"condition":"$magic at 0"},
+        {"name":"unreal_engine","tags":["engine"],"meta":{"description":"Unreal Engine (script package paths or build branch names, ASCII or UTF-16)."},"strings":{"$a":{"text":"/Script/CoreUObject","ascii":true,"wide":true},"$b":{"text":"/Script/Engine","ascii":true,"wide":true},"$c":{"text":"++UE4+Release-","ascii":true,"wide":true},"$d":{"text":"++UE5+Release-","ascii":true,"wide":true},"$e":{"text":"UnrealEngine","ascii":true,"wide":true}}},
+        {"name":"unreal_package","tags":["engine","file"],"meta":{"description":"Unreal package (.uasset/.umap): starts with the tag 0x9E2A83C1."},"strings":{},"condition":"uint32(0) == 0x9E2A83C1"},
+        {"name":"godot","tags":["engine"],"meta":{"description":"Godot Engine (engine name, or two of its project and path markers)."},"strings":{"$engine":"Godot Engine","$p1":"project.godot","$p2":"project.binary","$p3":"res://","$p4":"GDScript"},"condition":"$engine or 2 of ($p*)"},
+        {"name":"godot_pack","tags":["engine","file"],"meta":{"description":"Godot pack (.pck): the file starts with \"GDPC\"."},"strings":{"$magic":"GDPC"},"condition":"$magic at 0"},
+        {"name":"gamemaker_data","tags":["engine","file"],"meta":{"description":"GameMaker data file (data.win and friends): \"FORM\" at 0 and the \"GEN8\" chunk at 8."},"strings":{"$form":"FORM","$gen8":"GEN8"},"condition":"$form at 0 and $gen8 at 8"},
+        {"name":"gamemaker_runner","tags":["engine"],"meta":{"description":"GameMaker runner (vendor name, ASCII or UTF-16)."},"strings":{"$a":{"text":"YoYo Games","ascii":true,"wide":true},"$b":{"text":"YoYoGames","ascii":true,"wide":true}}},
+        {"name":"renpy_file","tags":["engine","file"],"meta":{"description":"Ren'Py archive (RPA-3.0 / RPA-2.0) or compiled script (RENPY RPC2)."},"strings":{"$rpa3":"RPA-3.0 ","$rpa2":"RPA-2.0 ","$rpyc":"RENPY RPC2"},"condition":"$rpa3 at 0 or $rpa2 at 0 or $rpyc at 0"},
+        {"name":"renpy","tags":["engine"],"meta":{"description":"Ren'Py runtime (engine name or module paths)."},"strings":{"$a":"Ren'Py","$b":"renpy.exports","$c":"renpy/common"}},
+        {"name":"rpgmaker_archive","tags":["engine","file"],"meta":{"description":"RPG Maker XP/VX/VX Ace encrypted archive: starts with \"RGSSAD\" and a zero byte."},"strings":{"$magic":{"hex":"52 47 53 53 41 44 00"}},"condition":"$magic at 0"},
+        {"name":"rpgmaker_mv_asset","tags":["engine","file"],"meta":{"description":"RPG Maker MV/MZ encrypted asset: starts with \"RPGMV\" and three zero bytes."},"strings":{"$magic":{"hex":"52 50 47 4D 56 00 00 00"}},"condition":"$magic at 0"},
+        {"name":"rpgmaker","tags":["engine"],"meta":{"description":"RPG Maker runtime (RGSS library names or MV/MZ core script names)."},"strings":{"$a":{"text":"RGSS301.dll","nocase":true},"$b":{"text":"RGSS300.dll","nocase":true},"$c":{"text":"RGSS202E.dll","nocase":true},"$d":{"text":"RGSS104E.dll","nocase":true},"$e":"rpg_core.js","$f":"rpg_managers.js","$g":"rmmz_core.js","$h":"rmmz_managers.js"}},
+        {"name":"electron","tags":["engine","shell"],"meta":{"description":"Electron app shell."},"strings":{"$a":"Electron Framework","$b":"electron.asar","$c":"ELECTRON_RUN_AS_NODE","$d":"app.asar"}},
+        {"name":"nwjs","tags":["engine","shell"],"meta":{"description":"NW.js (node-webkit) app shell."},"strings":{"$a":{"text":"nw_elf.dll","nocase":true},"$b":"node-webkit","$c":{"text":"nwjs","fullword":true}}}
+      ]
+    }
+  }
+}

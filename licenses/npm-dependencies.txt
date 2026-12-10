@@ -655,11 +655,11 @@ commander@13.1.0 | runtime | MIT
   Package: https://www.npmjs.com/package/@inquirer/type/v/4.2.0
   Archive: https://registry.npmjs.org/@inquirer/type/-/type-4.2.0.tgz
   Integrity: sha512-2rnHX8RPo4glJYqnFc/v3nQeIhDcjyRRyaT7MGcfL/8xv/8K03SXYoA2tX06WVSKywWOE/ncbG3dtuzLjR5TCQ==
-@isaacs/nonrecursive-glob-match@1.0.3 | runtime | BlueOak-1.0.0
+@isaacs/nonrecursive-glob-match@1.1.0 | runtime | BlueOak-1.0.0
   Lockfile path: node_modules/@isaacs/nonrecursive-glob-match
-  Package: https://www.npmjs.com/package/@isaacs/nonrecursive-glob-match/v/1.0.3
-  Archive: https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/-/nonrecursive-glob-match-1.0.3.tgz
-  Integrity: sha512-SI7kyKHq4XXDRozw+r9GlRZkia1ZkFrpLW98r2IC2Bpr8YkFGE3fvjzmxCG0x78A++69HmDNrDvSMYBZmHGpKA==
+  Package: https://www.npmjs.com/package/@isaacs/nonrecursive-glob-match/v/1.1.0
+  Archive: https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/-/nonrecursive-glob-match-1.1.0.tgz
+  Integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==
 @jridgewell/gen-mapping@0.4.0-beta.0 | development | MIT
   Lockfile path: node_modules/@jridgewell/gen-mapping
   Package: https://www.npmjs.com/package/@jridgewell/gen-mapping/v/0.4.0-beta.0
@@ -2390,11 +2390,11 @@ crc-32@1.2.2 | runtime | Apache-2.0
   Package: https://www.npmjs.com/package/crc-32/v/1.2.2
   Archive: https://registry.npmjs.org/crc-32/-/crc-32-1.2.2.tgz
   Integrity: sha512-ROmzCKrTnOwybPcJApAA6WBWij23HVfGVNKqqrZpuyZOHqK2CwHSvpGuyt/UNNvaIjEd8X5IFGp4Mh+Ie1IHJQ==
-cross-spawn@7.0.6 | runtime | MIT
+cross-spawn@7.1.2 | runtime | MIT
   Lockfile path: node_modules/cross-spawn
-  Package: https://www.npmjs.com/package/cross-spawn/v/7.0.6
-  Archive: https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz
-  Integrity: sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==
+  Package: https://www.npmjs.com/package/cross-spawn/v/7.1.2
+  Archive: https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.2.tgz
+  Integrity: sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==
 css-select@5.2.2 | development | BSD-2-Clause
   Lockfile path: node_modules/css-select
   Package: https://www.npmjs.com/package/css-select/v/5.2.2
@@ -2790,11 +2790,11 @@ github-from-package@0.0.0 | runtime, optional | MIT
   Package: https://www.npmjs.com/package/github-from-package/v/0.0.0
   Archive: https://registry.npmjs.org/github-from-package/-/github-from-package-0.0.0.tgz
   Integrity: sha512-SyHy3T1v2NUXn29OsWdxmK6RwHD+vkj3v8en8AOBZ1wBQ/hCAQ5bAQTD02kW4W9tUp/3Qh6J8r9EvntiyCmOOw==
-glob@14.0.3 | runtime | BlueOak-1.0.0
+glob@14.0.7 | runtime | BlueOak-1.0.0
   Lockfile path: node_modules/glob
-  Package: https://www.npmjs.com/package/glob/v/14.0.3
-  Archive: https://registry.npmjs.org/glob/-/glob-14.0.3.tgz
-  Integrity: sha512-A1vjIwC3qpdCso45Iw127gnp7sPhqgY8lUQhDrArIs+GbmfaaVPFuoyy7WyLT9EPZCRZ7j7aLdwUhQmHWesEow==
+  Package: https://www.npmjs.com/package/glob/v/14.0.7
+  Archive: https://registry.npmjs.org/glob/-/glob-14.0.7.tgz
+  Integrity: sha512-ob8P0VbyEjcLG2ycNYmzYhZj65kkcN5b7tt5moGhTq3rkXtuU8MB+i0GIzPtLnSHVF2DkK4M+nQRojDvsOGVJw==
 gopd@1.2.0 | runtime | MIT
   Lockfile path: node_modules/gopd
   Package: https://www.npmjs.com/package/gopd/v/1.2.0
@@ -3010,11 +3010,11 @@ isexe@2.0.0 | runtime | ISC
   Package: https://www.npmjs.com/package/isexe/v/2.0.0
   Archive: https://registry.npmjs.org/isexe/-/isexe-2.0.0.tgz
   Integrity: sha512-RHxMLp9lnKHGHRng9QFhRCMbYAcVpn69smSGcq3f36xjgVVWThj4qqLbTLlq7Ssj8B+fIQ1EuCEGI2lKsyQeIw==
-isomorphic-git@1.38.7 | runtime | MIT
+isomorphic-git@1.38.8 | runtime | MIT
   Lockfile path: node_modules/isomorphic-git
-  Package: https://www.npmjs.com/package/isomorphic-git/v/1.38.7
-  Archive: https://registry.npmjs.org/isomorphic-git/-/isomorphic-git-1.38.7.tgz
-  Integrity: sha512-2J2rCV7gTgcpscEDT7PjU5shbsKKI10E4RqBlPDI3LmMXDjSKsN2w1jTIKiay14v87sPDfXjJkgp/Rrxc0zlSg==
+  Package: https://www.npmjs.com/package/isomorphic-git/v/1.38.8
+  Archive: https://registry.npmjs.org/isomorphic-git/-/isomorphic-git-1.38.8.tgz
+  Integrity: sha512-bASJmyYijFVKfR0t25G8kqdP9j19IiGB944E1L1yDDIt16aJBd2UjoyeD1/u3pFvxT8KAekE3pxHbDRekrxK7w==
 ignore@5.3.2 | runtime | MIT
   Lockfile path: node_modules/isomorphic-git/node_modules/ignore
   Package: https://www.npmjs.com/package/ignore/v/5.3.2
@@ -3355,11 +3355,11 @@ minimalistic-assert@1.0.1 | development | ISC
   Package: https://www.npmjs.com/package/minimalistic-assert/v/1.0.1
   Archive: https://registry.npmjs.org/minimalistic-assert/-/minimalistic-assert-1.0.1.tgz
   Integrity: sha512-UtJcAD4yEaGtjPezWuO9wC4nwUnVH/8/Im3yEHQP4b67cXlD/Qr9hdITCU1xDbSEXg2XKNaP8jsReV7vQd00/A==
-minimatch@11.0.4 | runtime | BlueOak-1.0.0
+minimatch@11.0.11 | runtime | BlueOak-1.0.0
   Lockfile path: node_modules/minimatch
-  Package: https://www.npmjs.com/package/minimatch/v/11.0.4
-  Archive: https://registry.npmjs.org/minimatch/-/minimatch-11.0.4.tgz
-  Integrity: sha512-/UJ1dEoVQTjPNDh6SGlUo+ueLMmoHTas4q+8yaAR/5t6nLAIiBDJtoYUh20IYleix7ehiQkgczb84PE3uzHkxg==
+  Package: https://www.npmjs.com/package/minimatch/v/11.0.11
+  Archive: https://registry.npmjs.org/minimatch/-/minimatch-11.0.11.tgz
+  Integrity: sha512-GGZfWn3zoRfFgA8C/jQuw2NYC9NRF8T9NpQARab2t1QDZg5zTnfOMtq/1RzIVv0/L5AAdtEZOguGVfQYCws6bQ==
 minimist@1.2.8 | runtime | MIT
   Lockfile path: node_modules/minimist
   Package: https://www.npmjs.com/package/minimist/v/1.2.8
@@ -4700,11 +4700,11 @@ write-file-atomic@7.0.0 | runtime | ISC
   Package: https://www.npmjs.com/package/write-file-atomic/v/7.0.0
   Archive: https://registry.npmjs.org/write-file-atomic/-/write-file-atomic-7.0.0.tgz
   Integrity: sha512-YnlPC6JqnZl6aO4uRc+dx5PHguiR9S6WeoLtpxNT9wIG+BDya7ZNE1q7KOjVgaA73hKhKLpVPgJ5QA9THQ5BRg==
-ws@8.21.0 | runtime | MIT
+ws@8.23.0 | runtime | MIT
   Lockfile path: node_modules/ws
-  Package: https://www.npmjs.com/package/ws/v/8.21.0
-  Archive: https://registry.npmjs.org/ws/-/ws-8.21.0.tgz
-  Integrity: sha512-Vsp28b7DRcimFQvrqu2Wek3z1iYxDCWqHYB8Qsnk/S4RfaCQzPGPyBNuVjJV3cd6UiKtUtp6sNM77gWvzcCH+g==
+  Package: https://www.npmjs.com/package/ws/v/8.23.0
+  Archive: https://registry.npmjs.org/ws/-/ws-8.23.0.tgz
+  Integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==
 xmlbuilder@15.1.1 | runtime | MIT
   Lockfile path: node_modules/xmlbuilder
   Package: https://www.npmjs.com/package/xmlbuilder/v/15.1.1

@@ -21,7 +21,7 @@ export const FORMATS = [
   { id: 'lua-bytecode', name: 'Lua bytecode', category: 'executable', test: (b, o) => at(b, o, [0x1b, 0x4c, 0x75, 0x61]) },
   { id: 'luajit-bytecode', name: 'LuaJIT bytecode', category: 'executable', test: (b, o) => at(b, o, [0x1b, 0x4c, 0x4a]) },
   { id: 'pyc', name: 'Python bytecode (.pyc)', category: 'executable', offsetZeroOnly: true, test: (b, o) => o === 0 && b.length > 16 && b[2] === 0x0d && b[3] === 0x0a && b.readUInt16LE(0) > 3000 && b.readUInt16LE(0) < 4000 },
-  { id: 'godot-pck', name: 'Godot resource pack (GDPC)', category: 'engine', test: (b, o) => str(b, o, 'GDPC') && u32le(b, o + 4) >= 0 && u32le(b, o + 4) <= 3 },
+  { id: 'godot-pck', name: 'Godot resource pack (GDPC)', category: 'engine', test: (b, o) => str(b, o, 'GDPC') && u32le(b, o + 4) >= 0 && u32le(b, o + 4) <= 4 },
   { id: 'godot-resource', name: 'Godot binary resource (RSRC)', category: 'engine', test: (b, o) => str(b, o, 'RSRC') },
   { id: 'godot-resource-compressed', name: 'Godot compressed resource (RSCC)', category: 'engine', test: (b, o) => str(b, o, 'RSCC') },
   { id: 'godot-ctex', name: 'Godot 4 compressed texture (GST2)', category: 'engine', test: (b, o) => str(b, o, 'GST2') },
@@ -30,6 +30,7 @@ export const FORMATS = [
   { id: 'unity-web', name: 'Unity web/raw bundle', category: 'engine', test: (b, o) => str(b, o, 'UnityWeb\0') || str(b, o, 'UnityRaw\0') || str(b, o, 'UnityArchive') },
   { id: 'il2cpp-metadata', name: 'Unity IL2CPP global-metadata', category: 'engine', test: (b, o) => u32le(b, o) === 0xfab11baf },
   { id: 'unreal-asset', name: 'Unreal package (.uasset/.umap)', category: 'engine', test: (b, o) => u32le(b, o) === 0x9e2a83c1 },
+  { id: 'unreal-utoc', name: 'Unreal IoStore table of contents (.utoc)', category: 'engine', test: (b, o) => str(b, o, '-==--==--==--==-') },
   { id: 'gamemaker-data', name: 'GameMaker data (FORM/GEN8)', category: 'engine', test: (b, o) => str(b, o, 'FORM') && str(b, o + 8, 'GEN8') },
   { id: 'swf', name: 'Flash SWF', category: 'engine', offsetZeroOnly: true, test: (b, o) => o === 0 && ['FWS', 'CWS', 'ZWS'].includes(b.toString('latin1', o, o + 3)) && b[o + 3] >= 1 && b[o + 3] <= 60 },
   // Git packfiles also start with PACK, followed by a big-endian version 2 or 3; a Quake PAK has a directory
@@ -41,7 +42,15 @@ export const FORMATS = [
   // XNB: platform letter (w Windows, x Xbox 360, m Windows Phone, plus MonoGame's), then format version 3-5.
   { id: 'xnb', name: 'XNA/MonoGame content (XNB)', category: 'archive', test: (b, o) => str(b, o, 'XNB') && b.length > o + 4 && 'wmxiadXWnMrP5OSGb'.includes(String.fromCharCode(b[o + 3])) && [3, 4, 5].includes(b[o + 4]) },
   { id: 'vpk', name: 'Valve VPK archive', category: 'archive', test: (b, o) => at(b, o, [0x34, 0x12, 0xaa, 0x55]) && [1, 2].includes(u32le(b, o + 4)) },
+  // MPQ: header size (u32 LE) is at least 32. MPQ\x1B is a user-data block in front of the header
+  // (StarCraft II maps and replays); its MPQ header size sits at offset 12 and is also at least 32.
+  { id: 'mpq', name: 'Blizzard MPQ archive', category: 'archive', test: (b, o) => (str(b, o, 'MPQ\x1a') && u32le(b, o + 4) >= 32) || (str(b, o, 'MPQ\x1b') && u32le(b, o + 12) >= 32) },
+  // CPK: most files have '@UTF' at offset 16, but some games mask that table, so do not require it.
+  { id: 'cpk', name: 'CRI CPK archive', category: 'archive', test: (b, o) => str(b, o, 'CPK ') },
+  { id: 'bsa', name: 'Bethesda BSA archive', category: 'archive', test: (b, o) => str(b, o, 'BSA\0') && [103, 104, 105].includes(u32le(b, o + 4)) && u32le(b, o + 8) === 36 },
+  { id: 'ba2', name: 'Bethesda BA2 archive', category: 'archive', test: (b, o) => str(b, o, 'BTDX') && ['GNRL', 'DX10', 'GNMF'].includes(b.toString('latin1', o + 8, o + 12)) },
   { id: 'renpy-rpa', name: "Ren'Py archive (RPA)", category: 'archive', test: (b, o) => str(b, o, 'RPA-3.0 ') || str(b, o, 'RPA-2.0 ') },
+  { id: 'renpy-rpyc', name: "Ren'Py compiled script (RPYC2; re_decode writes it back as .rpy)", category: 'engine', test: (b, o) => str(b, o, 'RENPY RPC2') },
   { id: 'asar', name: 'Electron archive (asar)', category: 'archive', offsetZeroOnly: true, test: (b, o) => o === 0 && u32le(b, 0) === 4 && str(b, 16, '{"files"') },
   { id: 'zip', name: 'ZIP archive (also apk/jar/ipa/docx/nupkg)', category: 'archive', test: (b, o) => at(b, o, [0x50, 0x4b, 3, 4]) || at(b, o, [0x50, 0x4b, 5, 6]) },
   { id: 'gzip', name: 'gzip', category: 'archive', test: (b, o) => at(b, o, [0x1f, 0x8b, 8]) && b[o + 3] < 0x20 },
@@ -51,6 +60,7 @@ export const FORMATS = [
   { id: 'zstd', name: 'Zstandard frame', category: 'archive', test: (b, o) => at(b, o, [0x28, 0xb5, 0x2f, 0xfd]) },
   { id: 'lz4', name: 'LZ4 frame', category: 'archive', test: (b, o) => at(b, o, [0x04, 0x22, 0x4d, 0x18]) },
   { id: 'bzip2', name: 'bzip2', category: 'archive', test: (b, o) => str(b, o, 'BZh') && b[o + 3] >= 0x31 && b[o + 3] <= 0x39 },
+  { id: 'rgssad', name: 'RPG Maker RGSS archive (detection only)', category: 'archive', test: (b, o) => str(b, o, 'RGSSAD\0') && [1, 3].includes(b[o + 7]) },
   { id: 'tar', name: 'tar archive', category: 'archive', test: (b, o) => str(b, o + 257, 'ustar') },
   { id: 'ole', name: 'OLE compound file (msi/doc/xls)', category: 'archive', test: (b, o) => at(b, o, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]) },
   { id: 'sqlite', name: 'SQLite database', category: 'data', test: (b, o) => str(b, o, 'SQLite format 3\0') },
@@ -61,13 +71,18 @@ export const FORMATS = [
   { id: 'webp', name: 'WebP image', category: 'image', test: (b, o) => str(b, o, 'RIFF') && str(b, o + 8, 'WEBP') },
   { id: 'psd', name: 'Photoshop document', category: 'image', test: (b, o) => str(b, o, '8BPS') && b.length > o + 5 && b.readUInt16BE(o + 4) <= 2 },
   { id: 'dds', name: 'DirectDraw Surface texture', category: 'image', test: (b, o) => str(b, o, 'DDS ') && u32le(b, o + 4) === 124 },
-  { id: 'ktx', name: 'KTX texture', category: 'image', test: (b, o) => at(b, o, [0xab, 0x4b, 0x54, 0x58, 0x20]) },
+  { id: 'ktx2', name: 'KTX 2 texture', category: 'image', test: (b, o) => at(b, o, [0xab, 0x4b, 0x54, 0x58, 0x20, 0x32, 0x30, 0xbb, 0x0d, 0x0a, 0x1a, 0x0a]) },
+  { id: 'ktx', name: 'KTX texture', category: 'image', test: (b, o) => at(b, o, [0xab, 0x4b, 0x54, 0x58, 0x20, 0x31, 0x31, 0xbb]) },
+  { id: 'pvr', name: 'PowerVR texture (PVR v3)', category: 'image', test: (b, o) => at(b, o, [0x50, 0x56, 0x52, 0x03]) },
+  { id: 'astc', name: 'ASTC texture', category: 'image', test: (b, o) => at(b, o, [0x13, 0xab, 0xa1, 0x5c]) },
+  { id: 'qoi', name: 'QOI image', category: 'image', test: (b, o) => str(b, o, 'qoif') && u32be(b, o + 4) > 0 && u32be(b, o + 8) > 0 && [3, 4].includes(b[o + 12]) },
   { id: 'exr', name: 'OpenEXR image', category: 'image', test: (b, o) => at(b, o, [0x76, 0x2f, 0x31, 0x01]) },
   { id: 'hdr', name: 'Radiance HDR image', category: 'image', test: (b, o) => str(b, o, '#?RADIANCE') || str(b, o, '#?RGBE') },
   { id: 'bmp', name: 'BMP image', category: 'image', offsetZeroOnly: true, test: (b, o) => o === 0 && str(b, 0, 'BM') && u32le(b, 14) >= 12 && u32le(b, 14) <= 124 },
   { id: 'ico', name: 'Windows icon', category: 'image', offsetZeroOnly: true, test: (b, o) => o === 0 && at(b, 0, [0, 0, 1, 0]) && b.length > 6 && b.readUInt16LE(4) > 0 && b.readUInt16LE(4) < 64 },
   { id: 'wav', name: 'WAVE audio', category: 'audio', test: (b, o) => str(b, o, 'RIFF') && str(b, o + 8, 'WAVE') },
   { id: 'fmod-bank', name: 'FMOD Studio bank', category: 'audio', test: (b, o) => str(b, o, 'RIFF') && str(b, o + 8, 'FEV ') },
+  { id: 'fsb5', name: 'FMOD sound bank (FSB5)', category: 'audio', test: (b, o) => str(b, o, 'FSB5') },
   { id: 'avi', name: 'AVI video', category: 'video', test: (b, o) => str(b, o, 'RIFF') && str(b, o + 8, 'AVI ') },
   { id: 'ogg', name: 'Ogg (Vorbis/Opus/Theora)', category: 'audio', test: (b, o) => str(b, o, 'OggS') && b[o + 4] === 0 },
   { id: 'flac', name: 'FLAC audio', category: 'audio', test: (b, o) => str(b, o, 'fLaC') },
@@ -84,7 +99,42 @@ export const FORMATS = [
   { id: 'woff', name: 'WOFF font', category: 'font', test: (b, o) => str(b, o, 'wOFF') },
   { id: 'woff2', name: 'WOFF2 font', category: 'font', test: (b, o) => str(b, o, 'wOF2') },
   { id: 'ttf', name: 'TrueType font', category: 'font', offsetZeroOnly: true, test: (b, o) => o === 0 && at(b, 0, [0, 1, 0, 0]) && b.length > 12 && b.readUInt16BE(4) > 0 && b.readUInt16BE(4) < 64 },
+  // Compiled shaders and font collections (#137). Kept in one block so parallel
+  // format additions (#73, #108) do not collide with these lines. SPIR-V is a
+  // stream of 32-bit words (Khronos SPIR-V spec §3.1, magic 0x07230203), so the
+  // bytes from the magic must be a multiple of 4; both endiannesses occur.
+  // DXBC is the DirectX container fourcc (same container holds DXIL for SM6).
+  // TTC is the 'ttcf' tag plus a big-endian header version 1.0 or 2.0
+  // (Microsoft OpenType spec, TTC Header). SPIR-V is left out of CARVE: a
+  // 4-byte magic matches too often by chance inside other files.
+  { id: 'spirv', name: 'SPIR-V shader', category: 'executable', test: (b, o) => (u32le(b, o) === 0x07230203 || u32be(b, o) === 0x07230203) && (b.length - o) % 4 === 0 },
+  { id: 'dxbc', name: 'DirectX shader container (DXBC/DXIL)', category: 'executable', test: (b, o) => str(b, o, 'DXBC') },
+  { id: 'ttc', name: 'TrueType collection (.ttc)', category: 'font', test: (b, o) => str(b, o, 'ttcf') && [0x00010000, 0x00020000].includes(u32be(b, o + 4)) },
+  // Mobile package metadata (mobile.mjs). Android chunks start with type (u16), header size (u16) and total size:
+  // RES_XML is type 3 with an 8-byte header, RES_TABLE type 2 with a 12-byte header (AOSP ResourceTypes.h).
+  { id: 'android-axml', name: 'Android binary XML (AndroidManifest.xml, compiled res/*.xml)', category: 'data', offsetZeroOnly: true, test: (b, o) => o === 0 && at(b, 0, [3, 0, 8, 0]) && u32le(b, 4) >= 8 },
+  { id: 'android-arsc', name: 'Android resource table (resources.arsc)', category: 'data', offsetZeroOnly: true, test: (b, o) => o === 0 && at(b, 0, [2, 0, 12, 0]) && u32le(b, 4) >= 12 && u32le(b, 8) >= 1 && u32le(b, 8) < 256 },
+  { id: 'bplist', name: 'Apple binary property list (bplist)', category: 'data', test: (b, o) => str(b, o, 'bplist0') },
 ];
+
+/**
+ * The name of the root element of an XML text, after an optional declaration, comments and a doctype; '' when there is
+ * none. One pass with indexOf: a pattern with a repeated comment group can take very long on a file full of comments.
+ */
+function rootElement(text, caseSensitive = false) {
+  let i = 0;
+  const skipSpace = () => { while (i < text.length && /\s/.test(text[i])) i++; };
+  skipSpace();
+  if (text.startsWith('<?xml', i)) { const end = text.indexOf('?>', i); if (end < 0) return ''; i = end + 2; }
+  for (;;) {
+    skipSpace();
+    if (text.startsWith('<!--', i)) { const end = text.indexOf('-->', i + 4); if (end < 0) return ''; i = end + 3; continue; }
+    if (text.slice(i, i + 9).toUpperCase() === '<!DOCTYPE') { const end = text.indexOf('>', i); if (end < 0) return ''; i = end + 1; continue; }
+    break;
+  }
+  const m = /^<([A-Za-z][\w:.-]*)[\s>/]/.exec(text.slice(i, i + 80));
+  return m ? (caseSensitive ? m[1] : m[1].toLowerCase()) : '';
+}
 
 const TEXT_KINDS = [
   { id: 'godot-scene', name: 'Godot text scene (.tscn)', re: /^\[gd_scene\b/ },
@@ -92,9 +142,17 @@ const TEXT_KINDS = [
   { id: 'godot-project', name: 'Godot project settings', re: /^; Engine configuration file/ },
   { id: 'unity-yaml', name: 'Unity YAML asset (scene/prefab/asset)', re: /^%YAML[^\n]*\n%TAG !u! tag:unity3d\.com/ },
   { id: 'yaml', name: 'YAML', re: /^(%YAML|---\s*\n)/ },
+  // SVG before XML: the root element decides, after an optional XML declaration, comments and a doctype.
+  { id: 'svg', name: 'SVG image', re: { test: t => rootElement(t) === 'svg' } },
+  { id: 'plist-xml', name: 'Apple XML property list', re: { test: t => rootElement(t, true) === 'plist' } },
   { id: 'xml', name: 'XML', re: /^\s*<\?xml/ },
   { id: 'html', name: 'HTML', re: /^\s*<!doctype html|^\s*<html/i },
+  // INI before JSON: both start with "[". A section line holds a bare name (no quotes, commas or brackets, and
+  // not a JSON literal such as [true]) and is followed by nothing, a comment, another section or key=value.
+  { id: 'ini', name: 'INI / config file (also Godot .import, .cfg)', re: /^\s*\[(?!\s*(?:true|false|null)\s*\])(?=[^\]\n]*[A-Za-z_])[^\]\n",[{}]+\][ \t]*(?:[;#][^\n]*)?\r?(?:$|\n\s*(?:$|[;#[]|[^\n=[\]{}",]+=))/ },
   { id: 'json', name: 'JSON', re: /^\s*[[{]/ },
+  // Valve KeyValues: a quoted root key, then an opening brace (appmanifest_*.acf, libraryfolders.vdf).
+  { id: 'vdf', name: 'Valve KeyValues text (VDF / ACF)', re: /^\s*(?:\/\/[^\n]*\n\s*)*"[^"\n]*"\s*(?:\/\/[^\n]*\n\s*)*\{/ },
   { id: 'obj', name: 'Wavefront OBJ (text model)', re: /^(#[^\n]*\n)*\s*(mtllib|o |v -?\d)/m },
   { id: 'shebang-script', name: 'Script (shebang)', re: /^#!/ },
 ];
@@ -120,6 +178,7 @@ const CARVE = [
   ['unityfs', B('UnityFS\0'), 0], ['glb', B('glTF'), 0], ['dds', B('DDS |'), 0], ['fbx', B('Kaydara FBX Binary'), 0],
   ['sqlite', B('SQLite format 3\0'), 0], ['pdf', B('%PDF-'), 0], ['elf', B('\x7fELF'), 0], ['pe', B('MZ'), 0], ['wasm', B('\0asm'), 0],
   ['wwise-bank', B('BKHD'), 0], ['otf', B('OTTO'), 0], ['woff', B('wOFF'), 0], ['woff2', B('wOF2'), 0], ['midi', B('MThd'), 0],
+  ['dxbc', B('DXBC'), 0], ['ttc', B('ttcf'), 0],
   ['bink', B('BIK'), 0], ['psd', B('8BPS'), 0], ['blend', B('BLENDER'), 0], ['7z', Buffer.from([0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]), 0],
   ['xz', Buffer.from([0xfd, 0x37, 0x7a, 0x58, 0x5a, 0]), 0], ['gzip', Buffer.from([0x1f, 0x8b, 8]), 0], ['lua-bytecode', Buffer.from([0x1b, 0x4c, 0x75, 0x61]), 0],
 ];

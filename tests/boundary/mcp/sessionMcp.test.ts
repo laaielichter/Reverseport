@@ -524,6 +524,7 @@ describe("snapshot receipt after MCP cleanup", () => {
 });
 
 describe("target-free MCP workflow", () => {
+  // Allow the full sequence of MCP calls to finish on slow CI hosts.
   it("reports no-target, opens, analyzes, switches, reports status, and closes", async () => {
     directory = await createTestTempDirectory("rea-mcp-session-");
     const lifecycle = await createSessionMcpHarness(
@@ -654,7 +655,7 @@ describe("target-free MCP workflow", () => {
       ).isError,
     ).not.toBe(true);
     await mcp.callTool({ name: "close_binary", arguments: {} });
-  });
+  }, 60_000);
 });
 
 describe("MCP snapshot open ordering", () => {

@@ -2,6 +2,8 @@
 
 ReversePort welcomes focused bug fixes, documentation improvements, tests, and reverse-engineering workflows. For large contract or architecture changes, explain the intended scope and link the relevant issue or design discussion.
 
+Starring the repo is a simple way to keep it in your list and helps others find it, but it is never needed to get an issue, help or a review.
+
 ## Choosing a contribution
 
 Explain the concrete problem, keep related corrections together, and report
@@ -92,8 +94,9 @@ Before requesting maintainer review, the human owner must:
   conclusions and proposed checks accurately; never report an unrun check as
   passing. Follow the [verification requirements](#development-feedback-and-pr-verification)
   for required checks and real-provider coverage.
-- Complete the **Author readiness** declaration in the PR template, explicitly
-  stating that the PR is ready for initial review.
+- State in the PR description that the PR is ready for initial review. The
+  [PR template](.github/pull_request_template.md) has no separate readiness
+  section, so add a short sentence, for example at the end of **Summary**.
 
 Keep the PR description concise and current. Explain the problem, observable
 outcome, approach, and useful evidence; link long logs or put them in optional
@@ -107,24 +110,14 @@ and incomplete checks. Agents preserve the current draft status unless asked to
 change it; missing readiness declarations or later updates do not require a PR
 to become a draft.
 
-Leave the readiness declaration unchecked until the human owner has completed
-it. The declaration records initial readiness; later pushes do not invalidate
-it or require another human sign-off. Keep the PR description and affected
-validation current as work changes. AI agents must leave human declarations to
-the human owner and must not attest to a human review on their behalf.
+Leave the readiness statement out until the human owner has completed the
+steps above. The declaration records initial readiness; later pushes do not
+invalidate it or require another human sign-off. Keep the PR description and
+affected validation current as work changes. AI agents must leave human
+declarations to the human owner and must not attest to a human review on their
+behalf.
 
-The `PR readiness` check reports pending for drafts and requires a named human
-owner and all three template declarations for non-drafts. It checks that the
-declaration is filled, not whether the code or evidence is correct.
-Existing PRs can copy the **Author readiness** section from the current template.
-Open PRs must have distinct head commits because GitHub shares commit statuses.
-
-Maintainers enable merge enforcement after the workflow is merged: run
-`gh workflow run pr-readiness.yml -f pull_request_number=NUMBER` for existing
-open PRs, then add `PR readiness` from GitHub Actions to the branch's required
-status checks alongside its existing checks. Deploy the workflow to each
-protected target branch before requiring it there. The workflow reads PR
-metadata using trusted default-branch code and writes only a commit status.
+Maintainers check the owner and the readiness statement during review.
 
 Maintainers may return a PR to the author or close it when the problem is
 unsupported, validation is missing, or the owner cannot explain the change.
@@ -320,20 +313,29 @@ manual VitePress build and does not publish.
 
 ### Translation corrections
 
-README editions and website editions have separate translation sources:
+Translations are plain Markdown files next to the English page — there is no
+translation catalog. The only translated language so far is Dutch (`nl`):
 
-- Find the language's `readme` path in the
-  [language inventory](website/locales/languages.json) and edit that file.
-  Locale codes and README suffixes can differ. Use the
-  [English README](README.md) to check commands, requirements, and analysis claims.
-- Edit `msgstr` values in `website/locales/<language>/messages.po` for website
-  text. Follow the [website translation guide](website/locales/README.md) for
-  the Python environment, catalog validation, and local preview. Preserve source
-  strings, contexts, placeholders, commands, paths, and recorded evidence.
+- [Dutch README](docs/README.nl.md), linked from the
+  [English README](README.md) ("**English** · [Nederlands](docs/README.nl.md)").
+- [Dutch connect-any-agent guide](docs/connect-any-agent.nl.md), linked from
+  [connect-any-agent](docs/connect-any-agent.md).
+- [Dutch proof-and-memory guide](docs/proof-and-memory.nl.md), linked from
+  [proof-and-memory](docs/proof-and-memory.md).
 
-Before submitting a website translation, run the catalog and website checks in
-that guide. Translated HTML in `website/_site/` is generated; edit the PO catalog
-rather than the generated pages.
+To correct a translation, edit the `<code>.md` file directly and check the
+English page for commands, requirements, and analysis claims. To add a new
+language, add `docs/README.<code>.md` and link it from the English README the
+same way, plus `docs/connect-any-agent.<code>.md` and
+`docs/proof-and-memory.<code>.md` if you want them, each linked from its
+English page. Keep commands, paths, tool names, placeholders, and recorded
+evidence untouched. Before submitting, run `npm run test:port`: it checks the
+tables in the guides (`port/test/docs-counts.test.mjs`).
+
+The open task for a new translation is
+[issue #42](https://github.com/laaielichter/Reverseport/issues/42); the open
+task aligning the Dutch README with the English structure is
+[issue #122](https://github.com/laaielichter/Reverseport/issues/122).
 
 ## Development feedback and PR verification
 

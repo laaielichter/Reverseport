@@ -30,6 +30,8 @@ product pages. The VitePress documentation source is this `docs/` tree.
 
 ## Browser and captured websites
 
+- [Captured API reconstruction and path portability](guides/web/captured-api-reconstruction.md)
+
 - [Website observation with CDP](guides/web/browser-observation.md)
 - [Browser scenario contract](guides/web/browser-scenario-contract.md)
 - [Website runtime source attribution](guides/web/web-runtime.md)
@@ -173,10 +175,15 @@ the exact commit messages and references from the release they describe.
 - [ESP images](esp-image.md)
 - [GameCube DOL analysis through Ghidra](ghidra-dol.md)
 - [PowerPC ELF analysis through Ghidra](ghidra-ppc.md)
+- [Android and iOS packages, property lists and Steam files](android-ios.md)
+- [GameMaker games](gamemaker.md)
 - [Godot PCK archives](godot-pck.md)
+- [Translate a small Godot game](guides/games/translate-a-game.md)
+- [Turn a GDScript file into a C# first draft](gdscript-to-csharp.md)
 - [Static CUDA and HIP code objects](gpu-code-objects.md)
 - [Intel HEX and S-record images](hex-records.md)
 - [IL2CPP metadata](il2cpp-metadata.md)
+- [Injection shield](injection-shield.md)
 - [Static JavaScript route inventory](javascript-route-inventory.md)
 - [Linux kernel modules](kernel-modules.md)
 - [Kuna provider](kuna-provider.md)
@@ -188,8 +195,16 @@ the exact commit messages and references from the release they describe.
 - [PE TLS callbacks and load configuration](pe-load-config.md)
 - [Python packaged applications](python-packaged-applications.md)
 - [CPython pyc inspection](python-pyc.md)
+- [One investigation, start to finish](investigate.md)
+- [An unknown format, from sample files](re-struct.md)
 - [Reconstruction coverage](reconstruction-coverage.md)
+- [Ren'Py games](renpy.md)
 - [Reverse-engineering tool integrations](reverse-engineering-tools.md)
 - [Rust binary dependency metadata](rust-binaries.md)
 - [U-Boot legacy uImage containers](uimage.md)
+- [Find missing Unity references](guides/games/unity-missing-references.md)
 - [UnityFS AssetBundle archives](unityfs.md)
+- [Unreal Engine files](unreal.md)
+
+- [REA upstream assessment](development/rea-upstream-assessment.md)
+- [Portable local tool contracts](specs/agent-environments/portable-tool-contracts/spec.md)

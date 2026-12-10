@@ -109,11 +109,11 @@ tool profile changes. Over HTTP the endpoint answers with JSON only, so a stream
 
 Every agent can reach every tool. What changes is how much is listed up front:
 
-| Profile              | Lists                                                                                  | Tools                            | For                                                |
-| -------------------- | -------------------------------------------------------------------------------------- | -------------------------------- | -------------------------------------------------- |
-| `compact`            | 9 ReversePort tools for recon and porting + 6 engine essentials, one-line descriptions | 19 tools (11 without the engine) | small or older models, small context windows       |
-| `standard` (default) | all 33 ReversePort tools + 20 core engine tools                                        | 57 tools (35 without the engine) | most agents                                        |
-| `full`               | every tool                                                                             | over 200 tools                   | large-context agents whose client allows that many |
+| Profile              | Lists                                                                                   | Tools                            | For                                                |
+| -------------------- | --------------------------------------------------------------------------------------- | -------------------------------- | -------------------------------------------------- |
+| `compact`            | 13 ReversePort tools for recon and porting + 6 engine essentials, one-line descriptions | 23 tools (15 without the engine) | small or older models, small context windows       |
+| `standard` (default) | all 57 ReversePort tools + 20 core engine tools                                         | 81 tools (59 without the engine) | most agents                                        |
+| `full`               | every tool                                                                              | over 200 tools                   | large-context agents whose client allows that many |
 
 The counts include `set_tool_profile` and `run_batch`, and with the engine `engine_tools` and `engine_call`.
 `reverseport tools --profile compact` prints the list itself.

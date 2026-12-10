@@ -13,6 +13,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import net from 'node:net';
 import { isMainModule } from '../src/main-module.mjs';
 
 const MODE = String(process.env.REVERSEPORT_HOOKS ?? 'on').toLowerCase();
@@ -33,11 +34,29 @@ const emit = obj => { process.stdout.write(JSON.stringify(obj)); process.exit(0)
 export const bare = name => TOOL.exec(String(name ?? ''))?.[1] ?? null;
 export const isRuntime = name => RUNTIME_EXACT.has(name) || RUNTIME_PREFIX.some(p => name.startsWith(p));
 
-function isLoopback(value) {
+/** Is the endpoint's host this computer? The host is parsed, never pattern-matched: `127.0.0.1.evil.example` is not. */
+export function isLoopback(value) {
   try {
-    const host = new URL(/^[a-z]+:\/\//i.test(value) ? value : `ws://${value}`).hostname.replace(/^\[|\]$/g, '');
-    return host === 'localhost' || host === '::1' || /^127\./.test(host);
+    const host = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(value) ? value : `ws://${value}`).hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    if (host === 'localhost') return true;
+    const kind = net.isIP(host);
+    if (kind === 4) return host.split('.')[0] === '127'; // 127.0.0.0/8
+    if (kind === 6) { const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(host)?.[1]; return host === '::1' || /^::ffff:7f[0-9a-f]{2}:[0-9a-f]{1,4}$/.test(host) || (!!mapped && net.isIP(mapped) === 4 && mapped.split('.')[0] === '127'); }
+    return false;
   } catch { return false; }
+}
+
+/**
+ * Every tool a call would run: the tool itself, plus the tools wrapped inside it (`engine_call {tool}`,
+ * `run_batch {calls: [{tool}]}`, nested to any depth). The guard judges all of them, not only the outer name.
+ */
+export function calledTools(name, input, depth = 0) {
+  const out = [name];
+  if (!input || typeof input !== 'object' || depth > 8) return out;
+  const inner = call => { if (call && typeof call === 'object' && typeof call.tool === 'string' && call.tool.trim()) out.push(...calledTools(bare(call.tool) ?? call.tool.trim(), call.arguments, depth + 1)); };
+  if (name === 'engine_call') inner(input);
+  if (name === 'run_batch' && Array.isArray(input.calls)) input.calls.slice(0, 500).forEach(inner);
+  return [...new Set(out)];
 }
 
 /** Walk the input once; report endpoint and secret findings with their key paths. */
@@ -59,7 +78,8 @@ export function decide(name, input) {
   const f = findings(input);
   if (f.endpoints.length) return { decision: 'deny', reason: `ReversePort guard: ${f.endpoints.join(', ')} points to another machine. Attach only to a browser or process on this computer (localhost / 127.0.0.1).` };
   if (f.secrets.length) return { decision: 'ask', reason: `ReversePort guard: ${f.secrets.join(', ')} looks like a password, token or key. Check with the user before it is used or saved.` };
-  if (isRuntime(name)) return { decision: 'ask', reason: `ReversePort guard: ${name} runs, attaches to or controls a program instead of only reading it. Confirm the user wants that, on a target they own or may examine.` };
+  const runtime = calledTools(name, input).filter(isRuntime);
+  if (runtime.length) return { decision: 'ask', reason: `ReversePort guard: ${runtime.join(', ')}${runtime.includes(name) ? '' : ` (called through ${name})`} runs, attaches to or controls a program instead of only reading it. Confirm the user wants that, on a target they own or may examine.` };
   return null;
 }
 

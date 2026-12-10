@@ -117,6 +117,8 @@ test('scan does not report non-engine project.json, game.json or project.xml as 
   const fs = await import('node:fs/promises');
   const root = await tempDir();
   const put = async (rel, content) => { await fs.mkdir(path.join(root, path.dirname(rel)), { recursive: true }); await fs.writeFile(path.join(root, rel), content); };
+  await put('null/project.json', 'null');
+  await put('null/game.json', 'null');
   await put('plain/project.json', '{"name":"x","version":"1.0.0"}');
   await put('other-engine/project.json', '{"engine":"cocos2d-x","version":"3.17"}');
   await put('plain/game.json', '{"name":"x","properties":{}}');
@@ -124,6 +126,68 @@ test('scan does not report non-engine project.json, game.json or project.xml as 
   await put('plain/project.xml', '<?xml version="1.0"?>\n<project><name>x</name></project>\n');
   const s = await scanProject({ path: root });
   assert.deepEqual(s.engines.filter(e => ['cocos-creator', 'gdevelop', 'haxe'].includes(e.id)), []);
+});
+
+test('scan: GameMaker builds on Windows, Linux, macOS and Android point at re_archive', async () => {
+  const { tempDir } = await import('./helpers.mjs');
+  const fs = await import('node:fs/promises');
+  for (const dataFile of ['data.win', 'assets/game.unx', 'game.ios', 'assets/game.droid']) {
+    const root = await tempDir();
+    await fs.mkdir(path.join(root, path.dirname(dataFile)), { recursive: true });
+    await fs.writeFile(path.join(root, dataFile), 'x'.repeat(100));
+    const s = await scanProject({ path: root });
+    assert.ok(s.engines.some(e => e.id === 'gamemaker-build'), `${dataFile}: ${JSON.stringify(s.engines)}`);
+    assert.ok(s.next?.startsWith('re_archive') && s.next.includes(dataFile), `${dataFile}: ${s.next}`);
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test("scan: Ren'Py, Electron and Unreal builds point at re_archive, never re_binary", async () => {
+  const { tempDir } = await import('./helpers.mjs');
+  const fs = await import('node:fs/promises');
+  const cases = [
+    ['game/archive.rpa', 're_archive', 'game/archive.rpa'],
+    ['resources/app.asar', 're_archive', 'resources/app.asar'],
+    ['Content/Paks/Game-Windows.pak', 're_archive', 'Content/Paks/Game-Windows.pak'],
+  ];
+  for (const [file, tool, named] of cases) {
+    const root = await tempDir();
+    await fs.mkdir(path.join(root, path.dirname(file)), { recursive: true });
+    await fs.writeFile(path.join(root, file), 'x'.repeat(100));
+    const s = await scanProject({ path: root });
+    assert.ok(s.next?.startsWith(tool) && s.next.includes(named), `${file}: ${s.next}`);
+    assert.ok(!(s.nextSteps ?? []).some(n => n.startsWith('re_binary')), `${file}: no re_binary step: ${JSON.stringify(s.nextSteps)}`);
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
+test('scan: Linux Godot export points re_binary at the executable, never the pack', async () => {
+  const { tempDir } = await import('./helpers.mjs');
+  const fs = await import('node:fs/promises');
+  const root = await tempDir();
+  await fs.writeFile(path.join(root, 'game.pck'), 'x'.repeat(100));
+  await fs.writeFile(path.join(root, 'game.x86_64'), 'x'.repeat(100));
+  const s = await scanProject({ path: root });
+  assert.ok(s.binaries.some(b => b.file === 'game.x86_64'), `x86_64 is a build binary: ${JSON.stringify(s.binaries)}`);
+  assert.ok(s.nextSteps.some(n => n.startsWith('re_archive') && n.includes('game.pck')), s.nextSteps.join('\n'));
+  const binaryStep = s.nextSteps.find(n => n.startsWith('re_binary'));
+  assert.ok(binaryStep?.includes('game.x86_64'), `re_binary names the executable: ${binaryStep}`);
+  assert.ok(!s.nextSteps.some(n => n.startsWith('re_binary') && n.includes('.pck')), 're_binary never names the pack');
+  await fs.rm(root, { recursive: true, force: true });
+});
+
+test('scan: a Wavefront .obj is a model, not a build binary', async () => {
+  const { tempDir } = await import('./helpers.mjs');
+  const fs = await import('node:fs/promises');
+  const root = await tempDir();
+  await fs.mkdir(path.join(root, 'models'), { recursive: true });
+  await fs.writeFile(path.join(root, 'models/ship.obj'), 'o Ship\nv 0 0 0\n');
+  const s = await scanProject({ path: root });
+  assert.equal(s.categories.model?.files, 1, JSON.stringify(s.categories));
+  assert.deepEqual(s.binaries, []);
+  assert.ok(!(s.nextSteps ?? []).some(n => n.startsWith('re_binary')));
+  assert.equal(s.next, undefined);
+  await fs.rm(root, { recursive: true, force: true });
 });
 
 test('scan: in a monorepo the root app wins over nested packages and Android modules', async () => {
@@ -144,4 +208,154 @@ test('scan: in a monorepo the root app wins over nested packages and Android mod
   assert.equal(android.root, 'mobile/modules/shell/android');
   assert.ok(s.engines.some(e => e.id === 'node' && e.details.frameworks.includes('Expo')));
   assert.ok(s.entryPoints.some(e => e.file === 'out/main/index.js'));
+});
+
+test('Zig symbols and graph follow file imports, retaining package externals', async t => {
+  const fs = await import('node:fs/promises');
+  const { tempDir } = await import('./helpers.mjs');
+  const root = await tempDir();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.mkdir(path.join(root, 'src'));
+  await fs.writeFile(path.join(root, 'src/main.zig'), `const std = @import("std");
+const player = @import("player.zig");
+const missing = @import("missing.zig");
+// const fake = @import("fake");
+pub fn main() void {}
+export fn tick() void {}
+inline fn helper() void {}
+const Player = struct {};
+const Mode = enum { play };
+const Value = union { x: u32 };
+const Handle = opaque {};
+`);
+  await fs.writeFile(path.join(root, 'src/player.zig'), 'pub fn update() void {}');
+  const sym = await symbolsTool({ path: path.join(root, 'src/main.zig') });
+  assert.deepEqual(sym.functions.map(f => f.name), ['main', 'tick', 'helper']);
+  assert.deepEqual(sym.classes.map(c => [c.name, c.kind]), [['Player', 'struct'], ['Mode', 'enum'], ['Value', 'union'], ['Handle', 'opaque']]);
+  const graph = await graphTool({ path: root });
+  assert.ok(graph.edges.some(e => e.from === 'src/main.zig' && e.to === 'src/player.zig'));
+  assert.deepEqual(graph.externals.map(e => e.name), ['std']);
+  assert.ok(graph.portOrder.indexOf('src/player.zig') < graph.portOrder.indexOf('src/main.zig'));
+});
+
+test('scan names Rust game libraries and plain crates without matching descriptions', async t => {
+  const fs = await import('node:fs/promises');
+  const { tempDir } = await import('./helpers.mjs');
+  const root = await tempDir();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  for (const id of ['bevy', 'macroquad', 'ggez', 'fyrox', 'notan', 'raylib']) {
+    await fs.writeFile(path.join(root, 'Cargo.toml'), `[package]\nname = "game"\n[dependencies]\n${id} = "0.1"\n`);
+    const scan = await scanProject({ path: root });
+    assert.equal(scan.primary.id, id);
+    assert.deepEqual(scan.engines[0].evidence, ['Cargo.toml']);
+  }
+  await fs.writeFile(path.join(root, 'Cargo.toml'), '[package]\nname = "game"\ndescription = "bevy = ggez"\n[dependencies]\nggez_extra = "1"\n# fyrox = "1"\n');
+  assert.equal((await scanProject({ path: root })).primary.id, 'rust');
+  await fs.writeFile(path.join(root, 'Cargo.toml'), '[workspace]\nmembers = []\n');
+  assert.equal((await scanProject({ path: root })).primary, null);
+  await fs.writeFile(path.join(root, 'Cargo.toml'), '[package]\nname = "game"\n[dependencies.ggez]\nversion = "0.9"\n');
+  assert.equal((await scanProject({ path: root })).primary.id, 'ggez');
+});
+
+test('scan names Go game libraries in require directives, never comments or replace directives', async t => {
+  const fs = await import('node:fs/promises');
+  const { tempDir } = await import('./helpers.mjs');
+  const root = await tempDir();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  for (const [mod, id] of [['github.com/hajimehoshi/ebiten/v2', 'ebitengine'], ['github.com/gen2brain/raylib-go/raylib', 'raylib-go'], ['github.com/gopxl/pixel/v2', 'pixel']]) {
+    for (const directive of [`require ${mod} v2.0.0`, `require (\n ${mod} v2.0.0 // indirect\n)`]) {
+      await fs.writeFile(path.join(root, 'go.mod'), `module example.com/game\n${directive}\n`);
+      const scan = await scanProject({ path: root });
+      assert.ok(scan.engines.some(e => e.id === id));
+      assert.deepEqual(scan.engines.find(e => e.id === id).evidence, ['go.mod']);
+    }
+  }
+  await fs.writeFile(path.join(root, 'go.mod'), 'module example.com/game\n// require github.com/gopxl/pixel v1.0.0\nreplace github.com/gopxl/pixel => ./pixel\nrequire github.com/gopxl/pixel-extra v1.0.0\n');
+  assert.deepEqual((await scanProject({ path: root })).engines.map(e => e.id), ['go']);
+});
+
+test('Dart graph resolves relative and nearest self-package imports, export and part', async t => {
+  const fs = await import('node:fs/promises');
+  const { tempDir } = await import('./helpers.mjs');
+  const root = await tempDir();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const put = async (file, text) => { await fs.mkdir(path.dirname(path.join(root, file)), { recursive: true }); await fs.writeFile(path.join(root, file), text); };
+  await put('pubspec.yaml', 'name: outer\n');
+  await put('app/pubspec.yaml', 'name: game\n');
+  await put('app/lib/main.dart', `import 'src/player.dart';
+import 'package:game/src/enemy.dart';
+import 'package:flame/game.dart';
+import 'dart:async';
+export 'src/shared.dart';
+part 'src/part.dart';
+// import 'fake.dart';
+void main() {}
+Future<void> onLoad() async {}
+class Game {}
+mixin Input {}
+enum Mode { play }
+extension Position on Game {}
+`);
+  for (const name of ['player', 'enemy', 'shared', 'part']) await put(`app/lib/src/${name}.dart`, 'class Entity {}');
+  const sym = await symbolsTool({ path: path.join(root, 'app/lib/main.dart') });
+  assert.deepEqual(sym.functions.map(f => f.name), ['main', 'onLoad']);
+  assert.deepEqual(sym.classes.map(c => c.kind), ['class', 'mixin', 'enum', 'extension']);
+  const g = await graphTool({ path: root });
+  for (const name of ['player', 'enemy', 'shared', 'part']) assert.ok(g.edges.some(e => e.to === `app/lib/src/${name}.dart`));
+  assert.deepEqual(g.externals.map(e => e.name).sort(), ['dart:async', 'flame']);
+});
+
+test('Nim symbols and graph resolve local modules and retain external modules', async t => {
+  const fs = await import('node:fs/promises');
+  const { tempDir } = await import('./helpers.mjs');
+  const root = await tempDir();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.writeFile(path.join(root, 'main.nim'), `import player, std/strutils
+from util import helper
+# import fake
+proc main*() = discard
+func value(): int = 1
+method update(self: Player) = discard
+iterator values(): int = yield 1
+type Player* = ref object
+  hp: int
+`);
+  await fs.writeFile(path.join(root, 'player.nim'), 'proc tick() = discard');
+  await fs.writeFile(path.join(root, 'util.nim'), 'proc helper() = discard');
+  const sym = await symbolsTool({ path: path.join(root, 'main.nim') });
+  assert.deepEqual(sym.functions.map(f => f.name), ['main', 'value', 'update', 'values']);
+  assert.deepEqual(sym.classes.map(c => [c.name, c.kind]), [['Player', 'object']]);
+  const g = await graphTool({ path: root });
+  assert.deepEqual(g.edges.filter(e => e.from === 'main.nim').map(e => e.to).sort(), ['player.nim', 'util.nim']);
+  assert.deepEqual(g.externals.map(e => e.name), ['std/strutils']);
+});
+
+test('legacy RPG Maker projects, exported archives and resource categories stay distinct from MV/MZ', async t => {
+  const fs = await import('node:fs/promises');
+  const { tempDir } = await import('./helpers.mjs');
+  const root = await tempDir();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  for (const [ext, archive, data, id] of [['rxproj', 'rgssad', 'rxdata', 'xp'], ['rvproj', 'rgss2a', 'rvdata', 'vx'], ['rvproj2', 'rgss3a', 'rvdata2', 'vxace']]) {
+    await fs.writeFile(path.join(root, `Game.${ext}`), '');
+    await fs.writeFile(path.join(root, `Scripts.${data}`), 'data');
+    let scan = await scanProject({ path: root });
+    assert.equal(scan.primary.id, `rpgmaker-${id}`);
+    assert.equal(scan.primary.kind, 'project');
+    assert.equal(scan.categories.resource.files, 1);
+    await fs.rm(path.join(root, `Game.${ext}`));
+    await fs.writeFile(path.join(root, `Game.${archive}`), 'RGSSAD');
+    scan = await scanProject({ path: root });
+    assert.equal(scan.primary.id, `rpgmaker-${id}`);
+    assert.equal(scan.primary.kind, 'build');
+    assert.equal(scan.categories['build-binary'].files, 1);
+    await fs.rm(path.join(root, `Game.${archive}`));
+    await fs.rm(path.join(root, `Scripts.${data}`));
+  }
+  await fs.writeFile(path.join(root, 'RPG_RT.ldb'), '');
+  assert.equal((await scanProject({ path: root })).primary, null);
+  await fs.writeFile(path.join(root, 'RPG_RT.lmt'), '');
+  assert.equal((await scanProject({ path: root })).primary.id, 'rpgmaker-2000');
+  await fs.mkdir(path.join(root, 'js'));
+  await fs.writeFile(path.join(root, 'js/rmmz_core.js'), '');
+  assert.ok((await scanProject({ path: root })).engines.some(e => e.id === 'rpgmaker'));
 });

@@ -1,31 +1,105 @@
 // Game-specific containers: Ren'Py RPA, GameMaker data.win (FORM), FMOD Studio banks (RIFF FEV + FSB5),
-// Wwise sound banks (BKHD), Unreal .pak (v1–v11) and Flash SWF. Each reader returns the same shape openArchive
-// uses: { format, entries: [{ path, size, offset, ... }], ...facts }. Entries that are stored in the clear get an
-// offset/size (and optionally a prefix or zlib flag) so archiveTool can extract them; encrypted content is
-// described and never decrypted (project rule).
+// Wwise sound banks (BKHD), Unreal .pak (v1–v11), Quake .pak (PACK), Doom .wad (IWAD/PWAD) and Flash SWF.
+// Each reader returns the same shape openArchive uses: { format, entries: [{ path, size, offset, ... }], ...facts }.
+// Entries that are stored in the clear get an offset/size (and optionally a prefix or zlib flag) so archiveTool
+// can extract them; encrypted content is described and never decrypted (project rule).
 import fs from 'node:fs/promises';
-import zlib from 'node:zlib';
 import path from 'node:path';
-import { RPError, readAt } from './util.mjs';
+import { RPError, readAt, decompress, parsing, gunzipHead } from './util.mjs';
 import { lzmaDecode } from './decompress.mjs';
 
 // ------------------------------------------------------------------------------------------------ Ren'Py RPA
-/** Minimal Python pickle reader for the shapes Ren'Py's index uses (dict of str → list of tuples of int/bytes). */
-export function unpickle(buf) {
+/** A Python object rebuilt from a pickle as plain data: its class path, constructor arguments and state. Nothing is ever called. */
+export class PyObj {
+  constructor(cls, args) { this.$class = cls; if (args !== undefined) this.$args = args; }
+  toString() { return this.$str ?? `<${this.$class}>`; }
+}
+const PY_SKIP_ATTR = k => k === '__proto__' || k[0] === '$' || k === 'toString' || k === 'constructor';
+const pyText = b => { const s = b.toString('utf8'); return s.includes('�') ? b.toString('latin1') : s; };
+const pyInt = v => (v >= -9007199254740991n && v <= 9007199254740991n ? Number(v) : v);
+const PY_LIST_RE = /(^|\.)(RevertableList|list)$/, PY_DICT_RE = /(^|\.)(RevertableDict|dict|OrderedDict|defaultdict)$/, PY_SET_RE = /(^|\.)(RevertableSet|set|frozenset)$/;
+const PY_STR_RE = /(^|\.)PyExpr$/, PY_TUPLE_RE = /^renpy\.lexer\.GroupedLine$/;
+
+/** Builds the stand-in for `cls(*args)` (NEWOBJ / REDUCE on a class): containers stay containers, everything else is a PyObj. */
+function pyNew(cls, args) {
+  if (PY_STR_RE.test(cls)) { const o = new PyObj(cls); const a = Array.isArray(args) ? args : []; o.$str = String(a[0] ?? ''); o.filename = a[1] ?? null; o.linenumber = typeof a[2] === 'number' ? a[2] : null; return o; }
+  if (PY_LIST_RE.test(cls)) return Array.isArray(args?.[0]) ? [...args[0]] : [];
+  if (PY_DICT_RE.test(cls)) { const m = new Map(); if (Array.isArray(args?.[0])) for (const kv of args[0]) if (Array.isArray(kv)) m.set(kv[0], kv[1]); else if (args?.[0] instanceof Map) for (const [k, v] of args[0]) m.set(k, v); return m; }
+  if (PY_SET_RE.test(cls)) return new Set(Array.isArray(args?.[0]) ? args[0] : args?.[0] instanceof Set ? args[0] : []);
+  if (PY_TUPLE_RE.test(cls)) return Array.isArray(args) ? [...args] : [];
+  return new PyObj(cls, args);
+}
+
+/** REDUCE: `callable(*args)` for the handful of constructors pickles of plain data use; anything else is kept as a described PyObj. */
+function pyReduce(fn, args) {
+  const name = fn?.__global__;
+  if (!name) return new PyObj('(not a global)', args);
+  const a = Array.isArray(args) ? args : [];
+  if (/^copy_?reg\._reconstructor$/.test(name)) { // (cls, base, state): old-style object creation
+    const cls = a[0]?.__global__ ?? '(unknown)', base = a[1]?.__global__ ?? '';
+    const o = pyNew(cls, /(^|\.)object$/.test(base) ? [] : [a[2]]);
+    if (o instanceof PyObj && !/(^|\.)object$/.test(base) && typeof a[2] === 'string') o.$str = a[2];
+    return o;
+  }
+  if (/^copy_?reg\.__newobj__$/.test(name)) return pyNew(a[0]?.__global__ ?? '(unknown)', a.slice(1));
+  if (name === '_codecs.encode') return Buffer.from(String(a[0] ?? ''), /utf/i.test(String(a[1])) ? 'utf8' : 'latin1');
+  if (/^(__builtin__|builtins)\.(bytearray|bytes)$/.test(name)) return Buffer.isBuffer(a[0]) ? a[0] : Buffer.from(Array.isArray(a[0]) ? a[0] : String(a[0] ?? ''), 'latin1');
+  if (/^(__builtin__|builtins)\.(str|unicode)$/.test(name)) return String(a[0] ?? '');
+  if (/^(__builtin__|builtins)\.(int|long|float|bool)$/.test(name)) return a[0] ?? 0;
+  if (/^(__builtin__|builtins)\.tuple$/.test(name)) return Array.isArray(a[0]) ? [...a[0]] : [];
+  if (/^(__builtin__|builtins|collections)\./.test(name) && (PY_LIST_RE.test(name) || PY_DICT_RE.test(name) || PY_SET_RE.test(name))) return pyNew(name, a);
+  return pyNew(name, a);
+}
+
+/** BUILD: `obj.__setstate__(state)` or `obj.__dict__.update(state)` as data. */
+function pyBuild(obj, state) {
+  const assign = m => { for (const [k, v] of m) { const key = String(k); if (PY_SKIP_ATTR(key)) (obj.$extra ??= new Map()).set(key, v); else obj[key] = v; } };
+  if (obj instanceof Set) { const src = Array.isArray(state) ? state[0] : state; if (src instanceof Map) for (const k of src.keys()) obj.add(k); else if (src instanceof Set || Array.isArray(src)) for (const k of src) obj.add(k); return; }
+  if (!(obj instanceof PyObj)) return; // a list/dict subclass with instance attributes: the attributes are not part of the data
+  if (state instanceof Map) return assign(state);
+  if (Array.isArray(state) && state.length === 2 && (state[0] === null || state[0] instanceof Map) && (state[1] === null || state[1] instanceof Map)) { if (state[0]) assign(state[0]); if (state[1]) assign(state[1]); return; }
+  obj.$state = state;
+}
+
+/**
+ * Python pickle reader (protocols 0-5), data only: no opcode ever imports or calls anything.
+ * Default mode keeps the shapes Ren'Py's RPA index uses (dicts as plain objects, Python 2 str as bytes).
+ * With { objects: true } it rebuilds object graphs for compiled scripts: dicts are Maps (keys keep their type and order),
+ * Python 2 str is text, sets are Sets, tuples and lists are arrays, and class instances are PyObj values carrying
+ * $class (e.g. "renpy.ast.Say") with their state as properties (or $state when the class has its own __setstate__).
+ * info, when given, receives { protocol, py2Strings (Python 2 str opcodes seen), globals (Set of class paths named) }.
+ */
+export function unpickle(buf, { objects = false, info = null } = {}) {
   const stack = [], memo = new Map();
   let marks = [];
-  let p = 0;
-  const u8 = () => buf[p++], i32 = () => { const v = buf.readInt32LE(p); p += 4; return v; }, u32 = () => { const v = buf.readUInt32LE(p); p += 4; return v; };
-  const bytesN = n => { const b = buf.subarray(p, p + n); p += n; return b; };
+  let p = 0, proto = 0;
+  const need = n => { if (!(n >= 0) || p + n > buf.length) throw new RPError('BAD_FORMAT', 'pickle ended early'); };
+  const u8 = () => { need(1); return buf[p++]; }, i32 = () => { need(4); const v = buf.readInt32LE(p); p += 4; return v; }, u32 = () => { need(4); const v = buf.readUInt32LE(p); p += 4; return v; };
+  const u64 = () => { need(8); const v = Number(buf.readBigUInt64LE(p)); p += 8; return v; };
+  const bytesN = n => { need(n); const b = buf.subarray(p, p + n); p += n; return b; };
+  const line = () => { const e = buf.indexOf(0x0a, p); if (e < 0) throw new RPError('BAD_FORMAT', 'pickle ended early'); const s = buf.toString('latin1', p, e); p = e + 1; return s; };
   const mark = () => { marks.push(stack.length); };
-  const popMark = () => { const i = marks.pop(); const items = stack.splice(i); return items; };
+  const popMark = () => { if (!marks.length) throw new RPError('BAD_FORMAT', 'pickle MARK missing'); return stack.splice(marks.pop()); };
+  const pop = () => { if (!stack.length) throw new RPError('BAD_FORMAT', 'pickle stack empty'); return stack.pop(); };
+  const top = () => { if (!stack.length) throw new RPError('BAD_FORMAT', 'pickle stack empty'); return stack.at(-1); };
+  const long = b => { let v = 0n; for (let i = b.length - 1; i >= 0; i--) v = (v << 8n) | BigInt(b[i]); if (b.length && b[b.length - 1] & 0x80) v -= 1n << BigInt(8 * b.length); return objects ? pyInt(v) : Number(v); };
+  const str2 = b => { if (info) info.py2Strings = true; return objects ? pyText(b) : b; }; // Python 2 str
+  const global = name => { if (info) (info.globals ??= new Set()).add(name); return { __global__: name }; };
+  const newDict = () => (objects ? new Map() : {});
+  const setItem = (d, k, v) => {
+    if (d instanceof Map) d.set(k, v);
+    else if (d instanceof PyObj) (d.$dict ??= new Map()).set(k, v);
+    else if (d && typeof d === 'object' && !Array.isArray(d) && !(d instanceof Set)) { const key = String(k); if (key !== '__proto__') d[key] = v; }
+  };
+  const append = (l, items) => { if (Array.isArray(l)) for (const it of items) l.push(it); else if (l instanceof PyObj) (l.$items ??= []).push(...items); else if (l instanceof Set) for (const it of items) l.add(it); };
+  const escapes = s => s.replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|[0-7]{1,3}|.)/g, (m, e) => (e[0] === 'x' || e[0] === 'u' || e[0] === 'U' ? String.fromCodePoint(parseInt(e.slice(1), 16)) : /^[0-7]/.test(e) ? String.fromCharCode(parseInt(e, 8)) : ({ n: '\n', t: '\t', r: '\r', '\\': '\\', "'": "'", '"': '"' })[e] ?? m));
   for (let guard = 0; guard < 50_000_000; guard++) {
     if (p >= buf.length) throw new RPError('BAD_FORMAT', 'pickle ended early');
     const op = u8();
     switch (op) {
-      case 0x80: p++; break; // PROTO
-      case 0x2e: return stack.pop(); // STOP
-      case 0x7d: stack.push({}); break; // EMPTY_DICT
+      case 0x80: proto = u8(); if (info) info.protocol = proto; break; // PROTO
+      case 0x2e: return pop(); // STOP
+      case 0x7d: stack.push(newDict()); break; // EMPTY_DICT
       case 0x5d: stack.push([]); break; // EMPTY_LIST
       case 0x29: stack.push([]); break; // EMPTY_TUPLE
       case 0x28: mark(); break; // MARK
@@ -33,55 +107,79 @@ export function unpickle(buf) {
       case 0x88: stack.push(true); break; case 0x89: stack.push(false); break;
       case 0x4a: stack.push(i32()); break; // BININT
       case 0x4b: stack.push(u8()); break; // BININT1
-      case 0x4d: { stack.push(buf.readUInt16LE(p)); p += 2; break; } // BININT2
-      case 0x8a: { const n = u8(); const b = bytesN(n); let v = 0n; for (let i = n - 1; i >= 0; i--) v = (v << 8n) | BigInt(b[i]); if (n && b[n - 1] & 0x80) v -= 1n << BigInt(8 * n); stack.push(Number(v)); break; } // LONG1
-      case 0x8b: { const n = u32(); const b = bytesN(n); let v = 0n; for (let i = n - 1; i >= 0; i--) v = (v << 8n) | BigInt(b[i]); stack.push(Number(v)); break; } // LONG4
-      case 0x4c: { const e = buf.indexOf(0x0a, p); stack.push(Number(buf.toString('latin1', p, e).replace(/L$/, ''))); p = e + 1; break; } // LONG
-      case 0x49: { const e = buf.indexOf(0x0a, p); stack.push(Number(buf.toString('latin1', p, e))); p = e + 1; break; } // INT
-      case 0x47: { stack.push(buf.readDoubleBE(p)); p += 8; break; } // BINFLOAT
-      case 0x58: { const n = u32(); stack.push(bytesN(n).toString('utf8')); break; } // BINUNICODE
-      case 0x8c: { const n = u8(); stack.push(bytesN(n).toString('utf8')); break; } // SHORT_BINUNICODE
-      case 0x8d: { const n = Number(buf.readBigUInt64LE(p)); p += 8; stack.push(bytesN(n).toString('utf8')); break; } // BINUNICODE8
-      case 0x54: { const n = u32(); stack.push(bytesN(n)); break; } // BINSTRING (bytes)
-      case 0x55: { const n = u8(); stack.push(bytesN(n)); break; } // SHORT_BINSTRING
-      case 0x42: { const n = u32(); stack.push(bytesN(n)); break; } // BINBYTES
-      case 0x43: { const n = u8(); stack.push(bytesN(n)); break; } // SHORT_BINBYTES
-      case 0x8e: { const n = Number(buf.readBigUInt64LE(p)); p += 8; stack.push(bytesN(n)); break; } // BINBYTES8
-      case 0x53: { const e = buf.indexOf(0x0a, p); const s = buf.toString('latin1', p, e); p = e + 1; stack.push(Buffer.from(s.replace(/^['"]|['"]$/g, ''), 'latin1')); break; } // STRING
-      case 0x56: { const e = buf.indexOf(0x0a, p); stack.push(buf.toString('latin1', p, e)); p = e + 1; break; } // UNICODE
-      case 0x71: memo.set(u8(), stack.at(-1)); break; // BINPUT
-      case 0x72: memo.set(u32(), stack.at(-1)); break; // LONG_BINPUT
-      case 0x94: memo.set(memo.size, stack.at(-1)); break; // MEMOIZE
-      case 0x70: { const e = buf.indexOf(0x0a, p); memo.set(Number(buf.toString('latin1', p, e)), stack.at(-1)); p = e + 1; break; } // PUT
+      case 0x4d: { need(2); stack.push(buf.readUInt16LE(p)); p += 2; break; } // BININT2
+      case 0x8a: stack.push(long(bytesN(u8()))); break; // LONG1
+      case 0x8b: stack.push(long(bytesN(u32()))); break; // LONG4
+      case 0x4c: { const s = line().replace(/L$/, ''); stack.push(objects && /^-?\d+$/.test(s) ? pyInt(BigInt(s)) : Number(s)); break; } // LONG
+      case 0x49: { const s = line(); stack.push(objects && s === '01' ? true : objects && s === '00' ? false : Number(s)); break; } // INT
+      case 0x46: stack.push(Number(line())); break; // FLOAT
+      case 0x47: { need(8); stack.push(buf.readDoubleBE(p)); p += 8; break; } // BINFLOAT
+      case 0x58: stack.push(bytesN(u32()).toString('utf8')); break; // BINUNICODE
+      case 0x8c: stack.push(bytesN(u8()).toString('utf8')); break; // SHORT_BINUNICODE
+      case 0x8d: stack.push(bytesN(u64()).toString('utf8')); break; // BINUNICODE8
+      case 0x54: stack.push(str2(bytesN(u32()))); break; // BINSTRING (Python 2 str)
+      case 0x55: stack.push(str2(bytesN(u8()))); break; // SHORT_BINSTRING
+      case 0x42: stack.push(bytesN(u32())); break; // BINBYTES
+      case 0x43: stack.push(bytesN(u8())); break; // SHORT_BINBYTES
+      case 0x8e: stack.push(bytesN(u64())); break; // BINBYTES8
+      case 0x96: stack.push(Buffer.from(bytesN(u64()))); break; // BYTEARRAY8
+      case 0x53: { const s = line().replace(/^['"]|['"]$/g, ''); stack.push(objects ? pyText(Buffer.from(escapes(s), 'latin1')) : Buffer.from(s, 'latin1')); break; } // STRING
+      case 0x56: { const s = line(); stack.push(objects ? escapes(s) : s); break; } // UNICODE
+      case 0x71: memo.set(u8(), top()); break; // BINPUT
+      case 0x72: memo.set(u32(), top()); break; // LONG_BINPUT
+      case 0x94: memo.set(memo.size, top()); break; // MEMOIZE
+      case 0x70: memo.set(Number(line()), top()); break; // PUT
       case 0x68: stack.push(memo.get(u8())); break; // BINGET
       case 0x6a: stack.push(memo.get(u32())); break; // LONG_BINGET
-      case 0x67: { const e = buf.indexOf(0x0a, p); stack.push(memo.get(Number(buf.toString('latin1', p, e)))); p = e + 1; break; } // GET
+      case 0x67: stack.push(memo.get(Number(line()))); break; // GET
       case 0x74: stack.push(popMark()); break; // TUPLE
-      case 0x85: stack.push([stack.pop()]); break; // TUPLE1
-      case 0x86: { const b = stack.pop(), a = stack.pop(); stack.push([a, b]); break; } // TUPLE2
-      case 0x87: { const c = stack.pop(), b = stack.pop(), a = stack.pop(); stack.push([a, b, c]); break; } // TUPLE3
+      case 0x85: stack.push([pop()]); break; // TUPLE1
+      case 0x86: { const b = pop(), a = pop(); stack.push([a, b]); break; } // TUPLE2
+      case 0x87: { const c = pop(), b = pop(), a = pop(); stack.push([a, b, c]); break; } // TUPLE3
       case 0x6c: stack.push(popMark()); break; // LIST
-      case 0x61: { const v = stack.pop(); stack.at(-1).push(v); break; } // APPEND
-      case 0x65: { const items = popMark(); stack.at(-1).push(...items); break; } // APPENDS
-      case 0x64: { const items = popMark(); const d = {}; for (let i = 0; i < items.length; i += 2) d[String(items[i])] = items[i + 1]; stack.push(d); break; } // DICT
-      case 0x73: { const v = stack.pop(), k = stack.pop(); stack.at(-1)[String(k)] = v; break; } // SETITEM
-      case 0x75: { const items = popMark(); const d = stack.at(-1); for (let i = 0; i < items.length; i += 2) d[String(items[i])] = items[i + 1]; break; } // SETITEMS
-      case 0x30: stack.pop(); break; // POP
+      case 0x61: { const v = pop(); if (objects) append(top(), [v]); else top().push(v); break; } // APPEND
+      case 0x65: { const items = popMark(); if (objects) append(top(), items); else top().push(...items); break; } // APPENDS
+      case 0x64: { const items = popMark(); const d = newDict(); for (let i = 0; i + 1 < items.length; i += 2) setItem(d, items[i], items[i + 1]); stack.push(d); break; } // DICT
+      case 0x73: { const v = pop(), k = pop(); setItem(top(), k, v); break; } // SETITEM
+      case 0x75: { const items = popMark(); const d = top(); for (let i = 0; i + 1 < items.length; i += 2) setItem(d, items[i], items[i + 1]); break; } // SETITEMS
+      case 0x30: pop(); break; // POP
       case 0x31: popMark(); break; // POP_MARK
-      case 0x32: stack.push(stack.at(-1)); break; // DUP
-      case 0x95: p += 8; break; // FRAME
+      case 0x32: stack.push(top()); break; // DUP
+      case 0x95: need(8); p += 8; break; // FRAME
       case 0x8f: stack.push(new Set()); break; // EMPTY_SET
-      case 0x90: { const items = popMark(); for (const it of items) stack.at(-1).add(it); break; } // ADDITEMS
+      case 0x90: { const items = popMark(); append(top(), items); break; } // ADDITEMS
       case 0x91: stack.push(new Set(popMark())); break; // FROZENSET
-      case 0x63: { const e1 = buf.indexOf(0x0a, p); const e2 = buf.indexOf(0x0a, e1 + 1); stack.push({ __global__: `${buf.toString('latin1', p, e1)}.${buf.toString('latin1', e1 + 1, e2)}` }); p = e2 + 1; break; } // GLOBAL
-      case 0x93: { const n = stack.pop(), m = stack.pop(); stack.push({ __global__: `${m}.${n}` }); break; } // STACK_GLOBAL
-      case 0x52: case 0x81: case 0x62: case 0x4f: { const arg = stack.pop(); const cls = stack.pop(); stack.push({ __object__: cls?.__global__ ?? cls, args: arg }); break; } // REDUCE / NEWOBJ / BUILD / OBJ (approximate)
+      case 0x63: { const m = line(), n = line(); stack.push(global(`${m}.${n}`)); break; } // GLOBAL
+      case 0x93: { const n = pop(), m = pop(); stack.push(global(`${m}.${n}`)); break; } // STACK_GLOBAL
+      case 0x82: stack.push({ __global__: `copyreg.extension.${u8()}` }); break; // EXT1: the extension registry is not in the file
+      case 0x83: { need(2); stack.push({ __global__: `copyreg.extension.${buf.readUInt16LE(p)}` }); p += 2; break; } // EXT2
+      case 0x84: stack.push({ __global__: `copyreg.extension.${u32()}` }); break; // EXT4
+      case 0x50: stack.push(objects ? new PyObj('(persistent id)', [line()]) : null); break; // PERSID
+      case 0x51: { const id = pop(); stack.push(objects ? new PyObj('(persistent id)', [id]) : null); break; } // BINPERSID
+      case 0x97: stack.push(null); break; // NEXT_BUFFER (out-of-band data is not in the file)
+      case 0x98: break; // READONLY_BUFFER
+      case 0x52: case 0x81: case 0x62: case 0x4f: case 0x92: case 0x69: { // REDUCE / NEWOBJ / BUILD / OBJ / NEWOBJ_EX / INST
+        if (!objects) { // approximate, enough to skip over such values in an index
+          if (op === 0x4f) { const items = popMark(); stack.push({ __object__: items[0]?.__global__ ?? items[0], args: items.slice(1) }); break; }
+          if (op === 0x69) { const m = line(), n = line(); stack.push({ __object__: `${m}.${n}`, args: popMark() }); break; }
+          if (op === 0x92) pop();
+          const arg = pop(); const cls = pop(); stack.push({ __object__: cls?.__global__ ?? cls, args: arg }); break;
+        }
+        if (op === 0x52) { const args = pop(), fn = pop(); stack.push(pyReduce(fn, args)); }
+        else if (op === 0x81) { const args = pop(), cls = pop(); stack.push(pyNew(cls?.__global__ ?? '(not a global)', args)); }
+        else if (op === 0x92) { const kw = pop(), args = pop(), cls = pop(); const o = pyNew(cls?.__global__ ?? '(not a global)', args); if (o instanceof PyObj && kw instanceof Map && kw.size) o.$kwargs = kw; stack.push(o); }
+        else if (op === 0x4f) { const items = popMark(); stack.push(pyNew(items[0]?.__global__ ?? '(not a global)', items.slice(1))); }
+        else if (op === 0x69) { const m = line(), n = line(); stack.push(pyNew(`${m}.${n}`, popMark())); }
+        else { const state = pop(); pyBuild(top(), state); }
+        break;
+      }
       default: throw new RPError('BAD_FORMAT', `pickle opcode 0x${op.toString(16)} not supported at ${p - 1}`);
     }
   }
   throw new RPError('BAD_FORMAT', 'pickle too long');
 }
 
+const RPA_INDEX_MAX = 256 * 1024 * 1024;
 export async function readRpa(abs, size) {
   const head = await readAt(abs, 0, 64);
   const line = head.toString('latin1', 0, head.indexOf(0x0a) < 0 ? 64 : head.indexOf(0x0a));
@@ -91,7 +189,8 @@ export async function readRpa(abs, size) {
   if (indexOffset <= 0 || indexOffset >= size) throw new RPError('BAD_FORMAT', 'RPA index offset outside the file.');
   const raw = await readAt(abs, indexOffset, size - indexOffset);
   let idx;
-  try { idx = unpickle(zlib.inflateSync(raw)); } catch (e) { throw new RPError('BAD_FORMAT', `RPA index unreadable: ${e.message}`); }
+  const index = decompress('inflate', raw, { max: RPA_INDEX_MAX, what: 'The RPA file index' });
+  try { idx = unpickle(index); } catch (e) { throw new RPError('BAD_FORMAT', `RPA index unreadable: ${e.message}`); }
   const entries = [];
   for (const [name, parts] of Object.entries(idx)) {
     if (!Array.isArray(parts)) continue;
@@ -110,13 +209,15 @@ export async function readRpa(abs, size) {
   }
   entries.sort((a, b) => a.path.localeCompare(b.path));
   const rpyc = entries.filter(e => /\.rpyc$/i.test(e.path)).length, rpy = entries.filter(e => /\.rpy$/i.test(e.path)).length;
-  return { format: 'renpy-rpa', rpaVersion: version, keyed: !!key, entries, renpy: { compiledScripts: rpyc, sourceScripts: rpy, note: rpyc && !rpy ? '.rpyc files are compiled Ren\'Py AST (RPYC2 slots of pickled nodes); the original .rpy source is not inside. Dialogue and menu text can still be pulled with re_strings on extracted .rpyc (string scan) or from the game\'s tl/ folder.' : rpy ? 'source .rpy scripts are inside: extract them and run re_strings/re_graph on the folder.' : 'no scripts in this archive (images/audio/fonts).' } };
+  return { format: 'renpy-rpa', rpaVersion: version, keyed: !!key, entries, renpy: { compiledScripts: rpyc, sourceScripts: rpy, note: rpyc && !rpy ? '.rpyc files are compiled Ren\'Py AST (RPYC2 slots of pickled nodes); the original .rpy source is not inside. Extract them and run re_decode on the folder to get .rpy text back (statements, dialogue, menus, screens and ATL; comments are gone).' : rpy ? 'source .rpy scripts are inside: extract them and run re_strings/re_graph on the folder.' : 'no scripts in this archive (images/audio/fonts).' },
+    ...(rpyc ? { next: `${rpyc} compiled script(s) (.rpyc) inside: extract (action "extract"), then re_decode {path: <the extracted folder>} writes them back as .rpy text.` } : {}) };
 }
 
 // ------------------------------------------------------------------------------------------------ GameMaker data.win
 const GM_CHUNK_NAMES = { GEN8: 'general info', OPTN: 'options', LANG: 'languages', EXTN: 'extensions', SOND: 'sounds', AGRP: 'audio groups', SPRT: 'sprites', BGND: 'backgrounds/tilesets', PATH: 'paths', SCPT: 'scripts', GLOB: 'global init', SHDR: 'shaders', FONT: 'fonts', TMLN: 'timelines', OBJT: 'objects', ROOM: 'rooms', DAFL: 'data files', TPAG: 'texture pages (sprite frames)', CODE: 'GML bytecode', VARI: 'variables', FUNC: 'functions', STRG: 'strings', TXTR: 'texture sheets', AUDO: 'audio data', EMBI: 'embedded images', TGIN: 'texture group info', ACRV: 'animation curves', SEQN: 'sequences', TAGS: 'tags', FEDS: 'filter effects', PSEM: 'particle emitters', PSYS: 'particle systems', UILR: 'UI layers' };
 
-export async function readGameMaker(abs, size) {
+export function readGameMaker(abs, size) { return parsing('the GameMaker data file', () => readGameMakerRaw(abs, size)); }
+async function readGameMakerRaw(abs, size) {
   const head = await readAt(abs, 0, 8);
   if (head.toString('latin1', 0, 4) !== 'FORM') throw new RPError('BAD_FORMAT', 'Not a GameMaker FORM file.');
   const formLen = head.readUInt32LE(4);
@@ -132,7 +233,7 @@ export async function readGameMaker(abs, size) {
     p += 8 + len;
   }
   const strgAt = new Map();
-  const readString = async ptr => { if (!ptr || ptr + 4 > size) return null; if (strgAt.has(ptr)) return strgAt.get(ptr); const b = await readAt(abs, ptr - 4, 4); const n = b.readUInt32LE(0); if (n > 4096) return null; const s = (await readAt(abs, ptr, n)).toString('utf8'); strgAt.set(ptr, s); return s; };
+  const readString = async ptr => { if (ptr < 4 || ptr + 4 > size) return null; if (strgAt.has(ptr)) return strgAt.get(ptr); const b = await readAt(abs, ptr - 4, 4); const n = b.readUInt32LE(0); if (n > 4096) return null; const s = (await readAt(abs, ptr, n)).toString('utf8'); strgAt.set(ptr, s); return s; };
   const listOf = async name => { const c = chunkIndex.get(name); if (!c || c.size < 4) return []; const b = await readAt(abs, c.offset, Math.min(c.size, 4 + 4 * 200000)); const n = b.readUInt32LE(0); const out = []; for (let i = 0; i < Math.min(n, 200000) && 4 + 4 * i + 4 <= b.length; i++) out.push(b.readUInt32LE(4 + 4 * i)); return out; };
   const namesOf = async (chunk, nameOffsetInRecord = 0) => { const ptrs = await listOf(chunk); const names = []; for (const ptr of ptrs.slice(0, 5000)) { if (!ptr || ptr + nameOffsetInRecord + 4 > size) continue; const rec = await readAt(abs, ptr + nameOffsetInRecord, 4); const s = await readString(rec.readUInt32LE(0)); if (s) names.push(s); } return names; };
   const info = {};
@@ -140,11 +241,18 @@ export async function readGameMaker(abs, size) {
   if (gen8) {
     const g = await readAt(abs, gen8.offset, Math.min(gen8.size, 128));
     info.bytecodeVersion = g[1];
-    info.name = await readString(g.readUInt32LE(4));
-    info.displayName = await readString(g.readUInt32LE(0x2c));
-    info.version = `${g.readUInt32LE(0x30)}.${g.readUInt32LE(0x34)}.${g.readUInt32LE(0x38)}.${g.readUInt32LE(0x3c)}`;
-    info.windowSize = [g.readUInt32LE(0x40), g.readUInt32LE(0x44)];
-    info.gameMakerFamily = info.bytecodeVersion >= 17 ? 'GameMaker Studio 2.3+ / GameMaker 2022+' : info.bytecodeVersion >= 15 ? 'GameMaker Studio 2' : 'GameMaker: Studio 1.x';
+    // GEN8 after the flags and bytecode version: file name 0x04, config 0x08, ids, GUID 0x18, name 0x28, version
+    // 0x2c-0x38 (major, minor, release, build), default window 0x3c/0x40, flags, licence, timestamp 0x5c,
+    // display name 0x64 (layout as UndertaleModTool's UndertaleGeneralInfo reads it).
+    const str4 = async at => (at + 4 <= g.length ? readString(g.readUInt32LE(at)) : undefined);
+    info.name = (await str4(0x28)) || (await str4(4));
+    info.displayName = await str4(0x64);
+    if (g.length >= 0x44) {
+      info.version = `${g.readUInt32LE(0x2c)}.${g.readUInt32LE(0x30)}.${g.readUInt32LE(0x34)}.${g.readUInt32LE(0x38)}`;
+      info.windowSize = [g.readUInt32LE(0x3c), g.readUInt32LE(0x40)];
+    }
+    // Bytecode 15 came with GameMaker: Studio 1.4, 16 with its last releases and GameMaker Studio 2, 17 with 2.3.
+    info.gameMakerFamily = info.bytecodeVersion >= 17 ? 'GameMaker Studio 2.3+ / GameMaker 2022+' : info.bytecodeVersion === 16 ? 'GameMaker: Studio 1.4 (late) or GameMaker Studio 2' : info.bytecodeVersion === 15 ? 'GameMaker: Studio 1.4' : 'GameMaker: Studio 1.x';
   }
   const entries = [];
   // Texture sheets: each TXTR record points at an embedded PNG (or QOI/BZ2 in newer runtimes).
@@ -184,21 +292,26 @@ export async function readGameMaker(abs, size) {
   const strg = chunkIndex.get('STRG');
   let stringCount = 0;
   if (strg) stringCount = (await readAt(abs, strg.offset, 4)).readUInt32LE(0);
-  const code = chunkIndex.get('CODE');
-  const codeEntries = code ? (await readAt(abs, code.offset, 4)).readUInt32LE(0) : 0;
+  // Code: a YYC build compiled the GML to native code and ships no CODE chunk (or an empty one).
+  const countOf = async name => { const c = chunkIndex.get(name); return c && c.size >= 4 ? (await readAt(abs, c.offset, 4)).readUInt32LE(0) : 0; };
+  const codeEntries = await countOf('CODE');
+  const yyc = codeEntries === 0;
   return {
-    format: 'gamemaker-data', entries, chunks: chunks.map(c => ({ name: c.name, meaning: c.meaning, size: c.size })), game: info, counts: { strings: stringCount, codeEntries, ...Object.fromEntries(Object.entries(names).map(([k, v]) => [k, v.length])) }, names: Object.fromEntries(Object.entries(names).map(([k, v]) => [k, v.slice(0, 300)])),
-    note: 'Textures and audio are stored in the clear and extract as PNG/QOI and WAV/OGG (names from SOND). GML is VM bytecode in CODE; the strings, object, script and room names above are the map for a rebuild (re_blueprint) — port behaviour from them, not from decompiled code.',
+    format: 'gamemaker-data', entries, chunks: chunks.map(c => ({ name: c.name, meaning: c.meaning, size: c.size })), game: { ...info, ...(yyc ? { yyc: true } : {}) }, ...(yyc ? { yyc: true } : {}), counts: { strings: stringCount, ...Object.fromEntries(Object.entries(names).map(([k, v]) => [k, v.length])), codeEntries, scripts: await countOf('SCPT'), objects: await countOf('OBJT') }, names: Object.fromEntries(Object.entries(names).map(([k, v]) => [k, v.slice(0, 300)])),
+    note: `Textures and audio are stored in the clear and extract as PNG/QOI and WAV/OGG (names from SOND). ${yyc ? 'This is a YYC build: the GML was compiled to native code, so there is no bytecode to read (yyc: true); the strings and the object, script and room names above are what is left of the logic' : `GML is VM bytecode in CODE (${codeEntries} entries): re_decode on this file writes one .gml per script, object event and room creation code (assembly where the decompiler is not sure)`}. The names above are the map for a rebuild (re_blueprint).`,
   };
 }
 
 // ------------------------------------------------------------------------------------------------ FMOD / Wwise
 const FSB_CODECS = { 1: 'PCM8', 2: 'PCM16', 3: 'PCM24', 4: 'PCM32', 5: 'PCMFLOAT', 6: 'GCADPCM', 7: 'IMAADPCM', 8: 'VAG', 9: 'HEVAG', 10: 'XMA', 11: 'MPEG', 12: 'CELT', 13: 'AT9', 14: 'XWMA', 15: 'VORBIS', 16: 'FADPCM', 17: 'OPUS' };
-export async function readFsb5(abs, base, maxLen) {
+export function readFsb5(abs, base, maxLen) { return parsing('the FSB5 sound bank', () => readFsb5Raw(abs, base, maxLen)); }
+async function readFsb5Raw(abs, base, maxLen) {
   const h = await readAt(abs, base, 64);
-  if (h.toString('latin1', 0, 4) !== 'FSB5') return null;
+  if (h.length < 60 || h.toString('latin1', 0, 4) !== 'FSB5') return null;
   const version = h.readUInt32LE(4), numSamples = h.readUInt32LE(8), headersSize = h.readUInt32LE(12), namesSize = h.readUInt32LE(16), dataSize = h.readUInt32LE(20), mode = h.readUInt32LE(24);
   const headerLen = version === 0 ? 64 : 60;
+  const room = Math.min(maxLen, (await fs.stat(abs)).size - base);
+  if (headerLen + headersSize + namesSize > room) throw new RPError('BAD_FORMAT', `FSB5 header says its sample table (${headersSize} bytes) and name table (${namesSize} bytes) are larger than the ${room} bytes there are. The bank is damaged or cut short; get a fresh copy.`);
   const hdr = await readAt(abs, base + headerLen, headersSize);
   const names = namesSize ? await readAt(abs, base + headerLen + headersSize, namesSize) : null;
   const dataBase = base + headerLen + headersSize + namesSize;
@@ -260,7 +373,8 @@ export async function readFmodBank(abs, size) {
 }
 
 const HIRC_TYPES = { 1: 'settings', 2: 'sound', 3: 'action', 4: 'event', 5: 'random/sequence container', 6: 'switch container', 7: 'actor-mixer', 8: 'audio bus', 9: 'blend container', 10: 'music segment', 11: 'music track', 12: 'music switch', 13: 'music playlist', 14: 'attenuation', 15: 'dialogue event', 16: 'fx share set', 17: 'fx custom', 18: 'aux bus', 19: 'lfo', 20: 'envelope', 21: 'audio device', 22: 'time mod' };
-export async function readWwiseBank(abs, size) {
+export function readWwiseBank(abs, size) { return parsing('the Wwise sound bank', () => readWwiseBankRaw(abs, size)); }
+async function readWwiseBankRaw(abs, size) {
   const head = await readAt(abs, 0, 8);
   if (head.toString('latin1', 0, 4) !== 'BKHD') throw new RPError('BAD_FORMAT', 'Not a Wwise sound bank (BKHD).');
   const chunks = [];
@@ -268,6 +382,7 @@ export async function readWwiseBank(abs, size) {
   while (p + 8 <= size) {
     const h = await readAt(abs, p, 8);
     const id = h.toString('latin1', 0, 4), len = h.readUInt32LE(4);
+    if (p + 8 + len > size && (id === 'DIDX' || id === 'BKHD')) throw new RPError('BAD_FORMAT', `Wwise bank chunk ${id} says it is ${len} bytes, but only ${size - p - 8} bytes are left in the file. The bank is damaged or cut short; get a fresh copy.`);
     chunks.push({ id, size: len });
     if (id === 'BKHD') { const b = await readAt(abs, p + 8, Math.min(len, 16)); bankVersion = b.readUInt32LE(0); bankId = b.readUInt32LE(4); }
     if (id === 'DIDX') { const b = await readAt(abs, p + 8, len); for (let q = 0; q + 12 <= b.length; q += 12) didx.push({ id: b.readUInt32LE(q), offset: b.readUInt32LE(q + 4), size: b.readUInt32LE(q + 8) }); }
@@ -290,7 +405,8 @@ export async function readWwiseBank(abs, size) {
 
 // ------------------------------------------------------------------------------------------------ Unreal .pak
 const PAK_MAGIC = Buffer.from([0xe1, 0x12, 0x6f, 0x5a]);
-export async function readUnrealPak(abs, size) {
+export function readUnrealPak(abs, size) { return parsing('the Unreal pak index', () => readUnrealPakRaw(abs, size)); }
+async function readUnrealPakRaw(abs, size) {
   const tailLen = Math.min(size, 1024);
   const tail = await readAt(abs, size - tailLen, tailLen);
   let m = -1;
@@ -320,7 +436,7 @@ export async function readUnrealPak(abs, size) {
     e.size = Number(buf.readBigUInt64LE(q)); q += 8;
     e.compression = ver >= 8 ? buf.readUInt32LE(q) : buf.readUInt32LE(q); q += 4;
     if (ver <= 1) { q += 8; } // timestamp
-    q += 20; // sha1
+    e.sha1 = buf.toString('hex', q, q + 20); q += 20;
     if (ver >= 3) {
       if (e.compression !== 0) { const blocks = buf.readUInt32LE(q); q += 4; e.blocks = []; for (let i = 0; i < blocks; i++) { e.blocks.push({ start: Number(buf.readBigUInt64LE(q)), end: Number(buf.readBigUInt64LE(q + 8)) }); q += 16; } }
       e.encrypted = buf[q] === 1; q += 1;
@@ -391,6 +507,74 @@ export async function readUnrealPak(abs, size) {
   return { ...base, mountPoint, entries, unreal: { uassets, umaps, note: `${uassets} .uasset (${umaps} maps). Cooked .uasset/.uexp hold serialized UObjects, not source: Blueprints are bytecode, C++ is compiled into the game binary. Port from the project (Content/*.uasset in the editor, Source/) when you have it; from a pak, re_binary on the executable plus asset names and this listing give the rebuild map.` }, note: entries.some(e => e.encrypted) ? 'Some entries are AES-encrypted: they are listed, never decrypted.' : entries.some(e => e.compression && !e.extractable) ? 'Oodle/LZ4-compressed entries are listed; only stored and Zlib entries extract here.' : undefined };
 }
 
+// ------------------------------------------------------------------------------------------------ Quake .pak / Doom .wad
+/** Two entries must never share an extraction path: the second (and later) gets a `~2`, `~3` suffix before the extension. */
+function dedupePaths(entries) {
+  const used = new Set();
+  for (const e of entries) {
+    if (!used.has(e.path)) { used.add(e.path); continue; }
+    const dot = e.path.lastIndexOf('.'), slash = e.path.lastIndexOf('/');
+    const hasExt = dot > slash + 1;
+    const base = hasExt ? e.path.slice(0, dot) : e.path, ext = hasExt ? e.path.slice(dot) : '';
+    let n = 2;
+    while (used.has(`${base}~${n}${ext}`)) n++;
+    e.path = `${base}~${n}${ext}`;
+    used.add(e.path);
+  }
+  return entries;
+}
+
+/** Quake PAK: "PACK", directory offset, directory length; each entry is 64 bytes: name (56, NUL-padded), offset, size. */
+export async function readQuakePak(abs, size) {
+  const head = await readAt(abs, 0, 12);
+  if (head.toString('latin1', 0, 4) !== 'PACK') throw new RPError('BAD_FORMAT', 'Not a Quake PAK file.');
+  const dirOffset = head.readUInt32LE(4), dirLength = head.readUInt32LE(8);
+  if (dirLength % 64 !== 0 || dirOffset + dirLength > size) throw new RPError('BAD_FORMAT', 'Quake PAK directory outside the file.');
+  const dir = await readAt(abs, dirOffset, dirLength);
+  const entries = [];
+  for (let p = 0; p + 64 <= dir.length; p += 64) {
+    const name = dir.toString('latin1', p, p + 56).replace(/\0.*$/s, '');
+    const offset = dir.readUInt32LE(p + 56), entrySize = dir.readUInt32LE(p + 60);
+    if (!name) continue;
+    if (offset + entrySize > size) throw new RPError('BAD_FORMAT', `Quake PAK entry ${name} points outside the file.`);
+    entries.push({ path: name, offset, size: entrySize });
+  }
+  return { format: 'quake-pak', entries: dedupePaths(entries) };
+}
+
+// A Doom map is a zero-size marker lump (E1M1, MAP01, …) followed by its lumps; only the standard map lumps
+// belong to the map, so a global lump after the last map (PLAYPAL, COLORMAP, …) ends the map folder.
+const MAP_MARKER = /^(E[1-9]M[1-9]|MAP\d\d)$/i;
+const MAP_LUMPS = new Set(['THINGS', 'LINEDEFS', 'SIDEDEFS', 'VERTEXES', 'SEGS', 'SSECTORS', 'NODES', 'SECTORS', 'REJECT', 'BLOCKMAP', 'BEHAVIOR']);
+
+/** Doom WAD: "IWAD" or "PWAD", lump count, directory offset; each entry is 16 bytes: offset, size, name (8, NUL-padded). */
+export async function readDoomWad(abs, size) {
+  const head = await readAt(abs, 0, 12);
+  const wadType = head.toString('latin1', 0, 4);
+  if (wadType !== 'IWAD' && wadType !== 'PWAD') throw new RPError('BAD_FORMAT', 'Not a Doom WAD file.');
+  const count = head.readUInt32LE(4), dirOffset = head.readUInt32LE(8);
+  if (dirOffset + count * 16 > size) throw new RPError('BAD_FORMAT', 'Doom WAD directory outside the file.');
+  const dir = await readAt(abs, dirOffset, count * 16);
+  const entries = [];
+  let map = null;
+  for (let i = 0; i < count; i++) {
+    const p = i * 16;
+    const offset = dir.readUInt32LE(p), lumpSize = dir.readUInt32LE(p + 4);
+    const name = dir.toString('latin1', p + 8, p + 16).replace(/\0.*$/s, '');
+    if (!name) continue;
+    if (offset + lumpSize > size) throw new RPError('BAD_FORMAT', `Doom WAD lump ${name} points outside the file.`);
+    if (lumpSize === 0 && MAP_MARKER.test(name)) {
+      // The marker is structural: it names the folder the following map lumps extract into. It is not
+      // itself an entry — a file named E1M1 would collide with the E1M1/ folder on extract.
+      map = name;
+      continue;
+    }
+    if (map && !MAP_LUMPS.has(name.toUpperCase())) map = null;
+    entries.push({ path: map ? `${map}/${name}` : name, offset, size: lumpSize });
+  }
+  return { format: 'doom-wad', wadType, entries: dedupePaths(entries) };
+}
+
 // ------------------------------------------------------------------------------------------------ Flash SWF
 const SWF_TAGS = { 0: 'End', 1: 'ShowFrame', 2: 'DefineShape', 4: 'PlaceObject', 5: 'RemoveObject', 6: 'DefineBits', 7: 'DefineButton', 8: 'JPEGTables', 9: 'SetBackgroundColor', 10: 'DefineFont', 11: 'DefineText', 12: 'DoAction', 13: 'DefineFontInfo', 14: 'DefineSound', 15: 'StartSound', 17: 'DefineButtonSound', 18: 'SoundStreamHead', 19: 'SoundStreamBlock', 20: 'DefineBitsLossless', 21: 'DefineBitsJPEG2', 22: 'DefineShape2', 23: 'DefineButtonCxform', 24: 'Protect', 26: 'PlaceObject2', 28: 'RemoveObject2', 32: 'DefineShape3', 33: 'DefineText2', 34: 'DefineButton2', 35: 'DefineBitsJPEG3', 36: 'DefineBitsLossless2', 37: 'DefineEditText', 39: 'DefineSprite', 43: 'FrameLabel', 45: 'SoundStreamHead2', 46: 'DefineMorphShape', 48: 'DefineFont2', 56: 'ExportAssets', 57: 'ImportAssets', 58: 'EnableDebugger', 59: 'DoInitAction', 60: 'DefineVideoStream', 61: 'VideoFrame', 62: 'DefineFontInfo2', 64: 'EnableDebugger2', 65: 'ScriptLimits', 66: 'SetTabIndex', 69: 'FileAttributes', 70: 'PlaceObject3', 71: 'ImportAssets2', 73: 'DefineFontAlignZones', 74: 'CSMTextSettings', 75: 'DefineFont3', 76: 'SymbolClass', 77: 'Metadata', 78: 'DefineScalingGrid', 82: 'DoABC', 83: 'DefineShape4', 84: 'DefineMorphShape2', 86: 'DefineSceneAndFrameLabelData', 87: 'DefineBinaryData', 88: 'DefineFontName', 89: 'StartSound2', 90: 'DefineBitsJPEG4', 91: 'DefineFont4' };
 
@@ -406,19 +590,28 @@ function abcStrings(abc) {
 }
 
 /** The body of a ZWS (LZMA) SWF: "ZWS", version, uncompressed length, compressed length, 5 LZMA property bytes, data. */
+/** Body of a CWS (zlib) SWF. The header's own file length bounds the output; the cap stops a decompression bomb. */
+export function inflateSwfBody(compressed, fileLength) {
+  const declared = fileLength > 8 ? fileLength - 8 : 0;
+  return decompress('inflate', compressed, { max: Math.min(SWF_BODY_MAX, Math.max(declared, 1024 * 1024)), what: 'The compressed SWF body' });
+}
+
 export function swfLzmaBody(whole, fileLength) {
   if (whole.length < 17 || fileLength < 8 || fileLength > 512 * 1024 * 1024) throw new RPError('BAD_FORMAT', 'Bad ZWS (LZMA) SWF header.');
   return lzmaDecode(whole.subarray(12, 17), whole.subarray(17), fileLength - 8, { endMarker: true });
 }
 
-export async function readSwf(abs, size) {
+const SWF_BODY_MAX = 512 * 1024 * 1024;
+export function readSwf(abs, size) { return parsing('the SWF file', () => readSwfRaw(abs, size)); }
+async function readSwfRaw(abs, size) {
   const head = await readAt(abs, 0, 8);
+  if (head.length < 8) throw new RPError('BAD_FORMAT', 'Not a SWF file (shorter than its 8-byte header).');
   const sig = head.toString('latin1', 0, 3);
   if (!['FWS', 'CWS', 'ZWS'].includes(sig)) throw new RPError('BAD_FORMAT', 'Not a SWF file.');
   const version = head[3], fileLength = head.readUInt32LE(4);
   let body;
   if (sig === 'FWS') body = await readAt(abs, 8, Math.min(size - 8, 256 * 1024 * 1024));
-  else if (sig === 'CWS') { try { body = zlib.inflateSync(await readAt(abs, 8, size - 8)); } catch { throw new RPError('BAD_FORMAT', 'SWF zlib body did not inflate.'); } }
+  else if (sig === 'CWS') body = inflateSwfBody(await readAt(abs, 8, size - 8), fileLength);
   else body = swfLzmaBody(await readAt(abs, 0, size), fileLength);
   // Header: RECT (nbits), frame rate (fixed 8.8), frame count.
   let p = 0;
@@ -458,16 +651,29 @@ export async function readSwf(abs, size) {
 
 // ------------------------------------------------------------------------------------------------ web exports
 /** Unity WebGL Build/*.data (UnityWebData1.0), also gzip/brotli-compressed (.data.gz, .data.br, .unityweb). */
-export async function readUnityWebData(abs) {
+const UNITY_WEB_MAX = 2047 * 1024 * 1024;
+export const isUnityWebData = buf => buf.subarray(0, 16).toString('latin1').startsWith('UnityWebData');
+export function readUnityWebData(abs) { return parsing('the Unity WebGL data file', () => readUnityWebDataRaw(abs)); }
+async function readUnityWebDataRaw(abs) {
+  const { size } = await fs.stat(abs);
+  if (size > UNITY_WEB_MAX) throw new RPError('TOO_LARGE', `This file is ${Math.round(size / 1048576)} MiB, over the ${Math.round(UNITY_WEB_MAX / 1048576)} MiB that is read into memory.`);
   let buf = await fs.readFile(abs);
   const layers = [];
-  if (buf[0] === 0x1f && buf[1] === 0x8b) { buf = zlib.gunzipSync(buf); layers.push('gzip'); }
-  else if (!buf.subarray(0, 16).toString('latin1').startsWith('UnityWebData')) { try { const b = zlib.brotliDecompressSync(buf); if (b.subarray(0, 16).toString('latin1').startsWith('UnityWebData')) { buf = b; layers.push('brotli'); } } catch { /* not brotli */ } }
-  if (!buf.subarray(0, 16).toString('latin1').startsWith('UnityWebData')) throw new RPError('BAD_FORMAT', 'Not a Unity WebGL data file (UnityWebData1.0).');
+  if (buf[0] === 0x1f && buf[1] === 0x8b) {
+    // Only a gzip whose first bytes are UnityWebData is unpacked in full: any other gzip is not ours to inflate.
+    if (!isUnityWebData(await gunzipHead(abs, 16))) throw new RPError('BAD_FORMAT', 'Not a Unity WebGL data file (UnityWebData1.0).');
+    buf = decompress('gunzip', buf, { max: UNITY_WEB_MAX, what: 'The gzip-compressed Unity WebGL data' }); layers.push('gzip');
+  } else if (!isUnityWebData(buf)) {
+    let b = null;
+    try { b = decompress('brotli', buf, { max: UNITY_WEB_MAX, what: 'The brotli-compressed Unity WebGL data' }); } catch (e) { if (e.code === 'TOO_LARGE') throw e; /* not brotli */ }
+    if (b && isUnityWebData(b)) { buf = b; layers.push('brotli'); }
+  }
+  if (!isUnityWebData(buf)) throw new RPError('BAD_FORMAT', 'Not a Unity WebGL data file (UnityWebData1.0).');
   const headerEnd = buf.indexOf(0, 0) + 1;
   const headerSize = buf.readUInt32LE(headerEnd);
   let p = headerEnd + 4;
   const entries = [];
+  if (headerSize > buf.length) throw new RPError('BAD_FORMAT', `Unity WebGL data header says its file table is ${headerSize} bytes, but the data is ${buf.length} bytes. The file is damaged or cut short.`);
   while (p < headerSize) {
     const offset = buf.readUInt32LE(p), size = buf.readUInt32LE(p + 4), nl = buf.readUInt32LE(p + 8);
     const name = buf.toString('utf8', p + 12, p + 12 + nl);

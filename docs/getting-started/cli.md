@@ -13,8 +13,13 @@ Everything the agent can do, you can do from the shell. Results are JSON.
 ```bash
 reverseport scan ./MyGame                        # engine, languages, entry points
 reverseport lookup "Some Game"                   # no files: engine, stack, structure, remakes
-reverseport binary ./Build/Game.exe              # sections, imports, .NET types, strings, hints
+reverseport binary ./Build/Game.exe              # sections, imports, strings; packer, installer, compiler; capabilities
 reverseport archive ./Build/Game.pck --action extract --match "*.gd"
+reverseport archive ./game.apk                   # also .ipa: the manifest or Info.plist summary comes with the list
+reverseport decode ./extracted                   # Godot export, Ren'Py .rpyc or GameMaker data.win back to text
+reverseport unreal ./Content/SM_Crate.uasset     # Unreal .uasset/.umap, .utoc, .locres, GVAS .sav
+reverseport struct ./saves "*.sav"               # an unknown format from 2 to 32 sample files
+reverseport save ./slot1.sav ./slot2.sav         # layers, fields, checksums; diff of two saves
 reverseport diff ./Build-43 ./Build-44           # what changed between builds
 reverseport analyze /Applications/Notes.app      # deep analysis: open and summarize a binary/app
 reverseport decompile /path/to/binary 0x1000      # pseudocode (Ghidra, Hopper or IDA)
@@ -29,14 +34,69 @@ reverseport help                                 # overview · reverseport port 
 Install the command for regular use with `npm install --global reverseport`, or run any of these through
 `npx reverseport@latest …`. In a checkout, use `./bin/reverseport.mjs`.
 
+### Formats and unknown data
+
+`reverseport port help` lists every command of ReversePort's own engine, and `reverseport describe <tool>` prints
+one tool's full schema. Options are the tool's arguments: `--key value`, with a dot for nested ones
+(`--strings.match "*.dll"`).
+
+| Command                                        | Tool              | Options                                                                                                                                                                                   |
+| ---------------------------------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `struct <folder> [match]`                      | `re_struct`       | `--files a.sav,b.sav` instead of a folder; `--maxKB N` KiB of each sample to read (default 1024)                                                                                          |
+| `unreal <file>` (alias `uasset`)               | `re_unreal`       | `--match` names, paths or keys; `--limit N` entries per list (default 50)                                                                                                                 |
+| `decode <folder\|file>`                        | `re_decode`       | `--out <folder>`; `--limit N`; `--keys '["MENU_START"]'` candidate keys for `.translation` files; GameMaker: `--match <name>` and `--asm` (also write GML assembly for every entry)       |
+| `archive <file>`                               | `re_archive`      | `--action extract`, `--match`, `--limit`, `--out`; `.apk`/`.ipa`: `--manifest` adds the decoded manifest or the whole `Info.plist`; `.apk`: `--resource-strings N` lists string resources |
+| `binary <file>`                                | `re_binary`       | `--strings.match`, `--strings.limit`, `--names.match`; `--resources.strings true` also lists the PE string tables, `--resources.limit N`                                                  |
+| `save <file> [other]`                          | `re_save`         | A second file diffs two saves; `--action schema` writes a JSON schema and data classes. Reads GVAS, Apple property lists and Steam VDF/ACF too                                            |
+| `sourcemap <file\|folder>`                     | `re_sourcemap`    | `--out <folder>`; `--write false` only lists; `--include-dependencies` also writes `node_modules` sources; `--locate.line N --locate.column N` names the original position                |
+| `secrets <path>`                               | `re_secrets`      | `--kinds url,jwt,aws_access_key`; `--match`; `--reveal` shows credential values in full (default: redacted)                                                                               |
+| `rules <path>` (alias `yara`)                  | `re_rules`        | `--action list` shows the rules, `--action check --rules my.yar` validates yours; `--packs middleware,packers`; `--tags audio`                                                            |
+| `investigate <path>`                           | `re_investigate`  | `--goal port --to godot`; `--max-steps 30`; `--id <id> --action findings --kind engine`; `--action status`, `step`, `note`, `report`, `list`                                              |
+| `sbom <path>`                                  | `re_sbom`         | `--format cyclonedx` also writes a CycloneDX 1.5 file; `--out <folder>`; `--match`                                                                                                        |
+| `wasm <file>`                                  | `re_wasm`         | `--action functions\|disassemble\|calls\|data`; `--function <index or name>`; `--write` or `--out <folder>` writes the listing                                                            |
+| `wire <file>` (alias `protobuf`)               | `re_wire`         | `--hex` or `--base64` instead of a file; `--format protobuf\|msgpack\|cbor\|bson\|descriptors`; `--offset`, `--length`, `--depth`; `--write`                                              |
+| `sqlite <file> [table]`                        | `re_sqlite`       | `--action rows --table users`; `--columns id,name`; `--where.column name --where.op contains --where.value ann`; `--action search --match text`                                           |
+| `python <file>` (aliases `pyinstaller`, `pyc`) | `re_python`       | `--action extract --out <folder>`; `--action code --entry <script or module>`; `--match`                                                                                                  |
+| `lua <file>` (alias `luac`)                    | `re_lua`          | `--action functions\|strings\|disassemble`; `--function 0/1`; `--out <folder>` writes the full listing                                                                                    |
+| `gosym <file>`                                 | `re_gosym`        | `--action functions\|packages\|modules`; `--match main.`                                                                                                                                  |
+| `classes <file>` (aliases `rtti`, `demangle`)  | `re_classes`      | `--action classes\|demangle`; `--match`; `--names _ZN3foo3barEv` demangles names without a file                                                                                           |
+| `addressables <path>`                          | `re_addressables` | `--kind assets\|bundles\|labels\|providers`; `--match`                                                                                                                                    |
+| `material <path> [out]` (alias `materials`)    | `port_material`   | `--write false` only reports; `--limit N`                                                                                                                                                 |
+
+```bash
+reverseport struct --files slot1.sav,slot2.sav,slot3.sav   # fields with evidence, record columns, a Kaitai .ksy draft
+reverseport decode ./data.win --match obj_player --asm     # GameMaker: only the player's events, with assembly
+reverseport archive ./game.apk --manifest --resource-strings 50
+reverseport unreal ./Game.locres --match Menu
+reverseport sourcemap ./dist                               # the original sources of a web bundle, from its source maps
+reverseport secrets ./Build --kinds url,jwt                # endpoints and tokens; credential values stay redacted
+reverseport sqlite ./save.db users --action rows --where.column name --where.op contains --where.value ann
+reverseport wire --hex 0a03616263                          # protobuf, MessagePack, CBOR or BSON without a schema
+reverseport gosym ./server --action functions --match main.
+```
+
+Each has a page with a real result: [unknown formats from samples](../re-struct.md), [Ren'Py](../renpy.md),
+[GameMaker](../gamemaker.md), [Unreal](../unreal.md), [Android and iOS](../android-ios.md) and
+[Godot exports](../godot-pck.md#back-to-an-editable-project).
+
+Every result is checked by the [injection shield](../injection-shield.md); `REVERSEPORT_SHIELD=off` turns it off.
+
 ## Run a command
 
-After [installing ReversePort](installation.md), use `rea`. You can also run a command
+After [installing ReversePort](installation.md), use `reverseport`. You can also run a command
 without a global installation:
 
 ```bash
 npx -y reverseport@latest analyze-javascript-application /absolute/path/to/app --json
 ```
+
+The `rea` spelling still appears in this guide where it is part of a wire or file
+format rather than the command name: the `$rea` JSON Lines envelope key, the
+`rea_timings` stderr record, the `rea-invocation` limit scope, the
+`rea-delimited-v1` CSV/TSV metadata marker, and `REA_*` environment variables.
+Those names are part of the output and configuration contracts, so they keep the
+old spelling. The package also still installs `rea` as a command alias, but this
+guide uses `reverseport` throughout.
 
 Use an extracted application directory or an ASAR as the target. Static
 JavaScript analysis returns the application graph and Evidence directly.
@@ -196,7 +256,7 @@ see the available shells and their setup commands. For Bash, load the hook
 into the current shell:
 
 ```bash
-eval "$(rea completions bash)"
+eval "$(reverseport completions bash)"
 ```
 
 For zsh, initialize completion before loading the hook. If your shell already
@@ -218,10 +278,10 @@ For future interactive non-login Bash sessions, add the command to
 `~/.bashrc`. Interactive login Bash sessions read the first available file in
 `~/.bash_profile`, `~/.bash_login`, and `~/.profile`; add the command to the
 file your shell reads, or have that file source `~/.bashrc`. Remove the command
-from the startup file to stop loading completion, and run `complete -r rea` to
+from the startup file to stop loading completion, and run `complete -r reverseport` to
 remove the registration from the current shell. These are manual, opt-in
 steps.
-Completion is a discovery aid; use `rea COMMAND --help` to confirm the
+Completion is a discovery aid; use `reverseport COMMAND --help` to confirm the
 available options and subcommands.
 
 ## Managed assemblies (.NET)
@@ -1044,7 +1104,7 @@ after hostname normalization; the explicit list replaces `MCP_ALLOWED_HOSTS`.
 For example:
 
 ```sh
-reverseport mcp --http --host 0.0.0.0 --allowed-hosts 127.0.0.1,rea.lan
+reverseport mcp --http --host 0.0.0.0 --allowed-hosts 127.0.0.1,reverseport.lan
 ```
 
 Requests with a different `Host` or browser `Origin` receive `403`; a missing
@@ -1094,7 +1154,7 @@ reverseport environment-serve manifest.json --evidence capture.json --port 8765
 `reverseport mcp --http`. For example:
 
 ```sh
-MCP_ALLOWED_HOSTS=127.0.0.1,rea.lan reverseport environment-serve manifest.json --evidence capture.json --host 0.0.0.0
+MCP_ALLOWED_HOSTS=127.0.0.1,reverseport.lan reverseport environment-serve manifest.json --evidence capture.json --host 0.0.0.0
 ```
 
 `ENVIRONMENT_NAME` renames
@@ -1227,7 +1287,7 @@ such as `UNSUPPORTED_OUTPUT_COMBINATION` for `--json` with `--token-limit`. Use
 ## Output and exit status
 
 Commands reject surplus positional arguments before execution, including commands
-that accept no positionals. Use `rea <command> --help` for the declared argument
+that accept no positionals. Use `reverseport <command> --help` for the declared argument
 shape; a final variadic argument continues to accept multiple values.
 `reverseport mcp add` accepts options only and rejects unknown options before reading or
 backing up client settings or starting registration. Its `--agent` and
@@ -1410,7 +1470,7 @@ itself fails, `collection_failure` names the error type and the closure state is
 unknown; the original failure is still returned. Nothing is retained after exit,
 and running the command again is a new observation.
 
-When the reader of piped output closes early, as `rea ... | head` does, the
+When the reader of piped output closes early, as `reverseport ... | head` does, the
 CLI stops writing, prints no error and exits `141` (`128 + 13`, the status of a
 SIGPIPE-terminated writer). The operation itself may have completed; only its
 output was declined.

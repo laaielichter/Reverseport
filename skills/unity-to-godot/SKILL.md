@@ -35,6 +35,10 @@ ported clips plus an `Animator` child running the ported controller script. `.an
 GDScript state machine with the same states, parameters and transition conditions (blend trees and extra layers
 are listed for an AnimationTree by hand). Model meshes and materials stay flagged as `metadata/reverseport_todo`.
 
+Materials: `port_material {path:"<Unity project>"}` writes each `.mat` as a `StandardMaterial3D` `.tres` (Standard,
+URP and HDRP Lit/Unlit) with import hints for its textures; what has no equivalent is listed as `unmapped`, and a
+custom shader is flagged for `port_shader`.
+
 ## Code: the usual translations
 
 After writing each script, `re_apicheck {path, engine: "godot@4.x"}`: models mix Godot 3 (`KinematicBody2D`,

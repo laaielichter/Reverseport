@@ -1,0 +1,26 @@
+name: Docker package verification
+
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - .github/workflows/docker-package.yml
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile
+      - .github/workflows/docker-package.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build published npm package and verify its version
+        run: docker build --progress=plain -t reverseport:ci .

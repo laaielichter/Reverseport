@@ -1,0 +1,520 @@
+// Compiled Lua, read without running it: PUC Lua 5.1, 5.2, 5.3 and 5.4 chunks (luac / string.dump) and LuaJIT
+// bytecode. Gives the function prototype tree, constants, names, the globals a script reads and writes, and an
+// opcode listing for the four PUC versions. The header's own sizes and byte order are honoured.
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { RPError, requireFile, readAt, MiB, fingerprint, compileMatcher } from './util.mjs';
+import { safeJoin } from './workspace.mjs';
+
+const MAX_WHOLE = 512 * MiB;
+const MAX_DEPTH = 200;        // Lua itself refuses deeper nesting of functions
+const MAX_FUNCTIONS = 200000;
+const TEXT_CAP = 300;
+
+// ------------------------------------------------------------------------------------------------ small helpers
+const clampLimit = (v, dflt = 50, max = 2000) => { const n = Number(v); return Number.isFinite(n) && v !== null && v !== undefined ? Math.max(1, Math.min(max, Math.floor(n))) : dflt; };
+const clampOffset = v => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0; };
+function page(list, offset, limit) {
+  const items = list.slice(offset, offset + limit);
+  return { total: list.length, offset, shown: items.length, truncated: offset + items.length < list.length, items };
+}
+const SECRET = /AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{30,}|sk-[A-Za-z0-9_-]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|-----BEGIN [A-Z ]*PRIVATE KEY-----|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/;
+/** Text from the target is data: cut long strings, and show secrets as first 4 chars + length + a per-run id. */
+function showText(s) {
+  if (SECRET.test(s)) return `[redacted secret: ${s.slice(0, 4)}… ${s.length} chars, id ${fingerprint(Buffer.from(s))}]`;
+  return s.length > TEXT_CAP ? `${s.slice(0, TEXT_CAP)}… (+${s.length - TEXT_CAP} chars)` : s;
+}
+/** Lua strings are bytes: show UTF-8 when it is valid, Latin-1 otherwise. */
+const luaText = b => { const s = b.toString('utf8'); return s.includes('�') ? b.toString('latin1') : s; };
+
+class Bad extends Error {}
+
+class Reader {
+  constructor(buf, pos = 0, little = true) { this.buf = buf; this.pos = pos; this.little = little; }
+  need(n) { if (!(n >= 0) || this.pos + n > this.buf.length) throw new Bad(`data ends early at offset ${this.pos} (need ${n} more bytes)`); }
+  u8() { this.need(1); return this.buf[this.pos++]; }
+  bytes(n) { this.need(n); this.pos += n; return this.buf.subarray(this.pos - n, this.pos); }
+  /** Unsigned or signed integer of 4 or 8 bytes in the chunk's byte order. */
+  int(size, signed = false) {
+    this.need(size);
+    const at = this.pos; this.pos += size;
+    if (size === 4) return signed ? (this.little ? this.buf.readInt32LE(at) : this.buf.readInt32BE(at)) : (this.little ? this.buf.readUInt32LE(at) : this.buf.readUInt32BE(at));
+    const v = signed ? (this.little ? this.buf.readBigInt64LE(at) : this.buf.readBigInt64BE(at)) : (this.little ? this.buf.readBigUInt64LE(at) : this.buf.readBigUInt64BE(at));
+    return v >= -9007199254740991n && v <= 9007199254740991n ? Number(v) : v;
+  }
+  float(size) { this.need(size); const at = this.pos; this.pos += size; return size === 4 ? (this.little ? this.buf.readFloatLE(at) : this.buf.readFloatBE(at)) : (this.little ? this.buf.readDoubleLE(at) : this.buf.readDoubleBE(at)); }
+  /** A count of items that each take at least `unit` bytes: refuse counts the rest of the file cannot hold. */
+  count(n, unit = 1) { if (typeof n !== 'number' || n < 0 || n * unit > this.buf.length - this.pos) throw new Bad(`implausible count ${n} at offset ${this.pos}`); return n; }
+}
+
+// ------------------------------------------------------------------------------------------------ opcode tables
+// Each entry: name, operand list, and which operands index the constant table (K) or are register-or-constant (RK).
+const op = (name, args = '', k = null) => ({ name, args: args ? args.split(' ') : [], k });
+const RKBC = { B: 'RK', C: 'RK' };
+const ARITH51 = ['ADD', 'SUB', 'MUL', 'DIV', 'MOD', 'POW'].map(n => op(n, 'A B C', RKBC));
+// Lua 5.1 (lopcodes.h, 38 opcodes).
+const OPS51 = [
+  op('MOVE', 'A B'), op('LOADK', 'A Bx', { Bx: 'K' }), op('LOADBOOL', 'A B C'), op('LOADNIL', 'A B'), op('GETUPVAL', 'A B'), op('GETGLOBAL', 'A Bx', { Bx: 'K' }),
+  op('GETTABLE', 'A B C', { C: 'RK' }), op('SETGLOBAL', 'A Bx', { Bx: 'K' }), op('SETUPVAL', 'A B'), op('SETTABLE', 'A B C', RKBC), op('NEWTABLE', 'A B C'), op('SELF', 'A B C', { C: 'RK' }),
+  ...ARITH51, op('UNM', 'A B'), op('NOT', 'A B'), op('LEN', 'A B'), op('CONCAT', 'A B C'), op('JMP', 'sBx'), op('EQ', 'A B C', RKBC), op('LT', 'A B C', RKBC), op('LE', 'A B C', RKBC),
+  op('TEST', 'A C'), op('TESTSET', 'A B C'), op('CALL', 'A B C'), op('TAILCALL', 'A B C'), op('RETURN', 'A B'), op('FORLOOP', 'A sBx'), op('FORPREP', 'A sBx'), op('TFORLOOP', 'A C'),
+  op('SETLIST', 'A B C'), op('CLOSE', 'A'), op('CLOSURE', 'A Bx', { Bx: 'P' }), op('VARARG', 'A B'),
+];
+const TAIL52 = [
+  op('JMP', 'A sBx'), op('EQ', 'A B C', RKBC), op('LT', 'A B C', RKBC), op('LE', 'A B C', RKBC), op('TEST', 'A C'), op('TESTSET', 'A B C'), op('CALL', 'A B C'), op('TAILCALL', 'A B C'), op('RETURN', 'A B'),
+  op('FORLOOP', 'A sBx'), op('FORPREP', 'A sBx'), op('TFORCALL', 'A C'), op('TFORLOOP', 'A sBx'), op('SETLIST', 'A B C'), op('CLOSURE', 'A Bx', { Bx: 'P' }), op('VARARG', 'A B'), op('EXTRAARG', 'Ax'),
+];
+const HEAD52 = [
+  op('MOVE', 'A B'), op('LOADK', 'A Bx', { Bx: 'K' }), op('LOADKX', 'A'), op('LOADBOOL', 'A B C'), op('LOADNIL', 'A B'), op('GETUPVAL', 'A B'), op('GETTABUP', 'A B C', { C: 'RK' }), op('GETTABLE', 'A B C', { C: 'RK' }),
+  op('SETTABUP', 'A B C', RKBC), op('SETUPVAL', 'A B'), op('SETTABLE', 'A B C', RKBC), op('NEWTABLE', 'A B C'), op('SELF', 'A B C', { C: 'RK' }),
+];
+// Lua 5.2 (40 opcodes): LOADKX, GETTABUP/SETTABUP replace the global opcodes, TFORCALL, EXTRAARG; CLOSE is gone.
+const OPS52 = [...HEAD52, ...ARITH51, op('UNM', 'A B'), op('NOT', 'A B'), op('LEN', 'A B'), op('CONCAT', 'A B C'), ...TAIL52];
+// Lua 5.3 (47 opcodes): integer division and bitwise operators; the arithmetic order changed.
+const OPS53 = [...HEAD52, ...['ADD', 'SUB', 'MUL', 'MOD', 'POW', 'DIV', 'IDIV', 'BAND', 'BOR', 'BXOR', 'SHL', 'SHR'].map(n => op(n, 'A B C', RKBC)),
+  op('UNM', 'A B'), op('BNOT', 'A B'), op('NOT', 'A B'), op('LEN', 'A B'), op('CONCAT', 'A B C'), ...TAIL52];
+// Lua 5.4 (83 opcodes). K operands index the constant table directly; RK means "constant when the k bit is set".
+const OPS54 = [
+  op('MOVE', 'A B'), op('LOADI', 'A sBx'), op('LOADF', 'A sBx'), op('LOADK', 'A Bx', { Bx: 'K' }), op('LOADKX', 'A'), op('LOADFALSE', 'A'), op('LFALSESKIP', 'A'), op('LOADTRUE', 'A'), op('LOADNIL', 'A B'),
+  op('GETUPVAL', 'A B'), op('SETUPVAL', 'A B'), op('GETTABUP', 'A B C', { C: 'K' }), op('GETTABLE', 'A B C'), op('GETI', 'A B C'), op('GETFIELD', 'A B C', { C: 'K' }),
+  op('SETTABUP', 'A B C k', { B: 'K', C: 'RK' }), op('SETTABLE', 'A B C k', { C: 'RK' }), op('SETI', 'A B C k', { C: 'RK' }), op('SETFIELD', 'A B C k', { B: 'K', C: 'RK' }), op('NEWTABLE', 'A B C k'), op('SELF', 'A B C k', { C: 'RK' }),
+  op('ADDI', 'A B sC'), ...['ADDK', 'SUBK', 'MULK', 'MODK', 'POWK', 'DIVK', 'IDIVK', 'BANDK', 'BORK', 'BXORK'].map(n => op(n, 'A B C', { C: 'K' })), op('SHRI', 'A B sC'), op('SHLI', 'A B sC'),
+  ...['ADD', 'SUB', 'MUL', 'MOD', 'POW', 'DIV', 'IDIV', 'BAND', 'BOR', 'BXOR', 'SHL', 'SHR'].map(n => op(n, 'A B C')), op('MMBIN', 'A B C'), op('MMBINI', 'A sB C k'), op('MMBINK', 'A B C k', { B: 'K' }),
+  op('UNM', 'A B'), op('BNOT', 'A B'), op('NOT', 'A B'), op('LEN', 'A B'), op('CONCAT', 'A B'), op('CLOSE', 'A'), op('TBC', 'A'), op('JMP', 'sJ'), op('EQ', 'A B k'), op('LT', 'A B k'), op('LE', 'A B k'),
+  op('EQK', 'A B k', { B: 'K' }), op('EQI', 'A sB k'), op('LTI', 'A sB k'), op('LEI', 'A sB k'), op('GTI', 'A sB k'), op('GEI', 'A sB k'), op('TEST', 'A k'), op('TESTSET', 'A B k'),
+  op('CALL', 'A B C'), op('TAILCALL', 'A B C k'), op('RETURN', 'A B C k'), op('RETURN0'), op('RETURN1', 'A'), op('FORLOOP', 'A Bx'), op('FORPREP', 'A Bx'), op('TFORPREP', 'A Bx'), op('TFORCALL', 'A C'), op('TFORLOOP', 'A Bx'),
+  op('SETLIST', 'A B C k'), op('CLOSURE', 'A Bx', { Bx: 'P' }), op('VARARG', 'A C'), op('VARARGPREP', 'A'), op('EXTRAARG', 'Ax'),
+];
+const OPS = { 0x51: OPS51, 0x52: OPS52, 0x53: OPS53, 0x54: OPS54 };
+
+/** Split one 32-bit instruction into its fields. */
+function fields(word, version) {
+  if (version === 0x54) {
+    // 5.4: opcode 7 bits, A 8, k 1, B 8, C 8; Bx 17 bits (sBx = Bx - 65535); Ax and sJ 25 bits (sJ = value - 16777215); sB/sC = value - 127
+    const B = (word >>> 16) & 0xff, C = (word >>> 24) & 0xff, Bx = word >>> 15, Ax = word >>> 7;
+    return { op: word & 0x7f, A: (word >>> 7) & 0xff, k: (word >>> 15) & 1, B, C, Bx, sBx: Bx - 65535, Ax, sJ: Ax - 16777215, sB: B - 127, sC: C - 127 };
+  }
+  // 5.1–5.3: opcode 6 bits, A 8, C 9, B 9; Bx 18 bits (sBx = Bx - 131071); Ax 26 bits
+  const Bx = word >>> 14;
+  return { op: word & 0x3f, A: (word >>> 6) & 0xff, C: (word >>> 14) & 0x1ff, B: (word >>> 23) & 0x1ff, Bx, sBx: Bx - 131071, Ax: word >>> 6 };
+}
+
+function showConstant(c) {
+  if (!c) return '?';
+  if (c.type === 'string') return JSON.stringify(showText(c.value));
+  if (c.type === 'nil') return 'nil';
+  return String(c.value);
+}
+
+function disassembleFunction(fn, version) {
+  const table = OPS[version], lines = linesOf(fn, version);
+  return fn.code.map((word, pc) => {
+    const f = fields(word, version), spec = table[f.op];
+    const row = { pc, ...(lines ? { line: lines[pc] } : {}), offset: fn.codeOffset + pc * 4 };
+    if (!spec) return { ...row, op: `OP_${f.op}`, raw: word, note: 'opcode number outside the table for this version' };
+    const notes = [];
+    for (const [arg, kind] of Object.entries(spec.k ?? {})) {
+      const v = f[arg];
+      if (kind === 'P') notes.push(`function ${fn.path}/${v}`);
+      else if (kind === 'K') notes.push(showConstant(fn.constants[v]));
+      else if (version === 0x54) { if (f.k) notes.push(showConstant(fn.constants[v])); }
+      else if (v & 0x100) notes.push(showConstant(fn.constants[v & 0xff])); // RK: bit 8 marks a constant index
+    }
+    // Jumps whose target rule is the same in every version it is printed for: pc + 1 + offset.
+    if (spec.name === 'JMP') notes.push(`to ${pc + 1 + (version === 0x54 ? f.sJ : f.sBx)}`);
+    else if (version !== 0x54 && spec.args.includes('sBx')) notes.push(`to ${pc + 1 + f.sBx}`);
+    return { ...row, op: spec.name, args: spec.args.map(a => f[a]).join(' '), ...(notes.length ? { comment: notes.join(' ; ') } : {}) };
+  });
+}
+
+/** Source line per instruction, or null when the chunk is stripped. */
+function linesOf(fn, version) {
+  if (!fn.lineinfo?.length || fn.lineinfo.length !== fn.code.length) return null;
+  if (version !== 0x54) return fn.lineinfo;
+  // 5.4 stores a signed byte delta per instruction; -128 means "take the line from the absolute table".
+  const abs = new Map(fn.abslineinfo.map(e => [e.pc, e.line]));
+  let line = fn.lineDefined;
+  return fn.lineinfo.map((d, pc) => (line = d === -128 ? abs.get(pc) ?? line : line + d));
+}
+
+// ------------------------------------------------------------------------------------------------ PUC chunks
+const LUAC_DATA = Buffer.from('\x19\x93\r\n\x1a\n', 'latin1');
+const modified = (what, header) => new RPError('BAD_FORMAT', `${what} This looks like a modified Lua VM (games often ship one); the standard layout cannot be decoded safely. Header values: ${JSON.stringify(header)}. Run re_binary on the game executable to look for its Lua version and custom loader.`);
+
+function readPucHeader(buf) {
+  const r = new Reader(buf, 4);
+  const version = r.u8(), format = r.u8();
+  const h = { version: `5.${version & 0x0f}`, format };
+  const sizeCheck = () => {
+    if (h.instructionSize !== 4) throw modified(`Instruction size is ${h.instructionSize}, not 4.`, h);
+    for (const [name, v] of Object.entries({ intSize: h.intSize, sizetSize: h.sizetSize, integerSize: h.integerSize })) if (v !== undefined && v !== 4 && v !== 8) throw modified(`${name} is ${v}; only 4 and 8 are read.`, h);
+    if (h.numberSize !== 4 && h.numberSize !== 8) throw modified(`lua_Number size is ${h.numberSize}; only 4 and 8 are read.`, h);
+  };
+  if (version === 0x51 || version === 0x52) {
+    // endianness (1 = little), sizeof int, size_t, Instruction, lua_Number, then "lua_Number is integral"; 5.2 adds LUAC_TAIL
+    const endian = r.u8();
+    Object.assign(h, { endianness: endian === 1 ? 'little' : endian === 0 ? 'big' : `unknown (${endian})`, intSize: r.u8(), sizetSize: r.u8(), instructionSize: r.u8(), numberSize: r.u8(), numberIsIntegral: r.u8() !== 0 });
+    if (format !== 0) throw modified(`Format byte is ${format}, not 0 (the official format).`, h);
+    if (endian > 1) throw modified('The endianness byte is neither 0 nor 1.', h);
+    sizeCheck();
+    if (version === 0x52 && !r.bytes(6).equals(LUAC_DATA)) throw modified('The 5.2 header tail (19 93 0D 0A 1A 0A) is wrong.', h);
+    r.little = endian === 1;
+  } else {
+    if (format !== 0) throw modified(`Format byte is ${format}, not 0 (the official format).`, { ...h });
+    if (!r.bytes(6).equals(LUAC_DATA)) throw new RPError('BAD_FORMAT', 'The LUAC_DATA check bytes (19 93 0D 0A 1A 0A) are wrong: the chunk was damaged (for example by a text-mode transfer) or is not standard Lua.');
+    if (version === 0x53) Object.assign(h, { intSize: r.u8(), sizetSize: r.u8() });
+    Object.assign(h, { instructionSize: r.u8(), integerSize: r.u8(), numberSize: r.u8() });
+    sizeCheck();
+    // LUAC_INT 0x5678 as a lua_Integer shows the byte order; LUAC_NUM 370.5 as a lua_Number checks the float format.
+    const raw = r.bytes(h.integerSize);
+    const le = raw[0] === 0x78 && raw[1] === 0x56 && raw.subarray(2).every(b => b === 0);
+    const be = raw.at(-1) === 0x78 && raw.at(-2) === 0x56 && raw.subarray(0, -2).every(b => b === 0);
+    if (!le && !be) throw modified(`The integer check value is ${raw.toString('hex')}, not 0x5678.`, h);
+    r.little = le; h.endianness = le ? 'little' : 'big';
+    const num = r.float(h.numberSize);
+    if (num !== 370.5) throw modified(`The number check value is ${num}, not 370.5.`, h);
+    h.numberIsIntegral = false;
+    h.mainUpvalues = r.u8();
+  }
+  return { header: h, version, reader: r };
+}
+
+function readPucChunk(buf) {
+  const { header: h, version, reader: r } = readPucHeader(buf);
+  const state = { functions: 0 };
+  const int = () => r.int(h.intSize, true);
+  // 5.4 writes every size and int as a varint: 7 bits per byte, most significant first, the last byte has bit 7 set.
+  const varint = () => { let x = 0; for (let i = 0; i < 10; i++) { const b = r.u8(); x = x * 128 + (b & 0x7f); if (b & 0x80) { if (x > Number.MAX_SAFE_INTEGER) break; return x; } } throw new Bad(`bad varint at offset ${r.pos}`); };
+  const size = version === 0x54 ? varint : int;
+  const number = () => (h.numberIsIntegral ? r.int(h.numberSize, true) : r.float(h.numberSize));
+  const string = () => {
+    let n;
+    if (version <= 0x52) n = r.int(h.sizetSize);                                  // size_t length that counts the trailing NUL
+    else if (version === 0x53) { n = r.u8(); if (n === 0xff) n = r.int(h.sizetSize); } // 1 byte, 0xFF = a size_t follows; counts +1
+    else n = varint();                                                            // varint, counts +1
+    if (n === 0) return null;
+    if (typeof n !== 'number') throw new Bad(`implausible string length at offset ${r.pos}`);
+    if (version <= 0x52) { const b = r.bytes(r.count(n)); return luaText(b.subarray(0, n - 1)); }
+    return luaText(r.bytes(r.count(n - 1)));
+  };
+  const constant = () => {
+    const at = r.pos, t = r.u8();
+    if (t === 0) return { type: 'nil', value: null };
+    if (version === 0x54) {
+      // tag = type | variant << 4: false 0x01, true 0x11, integer 0x03, float 0x13, short string 0x04, long string 0x14
+      if (t === 0x01 || t === 0x11) return { type: 'boolean', value: t === 0x11 };
+      if (t === 0x03) return { type: 'integer', value: bigSafe(r.int(h.integerSize, true)) };
+      if (t === 0x13) return { type: 'number', value: r.float(h.numberSize) };
+      if (t === 0x04 || t === 0x14) return { type: 'string', value: string() ?? '' };
+    } else {
+      if (t === 1) return { type: 'boolean', value: r.u8() !== 0 };
+      if (t === 3) return { type: 'number', value: bigSafe(number()) };
+      if (version === 0x53 && t === 0x13) return { type: 'integer', value: bigSafe(r.int(h.integerSize, true)) }; // 5.3: 0x13 integer, 3 float
+      if (t === 4 || (version === 0x53 && t === 0x14)) return { type: 'string', value: string() ?? '' };
+    }
+    throw new Bad(`unknown constant type ${t} at offset ${at}`);
+  };
+  const code = fn => { const n = r.count(size(), 4); fn.codeOffset = r.pos; fn.code = Array.from({ length: n }, () => r.int(4)); };
+  const constants = fn => { const n = r.count(size()); fn.constants = Array.from({ length: n }, constant); };
+  const upvalueDescs = fn => { const n = r.count(size(), 2); fn.upvalues = Array.from({ length: n }, () => ({ name: null, instack: r.u8() !== 0, idx: r.u8(), ...(version === 0x54 ? { kind: r.u8() } : {}) })); };
+  const protos = (fn, depth) => { const n = r.count(size()); fn.protos = []; for (let i = 0; i < n; i++) fn.protos.push(func(depth + 1, fn, `${fn.path}/${i}`)); };
+  const debug = fn => {
+    let n = r.count(size());
+    if (version === 0x54) {
+      fn.lineinfo = Array.from(r.bytes(n), b => (b << 24) >> 24);
+      n = r.count(size(), 2);
+      fn.abslineinfo = Array.from({ length: n }, () => ({ pc: varint(), line: varint() }));
+    } else { r.count(n, h.intSize); fn.lineinfo = Array.from({ length: n }, int); }
+    n = r.count(size(), 3);
+    fn.locals = Array.from({ length: n }, () => ({ name: string(), startpc: size(), endpc: size() }));
+    n = r.count(size());
+    if (version === 0x51) fn.upvalues = Array.from({ length: n }, () => ({ name: string() }));
+    else for (let i = 0; i < n; i++) { const name = string(); if (fn.upvalues[i]) fn.upvalues[i].name = name; }
+  };
+  function func(depth, parent, pathName) {
+    if (depth > MAX_DEPTH) throw new Bad(`functions nested deeper than ${MAX_DEPTH}`);
+    if (++state.functions > MAX_FUNCTIONS) throw new Bad(`more than ${MAX_FUNCTIONS} functions`);
+    const fn = { path: pathName, offset: r.pos, parent, upvalues: [] };
+    if (version !== 0x52) fn.source = string();
+    fn.lineDefined = size(); fn.lastLineDefined = size();
+    if (version === 0x51) fn.upvalueCount = r.u8();
+    fn.numParams = r.u8(); fn.isVararg = r.u8() !== 0; fn.maxStack = r.u8();
+    code(fn); constants(fn);
+    // order after the constants: 5.1 protos, debug; 5.2 protos, upvalues, source + debug; 5.3 and 5.4 upvalues, protos, debug
+    if (version === 0x51) { protos(fn, depth); debug(fn); }
+    else if (version === 0x52) { protos(fn, depth); upvalueDescs(fn); fn.source = string(); debug(fn); }
+    else { upvalueDescs(fn); protos(fn, depth); debug(fn); }
+    return fn;
+  }
+  let main, partial = null;
+  try { main = func(0, null, '0'); } catch (e) {
+    if (!(e instanceof Bad)) throw e;
+    throw new RPError('BAD_FORMAT', `The Lua ${h.version} chunk cannot be decoded: ${e.message}. The file is cut off, or this is a modified Lua VM with a changed chunk layout. Header values: ${JSON.stringify(h)}.`);
+  }
+  if (r.pos < buf.length) partial = `${buf.length - r.pos} bytes follow the main function`;
+  return { family: 'puc', version, versionName: `Lua ${h.version}`, header: h, main, warnings: partial ? [partial] : [] };
+}
+const bigSafe = v => (typeof v === 'bigint' ? `${v}` : v);
+
+// ------------------------------------------------------------------------------------------------ LuaJIT
+const LJ_VARNAMES = [null, '(for index)', '(for limit)', '(for step)', '(for generator)', '(for state)', '(for control)'];
+
+function readLuaJit(buf) {
+  const r = new Reader(buf, 3);
+  const version = r.u8();
+  // ULEB128: 7 bits per byte, least significant first, bit 7 = more follows (max 5 bytes for a u32)
+  const uleb = () => { let x = 0, shift = 1; for (let i = 0; i < 5; i++) { const b = r.u8(); x += (b & 0x7f) * shift; shift *= 128; if (!(b & 0x80)) return x; } throw new Bad(`bad ULEB128 at offset ${r.pos}`); };
+  if (version !== 1 && version !== 2) throw new RPError('BAD_FORMAT', `LuaJIT bytecode version ${version} is not known (1 = LuaJIT 2.0, 2 = LuaJIT 2.1). This may be a modified LuaJIT.`);
+  let flags;
+  try { flags = uleb(); } catch (e) { if (!(e instanceof Bad)) throw e; throw new RPError('BAD_FORMAT', 'The LuaJIT header is cut off.'); }
+  // header flags: 1 big-endian, 2 stripped (no debug info), 4 uses FFI, 8 FR2 (two-slot frames, 2.1 only)
+  const h = { bytecodeVersion: version, flags, endianness: flags & 1 ? 'big' : 'little', stripped: (flags & 2) !== 0, ffi: (flags & 4) !== 0, fr2: (flags & 8) !== 0 };
+  if (flags & ~15) throw new RPError('BAD_FORMAT', `LuaJIT header has unknown flag bits (${flags}); this looks like a modified LuaJIT. Header values: ${JSON.stringify(h)}.`);
+  r.little = !(flags & 1);
+  const warnings = [];
+  const stack = [];
+  let chunkName = null, count = 0;
+  const u32pair = () => { const lo = uleb(), hi = uleb(); return { lo, hi }; };
+  const double = ({ lo, hi }) => { const b = Buffer.alloc(8); b.writeUInt32LE(lo >>> 0, 0); b.writeUInt32LE(hi >>> 0, 4); return b.readDoubleLE(0); };
+  const int64 = ({ lo, hi }, signed) => { const v = (BigInt(hi >>> 0) << 32n) | BigInt(lo >>> 0); return `${signed ? BigInt.asIntN(64, v) : v}`; };
+  // table constant key/value: 0 nil, 1 false, 2 true, 3 int, 4 number (lo, hi), 5+ string of length tag - 5
+  const tableItem = () => {
+    const t = uleb();
+    if (t >= 5) return luaText(r.bytes(r.count(t - 5)));
+    return t === 0 ? null : t === 1 ? false : t === 2 ? true : t === 3 ? uleb() | 0 : double(u32pair());
+  };
+  try {
+    if (!h.stripped) chunkName = luaText(r.bytes(r.count(uleb())));
+    for (;;) {
+      if (r.pos >= buf.length) { warnings.push('the terminating zero-length prototype is missing'); break; }
+      const length = uleb();
+      if (length === 0) break;
+      if (++count > MAX_FUNCTIONS) throw new Bad(`more than ${MAX_FUNCTIONS} prototypes`);
+      const start = r.pos;
+      r.need(length);
+      const fn = { offset: start, protoFlags: r.u8(), numParams: r.u8(), maxStack: r.u8(), upvalueCount: r.u8(), constants: [], protos: [], upvalues: [], locals: [], source: null };
+      const numkgc = uleb(), numkn = uleb(), numbc = uleb();
+      let debugSize = 0, firstLine = 0, lineCount = 0;
+      if (!h.stripped) { debugSize = uleb(); if (debugSize) { firstLine = uleb(); lineCount = uleb(); } }
+      fn.isVararg = (fn.protoFlags & 2) !== 0;                       // prototype flags: 1 has child, 2 vararg, 4 uses FFI
+      fn.lineDefined = firstLine; fn.lastLineDefined = firstLine + lineCount;
+      fn.instructionCount = r.count(numbc, 4); fn.codeOffset = r.pos;
+      r.bytes(numbc * 4);
+      r.bytes(r.count(fn.upvalueCount, 2) * 2);                      // upvalue references, u16 each
+      r.count(numkgc); r.count(numkn);
+      for (let i = 0; i < numkgc; i++) {
+        // GC constant tag: 0 child prototype, 1 table, 2 int64, 3 uint64, 4 complex, 5+ string of length tag - 5
+        const t = uleb();
+        if (t >= 5) fn.constants.push({ type: 'string', value: luaText(r.bytes(r.count(t - 5))) });
+        else if (t === 0) { const child = stack.pop(); if (!child) throw new Bad(`child prototype missing at offset ${r.pos}`); fn.protos.push(child); fn.constants.push({ type: 'function', value: null }); }
+        else if (t === 1) {
+          const narray = r.count(uleb()), nhash = r.count(uleb(), 2), items = [];
+          for (let k = 0; k < narray; k++) { const v = tableItem(); if (items.length < 16) items.push(v); }
+          for (let k = 0; k < nhash; k++) { const key = tableItem(), v = tableItem(); if (items.length < 16) items.push([key, v]); }
+          fn.constants.push({ type: 'table', value: { array: narray, hash: nhash, items } });
+        } else if (t === 2 || t === 3) fn.constants.push({ type: t === 2 ? 'int64' : 'uint64', value: int64(u32pair(), t === 2) });
+        else fn.constants.push({ type: 'complex', value: [double(u32pair()), double(u32pair())] });
+      }
+      for (let i = 0; i < numkn; i++) {
+        // 33-bit ULEB128: bit 0 of the first byte says "a double follows as lo, hi"; otherwise the 32 bits are a signed integer
+        const first = r.u8();
+        let v = (first >> 1) & 0x3f, shift = 64;
+        if (first & 0x80) for (let n = 0; ; n++) { if (n > 4) throw new Bad(`bad number constant at offset ${r.pos}`); const b = r.u8(); v += (b & 0x7f) * shift; shift *= 128; if (!(b & 0x80)) break; }
+        if (first & 1) fn.constants.push({ type: 'number', value: double({ lo: v, hi: uleb() }) });
+        else fn.constants.push({ type: 'integer', value: v | 0 });
+      }
+      if (debugSize) {
+        const end = r.pos + r.count(debugSize);
+        try {
+          // line numbers (1, 2 or 4 bytes each by line count), upvalue names (NUL-terminated), then variable records
+          r.bytes(numbc * (lineCount < 256 ? 1 : lineCount < 65536 ? 2 : 4));
+          const cstring = () => { const z = buf.indexOf(0, r.pos); if (z < 0 || z >= end) throw new Bad('name runs past the debug block'); const s = luaText(buf.subarray(r.pos, z)); r.pos = z + 1; return s; };
+          for (let i = 0; i < fn.upvalueCount; i++) fn.upvalues.push({ name: cstring() });
+          let pc = 0;
+          while (r.pos < end) {
+            const tag = buf[r.pos];
+            if (tag === 0) break;
+            let name;
+            if (tag < LJ_VARNAMES.length) { name = LJ_VARNAMES[tag]; r.pos++; } else name = cstring();
+            pc += uleb();
+            fn.locals.push({ name, startpc: pc, endpc: pc + uleb() });
+          }
+        } catch (e) { if (!(e instanceof Bad)) throw e; warnings.push(`debug info of the prototype at offset ${start} is not readable: ${e.message}`); }
+        r.pos = end;
+      }
+      if (r.pos !== start + length) { warnings.push(`prototype at offset ${start}: decoded ${r.pos - start} of ${length} bytes`); r.pos = start + length; }
+      stack.push(fn);
+    }
+  } catch (e) {
+    if (!(e instanceof Bad)) throw e;
+    throw new RPError('BAD_FORMAT', `The LuaJIT bytecode cannot be decoded: ${e.message}. The file is cut off or comes from a modified LuaJIT. Header values: ${JSON.stringify(h)}.`);
+  }
+  const main = stack.pop();
+  if (!main) throw new RPError('BAD_FORMAT', 'The LuaJIT dump holds no prototype.');
+  if (stack.length) warnings.push(`${stack.length} prototypes are not referenced by the main function`);
+  (function name(fn, pathName, parent, depth) {
+    fn.path = pathName; fn.parent = parent; fn.source = depth === 0 ? chunkName : null;
+    if (depth < MAX_DEPTH) fn.protos.forEach((c, i) => name(c, `${pathName}/${i}`, fn, depth + 1));
+  })(main, '0', null, 0);
+  return { family: 'luajit', version, versionName: version === 1 ? 'LuaJIT 2.0' : 'LuaJIT 2.1', header: h, main, warnings };
+}
+
+// ------------------------------------------------------------------------------------------------ answers
+function allFunctions(main) {
+  const out = [];
+  (function visit(fn, depth) { out.push(fn); if (depth < MAX_DEPTH) for (const c of fn.protos) visit(c, depth + 1); })(main, 0);
+  return out;
+}
+const instructionCount = fn => fn.code?.length ?? fn.instructionCount ?? 0;
+
+/** Is upvalue `idx` of this function the global table _ENV? By name when there is debug info, else through the chain to the main chunk. */
+function isEnv(fn, idx, depth = 0) {
+  const uv = fn.upvalues[idx];
+  if (uv?.name) return uv.name === '_ENV';
+  if (!fn.parent) return idx === 0;               // the main chunk's only upvalue is _ENV
+  if (!uv || uv.instack || depth > MAX_DEPTH) return false;
+  return isEnv(fn.parent, uv.idx, depth + 1);
+}
+
+/** Globals a chunk reads and writes: 5.1 GETGLOBAL/SETGLOBAL; 5.2+ GETTABUP/SETTABUP on _ENV with a constant string key. */
+function globalsOf(chunk, functions) {
+  const read = new Map(), written = new Map();
+  const add = (map, c) => { if (c?.type === 'string') map.set(c.value, (map.get(c.value) ?? 0) + 1); };
+  const v = chunk.version;
+  for (const fn of functions) {
+    for (const word of fn.code) {
+      const f = fields(word, v);
+      if (v === 0x51) { if (f.op === 5) add(read, fn.constants[f.Bx]); else if (f.op === 7) add(written, fn.constants[f.Bx]); }
+      else if (v === 0x54) { if (f.op === 11 && isEnv(fn, f.B)) add(read, fn.constants[f.C]); else if (f.op === 15 && isEnv(fn, f.A)) add(written, fn.constants[f.B]); }
+      else if (f.op === 6 && isEnv(fn, f.B)) { if (f.C & 0x100) add(read, fn.constants[f.C & 0xff]); }
+      else if (f.op === 8 && isEnv(fn, f.A)) { if (f.B & 0x100) add(written, fn.constants[f.B & 0xff]); }
+    }
+  }
+  const list = map => [...map].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map(([name, uses]) => ({ name: showText(name), uses }));
+  return { read: list(read), written: list(written) };
+}
+
+function describeFunction(fn) {
+  return {
+    path: fn.path, offset: fn.offset, ...(fn.source !== null && fn.source !== undefined ? { source: showText(fn.source) } : {}),
+    lines: [fn.lineDefined, fn.lastLineDefined], params: fn.numParams, vararg: fn.isVararg, maxStack: fn.maxStack,
+    instructions: instructionCount(fn), constants: fn.constants.length,
+    upvalues: fn.upvalues.some(u => u.name) ? fn.upvalues.map(u => showText(u.name ?? '?')) : fn.upvalueCount ?? fn.upvalues.length,
+    locals: fn.locals.slice(0, 24).map(l => showText(l.name ?? '?')), ...(fn.locals.length > 24 ? { localsTotal: fn.locals.length } : {}),
+    children: fn.protos.length,
+  };
+}
+
+function findFunction(chunk, where) {
+  const parts = String(where ?? '0').split('/').filter(Boolean);
+  if (parts[0] !== '0' || parts.some(p => !/^\d+$/.test(p))) throw new RPError('INVALID_ARGUMENT', 'function is an index path such as "0" (the main chunk) or "0/2" (its third nested function); action "functions" lists them.');
+  let fn = chunk.main;
+  for (const p of parts.slice(1)) {
+    fn = fn.protos[Number(p)];
+    if (!fn) throw new RPError('NOT_FOUND', `No function at path ${parts.join('/')}; action "functions" lists the paths.`);
+  }
+  return fn;
+}
+
+const NO_LUAJIT_LISTING = 'Opcode listing is not available for LuaJIT: its opcode numbers differ between 2.0 and 2.1 builds and this reader does not carry those tables. Prototypes, constants and names are complete.';
+
+function listingText(chunk, functions) {
+  const out = [];
+  for (const fn of functions) {
+    out.push(`function ${fn.path}  lines ${fn.lineDefined}-${fn.lastLineDefined}  params ${fn.numParams}${fn.isVararg ? ' vararg' : ''}  stack ${fn.maxStack}${fn.source ? `  source ${JSON.stringify(fn.source)}` : ''}`);
+    fn.constants.forEach((c, i) => out.push(`  K${i} = ${c.type === 'string' ? JSON.stringify(c.value) : c.type === 'nil' ? 'nil' : String(c.value)}`));
+    for (const row of disassembleFunction(fn, chunk.version)) out.push(`  ${String(row.pc).padStart(5)}  ${row.line !== undefined ? `[${row.line}]`.padEnd(7) : ''}${(row.op ?? '').padEnd(11)} ${row.args ?? row.raw}${row.comment ? `  ; ${row.comment}` : ''}`);
+    out.push('');
+  }
+  return out.join('\n');
+}
+
+// ------------------------------------------------------------------------------------------------ tool
+const ACTIONS = ['inspect', 'functions', 'disassemble', 'strings'];
+
+/** Files that are not bytecode but tell the agent where the Lua is. */
+function otherKind(head, ext) {
+  if (head.length >= 4 && head[0] === 0x50 && head[1] === 0x4b && (head[2] === 3 || head[2] === 5) ) {
+    return { kind: ext === '.love' ? 'love-archive' : 'zip-archive', note: ext === '.love' ? 'A LÖVE game is a zip with main.lua, conf.lua and assets.' : 'A zip archive, not Lua bytecode.', next: 'Run re_archive on this file to list and extract it; then re_lua on any compiled .lua/.luac inside (plain .lua files are source, read them directly).' };
+  }
+  if (['.arcd', '.arci', '.dmanifest', '.darc'].includes(ext)) return { kind: 'defold-archive', note: 'Defold keeps its scripts (.luac/.scriptc entries) inside the game.arcd/game.arci archive pair.', next: 'Run re_archive on the archive to list its entries; re_lua reads LuaJIT or Lua bytecode once it is extracted.' };
+  return null;
+}
+
+export async function luaTool({ file, action = 'inspect', function: where, match, limit, offset, out } = {}) {
+  if (!file) throw new RPError('INVALID_ARGUMENT', 'file is required: a compiled Lua chunk (.luac, .lua, .lub, LuaJIT .ljbc/.raw …).');
+  if (!ACTIONS.includes(action)) throw new RPError('INVALID_ARGUMENT', `action must be one of: ${ACTIONS.join(', ')}.`);
+  if (out !== undefined && (typeof out !== 'string' || !out.trim())) throw new RPError('INVALID_ARGUMENT', 'out must be a folder path.');
+  const { abs, size } = await requireFile(file);
+  const matches = compileMatcher(match), max = clampLimit(limit), skip = clampOffset(offset);
+  const head = await readAt(abs, 0, 8);
+  const base = { file: abs, size };
+  const isPuc = head.length >= 5 && head.toString('latin1', 0, 4) === '\x1bLua';
+  const isJit = head.length >= 4 && head.toString('latin1', 0, 3) === '\x1bLJ';
+  if (!isPuc && !isJit) {
+    const other = otherKind(head, path.extname(abs).toLowerCase());
+    if (other) return { ...base, ...other };
+    const sample = await readAt(abs, 0, 4096);
+    if (sample.length && !sample.includes(0) && /\b(function|local|end|require|return)\b/.test(sample.toString('latin1'))) return { ...base, kind: 'lua-source', note: 'This is Lua source text, not bytecode.', next: 'Read the file directly; re_scan on its folder maps the whole project.' };
+    throw new RPError('BAD_FORMAT', 'Not compiled Lua: the file starts with neither ESC "Lua" (PUC Lua) nor ESC "LJ" (LuaJIT). If it came from a game, it may be encrypted or packed: run re_binary or re_probe on it, or re_archive on the container it sits in.');
+  }
+  if (size > MAX_WHOLE) throw new RPError('TOO_LARGE', 'Files over 512 MiB are not read whole; a Lua chunk of that size is not plausible.');
+  const buf = await fs.readFile(abs);
+  let chunk;
+  if (isJit) chunk = readLuaJit(buf);
+  else {
+    const version = head[4];
+    if (!OPS[version]) throw new RPError('BAD_FORMAT', `Lua bytecode version byte 0x${version.toString(16)} is not supported (this tool reads 5.1, 5.2, 5.3, 5.4 and LuaJIT). Lua 5.0 and 5.5, Luau and other dialects have different layouts.`);
+    try { chunk = readPucChunk(buf); } catch (e) { if (!(e instanceof Bad)) throw e; throw new RPError('BAD_FORMAT', `The Lua header is cut off: ${e.message}.`); }
+  }
+  const functions = allFunctions(chunk.main);
+  const head2 = { ...base, kind: chunk.family === 'luajit' ? 'luajit-bytecode' : 'lua-bytecode', version: chunk.versionName };
+  const warn = chunk.warnings.length ? { warnings: chunk.warnings.slice(0, 20) } : {};
+  const canList = chunk.family === 'puc';
+
+  if (action === 'functions') {
+    const rows = functions.filter(fn => matches(fn.path) || (fn.source && matches(fn.source)) || fn.locals.some(l => l.name && matches(l.name)));
+    return { ...head2, functions: page(rows.map(describeFunction), skip, max), ...warn, next: canList ? 'Run re_lua with action "disassemble" and function set to a path to see its instructions.' : 'Run re_lua with action "strings" for the constants; opcode listing is not available for LuaJIT.' };
+  }
+  if (action === 'strings') {
+    const rows = [];
+    for (const fn of functions) fn.constants.forEach((c, index) => { if (c.type === 'string' && matches(c.value)) rows.push({ text: showText(c.value), function: fn.path, index, bytes: Buffer.byteLength(c.value) }); });
+    return { ...head2, strings: page(rows, skip, max), ...warn, next: 'Use match to search; re_lua action "functions" shows which function a path is.' };
+  }
+  if (action === 'disassemble') {
+    const fn = findFunction(chunk, where);
+    const constants = fn.constants.map((c, index) => ({ index, type: c.type, value: c.type === 'string' ? showText(c.value) : c.value }));
+    const result = { ...head2, function: describeFunction(fn), constants: page(constants, 0, Math.min(max, 100)) };
+    if (!canList) return { ...result, disassembly: NO_LUAJIT_LISTING, ...warn, next: 'Use the constants and names; for instructions use a LuaJIT-specific disassembler on the same file.' };
+    const rows = disassembleFunction(fn, chunk.version).filter(r => !match || matches(r.op) || (r.comment && matches(r.comment)));
+    result.opcodeTable = `${chunk.versionName} (${OPS[chunk.version].length} opcodes)`;
+    result.instructions = page(rows, skip, max);
+    if (out) {
+      const root = path.resolve(out);
+      const target = safeJoin(root, `${path.basename(abs).replace(/[^A-Za-z0-9._-]+/g, '_') || 'chunk'}.listing.txt`);
+      await fs.mkdir(root, { recursive: true });
+      await fs.writeFile(target, listingText(chunk, functions));
+      result.written = { path: target, functions: functions.length, note: 'full listing of every function' };
+    }
+    return { ...result, ...warn, next: fn.protos.length ? `Nested functions are ${fn.path}/0 … ${fn.path}/${fn.protos.length - 1}; pass one as function. Use offset to page, out to write the full listing.` : 'Use offset to page; out writes the full listing of every function to a folder.' };
+  }
+  // inspect
+  const counts = new Map();
+  let constantCount = 0, instructions = 0;
+  for (const fn of functions) {
+    instructions += instructionCount(fn); constantCount += fn.constants.length;
+    for (const c of fn.constants) if (c.type === 'string' && c.value) counts.set(c.value, (counts.get(c.value) ?? 0) + 1);
+  }
+  const sources = [...new Set(functions.map(fn => fn.source).filter(Boolean))];
+  const stripped = chunk.family === 'luajit' ? chunk.header.stripped : functions.every(fn => !fn.lineinfo?.length && !fn.locals.length);
+  const strings = [...counts].filter(([s]) => matches(s)).sort((a, b) => b[1] - a[1] || b[0].length - a[0].length || (a[0] < b[0] ? -1 : 1)).map(([text, uses]) => ({ text: showText(text), uses }));
+  return {
+    ...head2, header: chunk.header, stripped,
+    sources: sources.slice(0, 20).map(showText),
+    counts: { functions: functions.length, instructions, constants: constantCount, strings: counts.size },
+    ...(canList ? { globals: (g => ({ read: page(g.read.filter(x => matches(x.name)), 0, max), written: page(g.written.filter(x => matches(x.name)), 0, max) }))(globalsOf(chunk, functions)) } : { globals: 'not derived for LuaJIT (that needs its opcode table); global names are among the string constants' }),
+    strings: page(strings, skip, max),
+    ...warn,
+    next: canList ? 'Run re_lua with action "functions" for the prototype tree, then "disassemble" with a function path.' : 'Run re_lua with action "functions" for the prototype tree and "strings" for every constant.',
+  };
+}

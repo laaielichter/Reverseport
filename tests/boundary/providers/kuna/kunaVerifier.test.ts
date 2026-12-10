@@ -1,5 +1,6 @@
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { promisify } from "node:util";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -12,6 +13,67 @@ import { createTestTempDirectory } from "../../../fixtures/temporaryDirectory.js
 import { fakeKunaCalls, writeFakeKuna } from "./fakeKuna.js";
 
 const it = test.skipIf(process.platform === "win32");
+
+const execFileAsync = promisify(execFile);
+
+// The verifier boots an MCP server over stdio and then scans every target twice
+// (the binary and its stripped copy). That measured 2 s on an idle machine and
+// 5-6 s for the sibling lineages, so a 10 s synchronous ceiling left no room for
+// coverage instrumentation and a shared CI runner: that is the spawnSync
+// ETIMEDOUT in #190. Run it asynchronously with a budget that fits the work.
+// A genuine hang still fails, with the child's last stderr in the message.
+// The converted cases also raise their Vitest deadline above this budget: an
+// awaited child no longer blocks the test timer, so the default 30 s/60 s
+// deadline would otherwise fire before the child budget could.
+const verifierTimeoutMs = 60_000;
+const runVerifier = async (
+  verifierArguments: readonly string[],
+  env: NodeJS.ProcessEnv,
+) => {
+  try {
+    const { stdout, stderr } = await execFileAsync(
+      process.execPath,
+      ["scripts/verify-real-kuna.mjs", ...verifierArguments],
+      {
+        encoding: "utf8",
+        timeout: verifierTimeoutMs,
+        maxBuffer: 10 * 1024 * 1024,
+        env,
+      },
+    );
+    return {
+      error: undefined,
+      status: 0,
+      stdout: String(stdout),
+      stderr: String(stderr),
+    };
+  } catch (error) {
+    const failure = error as NodeJS.ErrnoException & {
+      killed?: boolean;
+      signal?: NodeJS.Signals | null;
+      stdout?: string;
+      stderr?: string;
+    };
+    // execFile reports its own timeout as killed + SIGTERM. Anything else
+    // (maxBuffer overflow, a missing binary, an external kill) keeps its own
+    // error instead of being described as a timeout.
+    const timedOut = failure.killed === true && failure.signal === "SIGTERM";
+    if (timedOut) {
+      throw new Error(
+        `verify-real-kuna.mjs did not finish within ${verifierTimeoutMs} ms${
+          failure.stderr === undefined ? "" : `: ${failure.stderr.trim()}`
+        }`,
+      );
+    }
+    if (typeof failure.code !== "number") throw error;
+    return {
+      error: undefined,
+      status: failure.code,
+      stdout: failure.stdout ?? "",
+      stderr: failure.stderr ?? "",
+    };
+  }
+};
 
 const createCallerMatrix = async (root: string) => {
   const targets = join(root, "targets");
@@ -79,24 +141,13 @@ it("accepts requested functions distributed across caller targets", async () => 
   );
   const { targets } = await createCallerMatrix(root);
   const kuna = await writeFakeKuna(root);
-  const result = spawnSync(
-    process.execPath,
-    [
-      "scripts/verify-real-kuna.mjs",
-      "--targets",
-      targets,
-      "--functions",
-      "audit_left,audit_right",
-    ],
+  const result = await runVerifier(
+    ["--targets", targets, "--functions", "audit_left,audit_right"],
     {
-      encoding: "utf8",
-      timeout: 10_000,
-      env: {
-        PATH: process.env.PATH,
-        HOME: root,
-        REA_KUNA_COMMAND: kuna,
-        REA_CC: join(root, "compiler-must-not-run"),
-      },
+      PATH: process.env.PATH,
+      HOME: root,
+      REA_KUNA_COMMAND: kuna,
+      REA_CC: join(root, "compiler-must-not-run"),
     },
   );
   expect(result.error).toBeUndefined();
@@ -107,7 +158,7 @@ it("accepts requested functions distributed across caller targets", async () => 
     cleanup: "complete",
     caller_target_selection: expectedCallerSelection(targets),
   });
-});
+}, 120_000);
 
 test.skipIf(
   process.platform === "win32" || process.env.REA_KUNA_COMMAND === undefined,
@@ -261,27 +312,15 @@ it.each([
         mode: 0o755,
       },
     );
-    const result = spawnSync(
-      process.execPath,
-      [
-        "scripts/verify-real-kuna.mjs",
-        "--targets",
-        targets,
-        "--functions",
-        names,
-        "--compare-ghidra",
-      ],
+    const result = await runVerifier(
+      ["--targets", targets, "--functions", names, "--compare-ghidra"],
       {
-        encoding: "utf8",
-        timeout: 10_000,
-        env: {
-          PATH: process.env.PATH,
-          HOME: root,
-          REA_KUNA_COMMAND: kuna,
-          REA_NM: nm,
-          REA_CC: join(root, "compiler-must-not-run"),
-          GHIDRA_INSTALL_DIR: join(root, "ghidra-must-not-run"),
-        },
+        PATH: process.env.PATH,
+        HOME: root,
+        REA_KUNA_COMMAND: kuna,
+        REA_NM: nm,
+        REA_CC: join(root, "compiler-must-not-run"),
+        GHIDRA_INSTALL_DIR: join(root, "ghidra-must-not-run"),
       },
     );
     expect(result.error).toBeUndefined();
@@ -301,6 +340,7 @@ it.each([
       ["--version"],
     ]);
   },
+  120_000,
 );
 
 it("retains examined caller targets when a later symbol inspection fails", async () => {
@@ -318,27 +358,14 @@ it("retains examined caller targets when a later symbol inspection fails", async
     { mode: 0o755 },
   );
   const reportPath = join(root, "report.json");
-  const result = spawnSync(
-    process.execPath,
-    [
-      "scripts/verify-real-kuna.mjs",
-      "--targets",
-      targets,
-      "--functions",
-      "main",
-      "--report",
-      reportPath,
-    ],
+  const result = await runVerifier(
+    ["--targets", targets, "--functions", "main", "--report", reportPath],
     {
-      encoding: "utf8",
-      timeout: 10_000,
-      env: {
-        PATH: process.env.PATH,
-        HOME: root,
-        REA_KUNA_COMMAND: kuna,
-        REA_NM: nm,
-        REA_CC: join(root, "compiler-must-not-run"),
-      },
+      PATH: process.env.PATH,
+      HOME: root,
+      REA_KUNA_COMMAND: kuna,
+      REA_NM: nm,
+      REA_CC: join(root, "compiler-must-not-run"),
     },
   );
   expect(result.error).toBeUndefined();
@@ -371,7 +398,7 @@ it("retains examined caller targets when a later symbol inspection fails", async
   expect((await fakeKunaCalls(kuna)).map(({ argv }) => argv)).toEqual([
     ["--version"],
   ]);
-});
+}, 120_000);
 
 it.each([
   {

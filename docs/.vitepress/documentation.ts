@@ -19,6 +19,11 @@ export const documentationSections = [
         route: "/tool-overview",
       },
       {
+        text: "CrossCheck function evidence",
+        source: "crosscheck.md",
+        route: "/crosscheck",
+      },
+      {
         text: "Prompt examples",
         source: "prompts-to-try.md",
         route: "/prompts-to-try",
@@ -34,9 +39,54 @@ export const documentationSections = [
         route: "/proof-and-memory",
       },
       {
+        text: "One investigation, start to finish",
+        source: "investigate.md",
+        route: "/investigate",
+      },
+      {
+        text: "Injection shield",
+        source: "injection-shield.md",
+        route: "/injection-shield",
+      },
+      {
+        text: "Unknown formats from samples",
+        source: "re-struct.md",
+        route: "/re-struct",
+      },
+      {
+        text: "Ren'Py games",
+        source: "renpy.md",
+        route: "/renpy",
+      },
+      {
+        text: "GameMaker games",
+        source: "gamemaker.md",
+        route: "/gamemaker",
+      },
+      {
+        text: "Find missing Unity references",
+        source: "guides/games/unity-missing-references.md",
+        route: "/unity-missing-references",
+      },
+      {
+        text: "Unreal Engine files",
+        source: "unreal.md",
+        route: "/unreal",
+      },
+      {
+        text: "Android and iOS packages",
+        source: "android-ios.md",
+        route: "/android-ios",
+      },
+      {
         text: "Walkthrough: Godot to three.js",
         source: "walkthrough-godot-to-threejs.md",
         route: "/walkthrough-godot-to-threejs",
+      },
+      {
+        text: "Translate a small Godot game",
+        source: "guides/games/translate-a-game.md",
+        route: "/translate-a-game",
       },
     ],
   },
