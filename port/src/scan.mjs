@@ -10,14 +10,14 @@ import { workspaceTooling, pnpmWorkspaceGlobs } from './jsworkspace.mjs';
 const CATEGORY_BY_EXT = {};
 const cat = (name, exts) => exts.split(' ').forEach(e => { CATEGORY_BY_EXT[`.${e}`] = name; });
 cat('scene', 'tscn scn unity prefab umap');
-cat('resource', 'tres res asset mat anim controller overrideController uasset physicmaterial mask playable lighting');
+cat('resource', 'rxdata rvdata rvdata2 ldb lmt lmu tres res asset mat anim controller overrideController uasset physicmaterial mask playable lighting');
 cat('image', 'png jpg jpeg tga bmp gif webp psd exr hdr dds ktx ktx2 pvr astc qoi svg tif tiff ico basis');
 cat('audio', 'wav ogg mp3 flac aif aiff opus wem bnk bank fsb xm it mod s3m mid midi');
 cat('model', 'fbx obj gltf glb blend dae 3ds max ma mb ply stl usd usda usdc usdz vox');
 cat('font', 'ttf otf woff woff2 fnt');
 cat('video', 'mp4 webm ogv mov avi mkv bik bk2 usm');
 cat('config', 'json yaml yml toml ini cfg xml plist properties godot import meta csproj sln vcxproj uproject uplugin gradle cmake lock editorconfig gitignore gitattributes');
-cat('build-binary', 'exe dll so dylib pck pak mpq cpk bsa ba2 ucas utoc bundle assets ress resource apk aab ipa jar class dex wasm pdb lib a o x86_64 x86_32 arm64 node');
+cat('build-binary', 'rgssad rgss2a rgss3a exe dll so dylib pck pak mpq cpk bsa ba2 ucas utoc bundle assets ress resource apk aab ipa jar class dex wasm pdb lib a o x86_64 x86_32 arm64 node');
 cat('docs', 'md txt rst pdf html htm');
 
 // npm dependency → framework name, for "what is this built with" in JS/TS projects.
@@ -127,6 +127,13 @@ export async function detectEngines(root, files) {
   if (gmData.length) add({ id: 'gamemaker-build', name: 'GameMaker game build', kind: 'build', evidence: gmData.map(f => f.rel) });
   const rpg = find(/(^|\/)js\/(rpg_core|rmmz_core)\.js$/);
   if (rpg.length) add({ id: 'rpgmaker', name: rpg[0].rel.includes('rmmz') ? 'RPG Maker MZ' : 'RPG Maker MV', kind: 'project', evidence: rpg.map(f => f.rel) });
+  for (const [id, name, projectExt, archiveExt] of [['rpgmaker-xp', 'RPG Maker XP', 'rxproj', 'rgssad'], ['rpgmaker-vx', 'RPG Maker VX', 'rvproj', 'rgss2a'], ['rpgmaker-vxace', 'RPG Maker VX Ace', 'rvproj2', 'rgss3a']]) {
+    const projects = find(new RegExp(`\\.${projectExt}$`, 'i'));
+    const builds = find(new RegExp(`\\.${archiveExt}$`, 'i'));
+    if (projects.length || builds.length) add({ id, name, kind: projects.length ? 'project' : 'build', evidence: [...projects, ...builds].slice(0, 5).map(f => f.rel) });
+  }
+  const oldRpg = find(/(^|\/)RPG_RT\.ldb$/i).filter(f => has(f.rel.replace(/\.ldb$/i, '.lmt')));
+  if (oldRpg.length) add({ id: 'rpgmaker-2000', name: 'RPG Maker 2000/2003', kind: 'project', evidence: oldRpg.flatMap(f => [f.rel, lower.get(f.rel.replace(/\.ldb$/i, '.lmt').toLowerCase()).rel]).slice(0, 10) });
   if (find(/\.rpy$/).length || find(/\.rpa$/).length) add({ id: 'renpy', name: "Ren'Py", kind: find(/\.rpy$/).length ? 'project' : 'build', evidence: [...find(/\.rpy$/), ...find(/\.rpa$/)].slice(0, 5).map(f => f.rel) });
   // Rojo (Roblox): a default.project.json with a `tree` maps folder paths into the game.
   const rojo = find(/(^|\/)default\.project\.json$/i).slice(0, 5);
@@ -154,8 +161,38 @@ export async function detectEngines(root, files) {
   if (find(/\.c3proj$/i).length) add({ id: 'construct', name: 'Construct 3', kind: 'project', evidence: find(/\.c3proj$/i).map(f => f.rel) });
   for (const f of find(/(^|\/)Cargo\.toml$/).slice(0, 5)) {
     const t = await readText(f.abs);
-    if (/^\s*bevy\s*=/m.test(t)) add({ id: 'bevy', name: 'Bevy (Rust)', kind: 'project', evidence: [f.rel] });
-    else if (/^\s*macroquad\s*=/m.test(t)) add({ id: 'macroquad', name: 'macroquad (Rust)', kind: 'project', evidence: [f.rel] });
+    // Only dependency tables count: a description, comment or similarly named crate is not evidence.
+    const deps = new Set();
+    let dependencyTable = false;
+    for (const raw of t.split('\n')) {
+      const line = raw.replace(/#.*$/, '').trim();
+      const section = line.match(/^\[([^\]]+)\]$/)?.[1];
+      if (section) {
+        dependencyTable = /(?:^|\.)(?:dependencies|dev-dependencies|build-dependencies)$/.test(section);
+        const tableCrate = section.match(/(?:^|\.)(?:dependencies|dev-dependencies|build-dependencies)\.([\w-]+)$/)?.[1];
+        if (tableCrate) deps.add(tableCrate);
+      } else if (dependencyTable) {
+        const name = line.match(/^["']?([\w-]+)["']?\s*=/)?.[1];
+        if (name) deps.add(name);
+      }
+    }
+    const libs = [['bevy', 'Bevy (Rust)'], ['macroquad', 'macroquad (Rust)'], ['ggez', 'ggez (Rust)'], ['fyrox', 'Fyrox (Rust)'], ['notan', 'Notan (Rust)'], ['raylib', 'raylib (Rust)']];
+    const matched = libs.filter(([id]) => deps.has(id));
+    for (const [id, name] of matched) add({ id, name, kind: 'project', evidence: [f.rel] });
+    if (!matched.length && /^\s*\[package\]/m.test(t)) add({ id: 'rust', name: 'Rust crate', kind: 'project', evidence: [f.rel] });
+  }
+  for (const f of find(/(^|\/)go\.mod$/).slice(0, 5)) {
+    const modules = new Set();
+    let block = false;
+    for (const raw of (await readText(f.abs)).split('\n')) {
+      const line = raw.replace(/\/\/.*$/, '').trim();
+      if (/^require\s*\($/.test(line)) { block = true; continue; }
+      if (line === ')') { block = false; continue; }
+      const spec = (block ? line : line.replace(/^require\s+/, '')).match(/^(\S+)\s+v\d[^\s]*$/)?.[1];
+      if (spec && (block || /^require\s+/.test(line))) modules.add(spec);
+    }
+    const libs = [['ebitengine', 'Ebitengine', 'github.com/hajimehoshi/ebiten'], ['raylib-go', 'raylib-go', 'github.com/gen2brain/raylib-go'], ['pixel', 'Pixel', 'github.com/gopxl/pixel']];
+    for (const [id, name, mod] of libs) if ([...modules].some(m => m === mod || /^\/v(?:[2-9]|[1-9][0-9]+)$/.test(m.slice(mod.length)) && m.startsWith(mod) || (id === 'raylib-go' && m === `${mod}/raylib`))) add({ id, name, kind: 'project', evidence: [f.rel] });
   }
   for (const f of find(/\.csproj$/i).slice(0, 20)) {
     const t = await readText(f.abs);

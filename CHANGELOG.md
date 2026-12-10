@@ -1,5 +1,34 @@
 # Changelog
 
+## [1.35.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.34.0...reverseport-1.35.0) (2026-12-09)
+
+### Highlights
+
+* Map source dependencies before a port. `re_symbols` identifies declarations in Zig, Dart, and Nim, and `re_graph` follows supported literal imports. The readers use source patterns and some imports need manual review. [#231](https://github.com/laaielichter/Reverseport/pull/231), [#77](https://github.com/laaielichter/Reverseport/issues/77), [#78](https://github.com/laaielichter/Reverseport/issues/78), [#76](https://github.com/laaielichter/Reverseport/issues/76), [#102](https://github.com/laaielichter/Reverseport/issues/102). Thanks @laaielichter.
+
+### Changes
+
+* `re_scan` recognizes Rust crates and game libraries in Cargo manifests, Go game libraries in `go.mod`, and RPG Maker XP, VX, VX Ace, and 2000/2003 projects. It also identifies legacy RGSS archive signatures for inspection. [#231](https://github.com/laaielichter/Reverseport/pull/231).
+* The README and website explain source discovery and link to its supported syntax and limits. [#232](https://github.com/laaielichter/Reverseport/pull/232). Thanks @laaielichter.
+
+### Fixes
+
+* The MCP session workflow test has more time to complete on slower macOS CI runners. [#233](https://github.com/laaielichter/Reverseport/pull/233). Thanks @laaielichter.
+
+Full contribution record: [3 commits and 3 merged PRs](https://github.com/laaielichter/Reverseport/blob/reverseport-1.35.0/docs/releases/1.35.0.contributions.json).
+
+## [1.34.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.33.0...reverseport-1.34.0) (2026-12-08)
+
+
+### Bug Fixes
+
+* **deps:** update minimatch to 11.0.11 ([#226](https://github.com/laaielichter/Reverseport/issues/226)) ([37e1d8a](https://github.com/laaielichter/Reverseport/commit/37e1d8a6fd02873b4a8ca85aebfe3c5bccee8d57))
+
+
+### Tests
+
+* **kuna:** give the verifier spawn a budget that fits its work ([#224](https://github.com/laaielichter/Reverseport/issues/224)) ([d199d58](https://github.com/laaielichter/Reverseport/commit/d199d5862eb78122e1b793524cb61323a9b3ae1a))
+
 ## [1.33.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.32.0...reverseport-1.33.0) (2026-12-07)
 
 

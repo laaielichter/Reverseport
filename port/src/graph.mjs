@@ -91,6 +91,22 @@ export async function buildGraph(dir, { maxFiles = 30000 } = {}) {
     if (ws) for (const c of packageCandidates(ws, sub)) { const hit = jsFile(c, from); if (hit) { workspaceEdges++; return hit; } }
     return null;
   };
+  const dartPackages = [];
+  for (const f of files.filter(f => /(^|\/)pubspec\.yaml$/.test(f.rel))) {
+    const name = (await fs.readFile(f.abs, 'utf8')).match(/^name:[ \t]*['"]?([\w-]+)/m)?.[1];
+    if (name) dartPackages.push({ name, dir: path.posix.dirname(f.rel) });
+  }
+  dartPackages.sort((a, b) => b.dir.length - a.dir.length);
+  const resolveDart = (from, spec) => {
+    if (spec.startsWith('dart:')) return null;
+    if (spec.startsWith('package:')) {
+      const match = spec.match(/^package:([^/]+)\/(.+)$/);
+      const pkg = dartPackages.find(p => p.dir === '.' || from.startsWith(`${p.dir}/`));
+      return match && pkg?.name === match[1] ? exists(path.posix.normalize(path.posix.join(pkg.dir, 'lib', match[2]))) : null;
+    }
+    if (/^[\w+.-]+:/.test(spec)) return null;
+    return exists(path.posix.normalize(path.posix.join(path.posix.dirname(from), spec)));
+  };
   const resolvePy = (from, spec) => {
     const dots = spec.match(/^\.*/)[0].length;
     const mod = spec.slice(dots).replace(/\./g, '/');
@@ -159,6 +175,20 @@ export async function buildGraph(dir, { maxFiles = 30000 } = {}) {
         case 'python': hit = resolvePy(n.file, d.spec); if (!hit && !d.spec.startsWith('.')) external(d.spec.split('.')[0]); break;
         case 'c': case 'c-header': case 'cpp': case 'objc': if (d.kind === 'system') external(`<${d.spec}>`); else { hit = resolveInclude(n.file, d.spec); if (!hit) external(`"${d.spec}"`); } break;
         case 'lua': hit = resolveLua(n.file, d.spec); if (!hit) external(d.spec); break;
+        case 'dart':
+          hit = resolveDart(n.file, d.spec);
+          if (!hit && /^(dart|package):/.test(d.spec)) external(d.spec.startsWith('package:') ? d.spec.slice(8).split('/')[0] : d.spec);
+          break;
+        case 'nim': {
+          const spec = d.spec.replace(/\.nim$/, '');
+          hit = exists(path.posix.normalize(path.posix.join(path.posix.dirname(n.file), `${spec}.nim`))) ?? exists(`${spec}.nim`);
+          if (!hit) external(d.spec);
+          break;
+        }
+        case 'zig':
+          if (d.spec.endsWith('.zig')) hit = exists(path.posix.normalize(path.posix.join(path.posix.dirname(n.file), d.spec)));
+          else external(d.spec);
+          break;
         case 'rust': if (d.kind === 'mod') hit = resolveRustMod(n.file, d.spec); else { hit = resolveRustUse(n.file, d.spec); if (!hit && !/^(crate|self|super)(::|$)/.test(d.spec)) external(d.spec.split('::')[0]); } break;
         case 'go':
           if (goModule && d.spec.startsWith(`${goModule}/`)) {

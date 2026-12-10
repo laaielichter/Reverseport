@@ -67,7 +67,10 @@ ReversePort gives agents one consistent way to do all of that:
   Lua, Go, Rust and C++ binaries. Reading only, no decompiling. [More below](#whats-new).
 - 🔍 **Understand anything** — engine and version of any project or exported game, dependency graphs, scenes, symbols
   in 30+ languages, save files and unknown data. JS/TS monorepos (pnpm, Turborepo, Nx, Lerna, Rush, tsconfig
-  paths, `#imports`, Deno import maps) and Rust workspaces resolve too. No build step, no dependencies.
+  paths, `#imports`, Deno import maps) and Rust workspaces resolve too. Zig, Dart and Nim imports and symbols
+  help map source dependencies; Rust and Go game libraries and older RPG Maker projects are recognized. These
+  source readers use patterns, not compilers, and some imports need manual review. [Details and limits](docs/capabilities.md#source-discovery-without-a-compiler). Available in source builds containing this work; check your installed release.
+  No build step, no dependencies.
 - 🧠 **Go deep** — decompile, cross-reference and trace native, managed (.NET), Android, Electron/JavaScript,
   WebAssembly, firmware and browser targets through Ghidra, Hopper, IDA, JADX and more. ReversePort connects to the
   tools you have installed, drives them and shows the evidence behind every conclusion.

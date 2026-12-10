@@ -270,3 +270,8 @@ test('INI-style text is not JSON, and an SVG is not plain text (#172)', () => {
   assert.equal(id('<?xml version="1.0"?>\n<root/>').id, 'xml');
   assert.equal(id('<svgfoo>').id, 'text');
 });
+
+test('RGSS archive detection requires the full magic and supported version', () => {
+  for (const version of [1, 3]) assert.equal(identify(Buffer.from(`RGSSAD\0${String.fromCharCode(version)}`)).id, 'rgssad');
+  for (const text of ['RGSSAD\0', 'RGSSAD\0\x02', 'RGSSAX\0\x01']) assert.notEqual(identify(Buffer.from(text)).id, 'rgssad');
+});
