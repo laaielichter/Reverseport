@@ -267,6 +267,8 @@ export async function detectEngines(root, files) {
       const pushQuoted = (s) => {
         for (const q of s.matchAll(/"([^"]+)"|'([^']+)'/g)) names.push(q[1] ?? q[2]);
       };
+      // Strip TOML comments only outside quoted strings.
+      text = text.split(/\r?\n/).map(line => { let quote = null, escaped = false; for (let i = 0; i < line.length; i++) { const c = line[i]; if (escaped) { escaped = false; continue; } if (quote === '"' && c === '\\') { escaped = true; continue; } if (quote && c === quote) { quote = null; continue; } if (!quote && (c === '"' || c === "'")) { quote = c; continue; } if (!quote && c === '#') return line.slice(0, i); } return line; }).join('\n');
       // Split into `[table]` sections first: everything is then matched per section, with no
       // lookahead needed. Taking a section body with a `^\[` lookahead is fragile - it ends the
       // body at the first line that starts with `[`, which a multi-line array can do.
@@ -286,9 +288,9 @@ export async function detectEngines(root, files) {
       for (const { name, body } of sections) {
         if (name === 'project') {
           // dependencies = [...] (PEP 621, may span lines)
-          for (const m of body.matchAll(/^\s*dependencies\s*=\s*\[([\s\S]*?)\]/gm)) pushQuoted(m[1]);
+          for (const m of body.matchAll(/^\s*dependencies\s*=\s*\[((?:[^\]\"']|\"[^\"]*\"|'[^']*')*)\]/gm)) pushQuoted(m[1]);
         } else if (name === 'project.optional-dependencies') {
-          for (const m of body.matchAll(/^\s*[\w-]+\s*=\s*\[([\s\S]*?)\]/gm)) pushQuoted(m[1]);
+          for (const m of body.matchAll(/^\s*[\w-]+\s*=\s*\[((?:[^\]\"']|\"[^\"]*\"|'[^']*')*)\]/gm)) pushQuoted(m[1]);
         } else if (/^tool\.poetry(\..+)?\.dependencies$/.test(name) || name === 'tool.poetry.dependencies') {
           // Poetry: `name = "^1.0"` per line
           for (const m of body.matchAll(/^\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*=/gm)) names.push(m[1]);
@@ -303,28 +305,29 @@ export async function detectEngines(root, files) {
 
     const reqs = await readText(path.join(root, 'requirements.txt'));
     const pyproject = has('pyproject.toml') ? await readText(path.join(root, 'pyproject.toml')) : '';
-    const declared = new Set([...requirementNames(reqs), ...pyprojectRequirementNames(pyproject)]);
+    const reqNames = new Set(requirementNames(reqs)), projectNames = new Set(pyprojectRequirementNames(pyproject));
 
     // Imports: strip comments (a `# import pygame` must not count), then match `import x` /
     // `from x import` at the start of a logical line.
     const pyFiles = find(/\.py$/).slice(0, 200);
     const imports = await Promise.all(pyFiles.map((f) => readText(f.abs, 16384)));
-    const importedModules = new Set();
-    for (const text of imports) {
+    const importedModules = new Map();
+    for (const [index, text] of imports.entries()) {
       for (const line of text.split(/\r?\n/)) {
         const code = line.replace(/(^|\s)#.*$/, '').trim();
         const m = code.match(/^(?:from\s+([A-Za-z_][\w.]*)\s+import\b|import\s+([A-Za-z_][\w.]*))/);
         if (!m) continue;
         const mod = (m[1] ?? m[2]).split('.')[0].toLowerCase();
-        if (mod) importedModules.add(mod);
+        if (mod && !importedModules.has(mod)) importedModules.set(mod, pyFiles[index].rel);
       }
     }
 
     const pyFound = new Map();
     for (const [pkg, name, module] of PY_GAME_LIBS) {
       const evidence = [];
-      if (declared.has(pkg)) evidence.push(`requirements: ${pkg}`);
-      if (importedModules.has(module)) evidence.push(`import ${module}`);
+      if (reqNames.has(pkg)) evidence.push(`requirements.txt: ${pkg}`);
+      if (projectNames.has(pkg)) evidence.push(`pyproject.toml: ${pkg}`);
+      if (importedModules.has(module)) evidence.push(`${importedModules.get(module)}: import ${module}`);
       if (!evidence.length) continue;
       // pygame-ce is the maintained fork; name it once and do not add a second "Pygame".
       if (pkg === 'pygame' && pyFound.has('pygame-ce')) continue;

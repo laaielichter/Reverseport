@@ -283,3 +283,17 @@ test('scan reads a multi-line dependencies array and optional groups', async () 
   assert.ok(pyIds(s).includes('pyglet'), `multi-line dependencies: ${pyIds(s)}`);
   assert.ok(pyIds(s).includes('pyxel'), `optional group: ${pyIds(s)}`);
 });
+
+test('Python dependency declarations ignore inline comments and retain source paths and extras', async () => {
+  const fs = await import('node:fs/promises');
+  const { tempDir } = await import('./helpers.mjs');
+  const root = await tempDir();
+  await fs.writeFile(path.join(root, 'pyproject.toml'), '[project]\nname = "demo"\ndependencies = ["pygame[extra]>=2", # "arcade"\n "pyglet>=2"]\n');
+  await fs.writeFile(path.join(root, 'main.py'), 'import pyxel\n');
+  const result = await scanProject({ path: root });
+  const find = id => result.engines.find(e => e.id === id);
+  assert.ok(find('pygame').evidence.includes('pyproject.toml: pygame'));
+  assert.ok(find('pyglet').evidence.includes('pyproject.toml: pyglet'));
+  assert.ok(find('pyxel').evidence.includes('main.py: import pyxel'));
+  assert.equal(find('arcade'), undefined);
+});
