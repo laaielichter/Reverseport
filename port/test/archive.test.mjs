@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import zlib from 'node:zlib';
+import crypto from 'node:crypto';
 import { tempDir, buildPck, embedPck, buildDotNetDll, buildZip, buildAsar, buildTar } from './helpers.mjs';
 
 const dir = await tempDir();
@@ -84,7 +86,7 @@ test('encrypted pack directory is reported, not decrypted', async () => {
 
 test('zip, tar, tar.gz and asar', async () => {
   const files = { 'a/readme.txt': 'hello', 'b/data.json': '{"x":1}' };
-  for (const [name, buf, format] of [['t.zip', buildZip(files), 'zip'], ['t.tar', buildTar(files), 'tar'], ['t.unitypackage', buildTar(files, { gzip: true }), 'tar.gz'], ['app.asar', buildAsar(files), 'asar']]) {
+  for (const [name, buf, format] of [['t.zip', buildZip(files), 'zip'], ['t.tar', buildTar(files), 'tar'], ['t.unitypackage', buildTar(files, { gzip: true }), 'tar.gz'], ['t.tar.zst', zlib.zstdCompressSync(buildTar(files)), 'tar.zst'], ['app.asar', buildAsar(files), 'asar']]) {
     const file = path.join(dir, name);
     await fs.writeFile(file, buf);
     const list = await archiveTool({ file });
@@ -107,4 +109,78 @@ test('refuses archive entries that escape the output folder', async () => {
   assert.match(r.skipped[0].reason, /unsafe name/i);
   await assert.rejects(fs.access(path.join(dir, '..', 'evil.txt')));
   await assert.rejects(fs.access(path.join(dir, 'evil.txt')));
+});
+
+test('tar.zst: a zstd file that is not a tar is refused and writes nothing', async () => {
+  const file = path.join(dir, 'plain.zst');
+  const out = path.join(dir, 'x-plain');
+  await fs.writeFile(file, zlib.zstdCompressSync(Buffer.from('just some text, not a tar')));
+  await assert.rejects(archiveTool({ file, action: 'extract', out }), e => e.code === 'BAD_FORMAT' && /Zstandard data that is not a tar archive/.test(e.message));
+  await assert.rejects(fs.access(out));
+});
+
+test('tar.zst: a cut-short archive is a damaged file, not a crash', async () => {
+  const whole = zlib.zstdCompressSync(buildTar({ 'a.txt': 'hello' }));
+  const file = path.join(dir, 'cut.tar.zst');
+  await fs.writeFile(file, whole.subarray(0, Math.floor(whole.length / 2)));
+  await assert.rejects(archiveTool({ file }), e => e.code === 'BAD_FORMAT');
+});
+
+test('tar.zst: a valid archive whose first block is 64 KiB is listed', async () => {
+  // zstd blocks can be 128 KiB; a 64 KiB probe cut this valid file before the first block was complete.
+  const file = path.join(dir, 'first-block-64k.tar.zst');
+  await fs.writeFile(file, zlib.zstdCompressSync(buildTar({ 'big.bin': crypto.randomBytes(64 * 1024) })));
+  const list = await archiveTool({ file });
+  assert.equal(list.format, 'tar.zst');
+  assert.deepEqual(list.entries.map(e => e.path), ['big.bin']);
+});
+
+test('tar.zst: a stream cut at a frame boundary is rejected as truncated', async () => {
+  // Node's zstd decoder finishes normally after the first frame, so the tar parser must notice the partial entry.
+  const tar = buildTar({ 'big.bin': crypto.randomBytes(512 * 1024), 'after.txt': 'after' });
+  const half = 256 * 1024;
+  const first = zlib.zstdCompressSync(tar.subarray(0, half));
+  const second = zlib.zstdCompressSync(tar.subarray(half));
+  const file = path.join(dir, 'frame-cut.tar.zst');
+  await fs.writeFile(file, Buffer.concat([first, second]).subarray(0, first.length));
+  await assert.rejects(archiveTool({ file }), e => e.code === 'BAD_FORMAT' && /truncated/i.test(e.message));
+  const out = path.join(dir, 'x-frame-cut');
+  await assert.rejects(archiveTool({ file, action: 'extract', out }), e => e.code === 'BAD_FORMAT' && /truncated/i.test(e.message));
+  await assert.rejects(fs.access(out));
+});
+
+test('tar.zst: a corrupt later block is BAD_FORMAT, not a raw zstd error', async () => {
+  const whole = zlib.zstdCompressSync(buildTar({ 'big.bin': crypto.randomBytes(256 * 1024), 'after.txt': 'after' }));
+  const bad = Buffer.from(whole); bad[bad.length - 2] ^= 0xff;
+  const file = path.join(dir, 'corrupt-tail.tar.zst');
+  await fs.writeFile(file, bad);
+  await assert.rejects(archiveTool({ file }), e => e.code === 'BAD_FORMAT' && /did not decompress/i.test(e.message));
+});
+
+test('tar.zst: an entry that climbs out of the output folder is not written', async () => {
+  const file = path.join(dir, 'escape.tar.zst');
+  await fs.writeFile(file, zlib.zstdCompressSync(buildTar({ '../escape.txt': 'nope', 'ok.txt': 'yes' })));
+  const out = path.join(dir, 'x-escape');
+  const r = await archiveTool({ file, action: 'extract', out });
+  assert.equal(r.extracted, 1);
+  assert.equal(r.skipped.length, 1);
+  await assert.rejects(fs.access(path.join(dir, 'escape.txt')));
+  assert.equal(await fs.readFile(path.join(out, 'ok.txt'), 'utf8'), 'yes');
+});
+
+test('damaged compressed tar streams release source file handles', { skip: process.platform !== 'linux' }, async () => {
+  const badProbe = path.join(dir, 'bad-probe.tar.zst');
+  const badZstd = path.join(dir, 'bad-later.tar.zst');
+  const badGzip = path.join(dir, 'bad-later.tar.gz');
+  const tar = buildTar({ 'large.bin': crypto.randomBytes(1024 * 1024) });
+  const zstd = Buffer.concat([zlib.zstdCompressSync(tar.subarray(0, 100000)), Buffer.from([0x28, 0xb5, 0x2f, 0xfd, 0xff, 0xff, 0xff, 0xff])]);
+  const gzipPart = zlib.gzipSync(tar.subarray(0, 100000));
+  const gzip = Buffer.concat([gzipPart, Buffer.from([0x1f, 0x8b, 0x08, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff])]);
+  await fs.writeFile(badProbe, Buffer.concat([Buffer.from([0x28, 0xb5, 0x2f, 0xfd]), crypto.randomBytes(1024 * 1024)]));
+  await fs.writeFile(badZstd, zstd); await fs.writeFile(badGzip, gzip);
+  const openCount = async () => (await fs.readdir('/proc/self/fd')).length;
+  const before = await openCount();
+  for (const file of [badProbe, badZstd, badGzip]) for (let i = 0; i < 12; i++) await assert.rejects(archiveTool({ file }), undefined, file);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok((await openCount()) <= before + 2, 'failed reads close all source streams');
 });
