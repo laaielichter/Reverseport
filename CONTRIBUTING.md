@@ -104,9 +104,14 @@ Before requesting maintainer review, the human owner must:
 For narrowly scoped, low-risk changes (documentation corrections, isolated tests,
 or small fixes that do not alter security boundaries, public contracts, runtime
 execution, extraction or data handling, dependencies, or release infrastructure),
-maintainers may accept a PR without a separate readiness sentence when ownership,
-review evidence and all required checks are satisfactory. If risk is uncertain,
-require the explicit human readiness declaration. This exception does not waive
+only the repository owner (laaielichter), or ChatGPT or Claude acting under the
+owner's explicit authorization, may accept a PR without a separate readiness
+sentence when ownership, review evidence and all required checks are satisfactory.
+Contributors cannot grant themselves an exception. The repository owner may
+explicitly approve an exception for a specific PR outside this low-risk category,
+including when risk is uncertain, after reviewing the relevant risks and evidence.
+Agents must record that approval accurately and must not invent or infer it.
+Without such approval, require the explicit human readiness declaration. This exception does not waive
 human ownership, review, verification, scope approval or any required CI gate.
 
 Keep the PR description concise and current. Explain the problem, observable
