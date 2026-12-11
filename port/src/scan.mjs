@@ -135,6 +135,26 @@ export async function detectEngines(root, files) {
   const oldRpg = find(/(^|\/)RPG_RT\.ldb$/i).filter(f => has(f.rel.replace(/\.ldb$/i, '.lmt')));
   if (oldRpg.length) add({ id: 'rpgmaker-2000', name: 'RPG Maker 2000/2003', kind: 'project', evidence: oldRpg.flatMap(f => [f.rel, lower.get(f.rel.replace(/\.ldb$/i, '.lmt').toLowerCase()).rel]).slice(0, 10) });
   if (find(/\.rpy$/).length || find(/\.rpa$/).length) add({ id: 'renpy', name: "Ren'Py", kind: find(/\.rpy$/).length ? 'project' : 'build', evidence: [...find(/\.rpy$/), ...find(/\.rpa$/)].slice(0, 5).map(f => f.rel) });
+  // Rojo (Roblox): a default.project.json with a `tree` maps folder paths into the game.
+  const rojo = find(/(^|\/)default\.project\.json$/i).slice(0, 5);
+  for (const f of rojo) {
+    let json;
+    try { json = JSON.parse(await readText(f.abs)); } catch { continue; }
+    if (!json || typeof json.tree !== 'object' || json.tree === null) continue;
+    const paths = [];
+    // Iterative walk: a Rojo tree is untrusted project data, and a deeply nested
+    // (but valid) tree must not exhaust the JS call stack. Explicit stack, one pass.
+    const stack = [json.tree];
+    while (stack.length) {
+      const node = stack.pop();
+      if (!node || typeof node !== 'object') continue;
+      if (typeof node.$path === 'string' && node.$path) paths.push(node.$path.replace(/\\/g, '/'));
+      for (const [key, value] of Object.entries(node)) {
+        if (key !== '$path' && value && typeof value === 'object') stack.push(value);
+      }
+    }
+    add({ id: 'roblox', name: 'Roblox (Rojo)', kind: 'project', evidence: [f.rel], details: { paths: [...new Set(paths)].sort() } });
+  }
   if (has('main.lua') && has('conf.lua')) add({ id: 'love2d', name: 'LÖVE (Love2D)', kind: 'project', evidence: ['main.lua', 'conf.lua'] });
   if (has('main.lua') && has('build.settings')) add({ id: 'solar2d', name: 'Solar2D (Corona)', kind: 'project', evidence: ['main.lua', 'build.settings'] });
   if (has('game.project')) add({ id: 'defold', name: 'Defold', kind: 'project', evidence: ['game.project'] });
@@ -274,6 +294,12 @@ export async function scanProject({ path: dir, maxFiles = 50000 } = {}) {
       for (const s of e.details.starts ?? []) entryPoints.push({ file: path.posix.normalize(base + s), why: 'package.json bin/start script' });
     }
     if (e.id === 'love2d' || e.id === 'solar2d') entryPoints.push({ file: 'main.lua', why: `${e.name} entry` });
+    if (e.id === 'roblox') {
+      for (const f of files.filter(f => /\.(lua|luau)$/i.test(f.rel) && /(^|\/)init\.(server|client)\.(lua|luau)$|[.(](server|client)\.(lua|luau)$/.test(f.rel)).slice(0, 20)) {
+        const server = /server\.(lua|luau)$/i.test(f.rel);
+        entryPoints.push({ file: f.rel, why: server ? 'Roblox server script' : 'Roblox client script' });
+      }
+    }
   }
   for (const f of files.filter(f => /(^|\/)(main\.(rs|go|py|c|cpp|cc)|__main__\.py|Program\.cs|index\.(html|js|ts))$/.test(f.rel)).slice(0, 10)) if (!entryPoints.some(p => p.file === f.rel)) entryPoints.push({ file: f.rel, why: 'conventional entry file name' });
   const biggest = [...files].sort((a, b) => b.size - a.size).slice(0, 12).map(f => ({ file: f.rel, size: f.size, category: f.category }));
