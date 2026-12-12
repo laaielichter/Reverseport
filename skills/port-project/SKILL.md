@@ -42,7 +42,14 @@ port_unit {planId}                              → next unit: source, symbols, 
            port_write {planId, unit, files:[{path, content}], notes?}
            → fix every leftover and missingFromSource it reports before moving on
 port_status {planId}                            → progress
+port_status {planId, view:"route", unit}        → open prerequisites for a specific goal
+port_status {planId, view:"ready"}              → scoped nextCall per available task, no reservation
+port_status {planId, view:"impact", unit}       → downstream units to recheck after a change
 ```
+
+Refresh views after writes and coordinate agents before taking tasks. Serialize writes to one plan.
+For runtime checks use `port_trace {action:"compare", a, b, rules:[{property:"hp",mode:"step",tolerance:0}], maxLag:3}`.
+Inspect missing samples and failure windows first. Lag suggests a timing difference, never a corrected pass.
 
 Unity → Godot: `port_material {path:"<Unity project>"}` turns the `.mat` files into `StandardMaterial3D` `.tres`
 files with import hints for their textures. Read `unmapped` and the `; PORT:` lines; a material flagged

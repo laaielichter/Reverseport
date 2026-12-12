@@ -179,6 +179,48 @@ reverseport crosscheck --request sources.json
 [CrossCheck guide and request example](docs/crosscheck.md). Available in source builds containing this feature;
 check the installed release before using it. Real-provider acceptance verification is documented separately.
 
+### Choose a port task and verify its timing
+
+Start with the plan ID from `reverseport plan ./Game --to godot`. Replace the example unit IDs with IDs or
+source/target paths from your plan. These three `port_status` views read the saved graph without marking work started.
+
+```bash
+reverseport status "$PLAN" --view ready --limit 5
+reverseport status "$PLAN" --view route --unit u004
+reverseport status "$PLAN" --view impact --unit u003
+```
+
+- **ready** lists pending or partial units whose prerequisites are done or skipped. Each has a scoped
+  `nextCall` that an agent can use directly. Coordinate assignments and serialize writes. The view reserves nothing.
+- **route** narrows a large plan to the open prerequisites and goal, in dependency order. For example, if
+  u004 needs u003, start with u003 and refresh after completing it. In-progress work has no suggested call.
+  `stalled` counts units in or downstream of unresolved cycles. Review skipped inputs before relying on them.
+- **impact** follows reverse dependencies from a changed unit. Each result includes the shortest distance
+  (`depth`) and a predecessor (`via`). Check `completedToRecheck` before shipping a change to shared code.
+  This predicts possible impact from recorded edges. It cannot detect new references or confirm breakage.
+
+Follow `nextPage` to continue a snapshot query (default 12 items, maximum 50). Restart paging if the plan changes.
+
+After recording both projects with `port_trace`, compare their motion and gameplay state in the same call.
+
+```bash
+reverseport trace compare --a original.json --b port.json --maxLag 3 \
+  --rules '[{"property":"position","tolerance":0.05},{"property":"hp","mode":"step","tolerance":0}]'
+```
+
+- **Property rules** keep health exact and hold its last value between ticks while position interpolates linearly.
+  Unlisted properties keep the global tolerance (default 0.01). Missing or incompatible samples fail the comparison.
+- **Failure windows** show the first ten contiguous runs per property, with inclusive start, end and peak tick
+  at `sampleRate`. Divide ticks by that rate for seconds. `windowCount` and `failedSamples` cover all runs.
+- **Lag estimates** compare mean error for each shift on the same interior samples. Positive ticks mean B trails A.
+  Ties and insufficient data have a reason instead of a guessed offset. Even a perfect shifted fit leaves the
+  original verdict unchanged. Increase `maxLag` from zero to opt in (maximum 60).
+
+Results cover the overlapping time span at the slower rate. Faster transients and unmatched tails can escape
+comparison. Use equal rates and durations when those matter. Use consecutive zero-based ticks (or omit t),
+finite numbers or vectors of 1–16 components, up to 128 properties and 100,000 rows per trace (64 MiB).
+Axis mapping applies to 3D vectors. Reduce the search or split long recordings above 20 million sample comparisons.
+
 ## What's new
 
 **New** — more formats, read by ReversePort's own engine (no Ghidra or IDA needed):
