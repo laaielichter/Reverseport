@@ -7,7 +7,6 @@ import { spawnSync } from 'node:child_process';
 import { callTool, tools } from '../src/tools.mjs';
 
 const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'rp-reconstruct-'));
-after(() => fs.rm(dir, { recursive: true, force: true }));
 const write = async (name, value) => { const p = path.join(dir,name); await fs.writeFile(p, JSON.stringify(value)); return p; };
 const h = (name,value) => ({name,value});
 function entry(method, url, status, extra = {}) {
@@ -28,6 +27,35 @@ const entries = [
 const har = await write('traffic.har', {log:{version:'1.2',entries}});
 const capture = async section => (await callTool('re_capture', {file:har,section})).sections[section];
 
+const spec = {
+  openapi:'3.1.0', servers:[{url:`${origin}/v1`}], security:[{bearer:[]}],
+  components:{securitySchemes:{bearer:{type:'http',scheme:'bearer'}},parameters:{id:{name:'id',in:'path',required:true,schema:{type:'string'}}}, schemas:{'a/b':{type:'string'}, Recursive: {properties:{next:{$ref:'#/components/schemas/Recursive'}}}}},
+  paths:{
+    '/items/{id}':{parameters:[{$ref:'#/components/parameters/id'}], get:{operationId:'readItem',responses:{'200':{description:'ok'}},parameters:[{name:'q',in:'query',required:true}]}},
+    '/items/me':{get:{security:[],responses:{'200':{description:'ok'}}}},
+    '/items':{post:{requestBody:{required:true},responses:{'201':{description:'ok'}}}},
+    '/external':{$ref:'other.json#/paths/~1external'},
+    '/bad':{get:{security:[{missing:[]}],responses:{'200':{description:'ok',content:{'application/json':{schema:{$ref:'#/components/schemas/missing'}}}}}}},
+    '/escaped':{get:{responses:{'200':{description:'ok',schema:{$ref:'#/components/schemas/a~1b'}}}}},
+  }
+};
+const api = await write('api.json',spec);
+const old = structuredClone(spec); old.paths['/items/{id}'].get.parameters=[]; old.paths['/items'].post.requestBody.required=false; old.paths['/removed']={get:{responses:{'200':{}}}};
+const baseline = await write('baseline.json',old);
+const traffic = await write('api.har',{log:{entries:[entry('GET',`${origin}/v1/items/42`,200),entry('GET',`${origin}/v1/items/me`,200),entry('POST',`${origin}/v1/items`,500),entry('GET','https://other.example.test/v1/items/42',200)]}});
+const apiSection = async (section,args={}) => (await callTool('re_openapi',{file:api,section,...args})).sections[section];
+const project = path.join(dir,'project'); await fs.mkdir(project);
+const pathChecks = process.platform === 'linux';
+if (pathChecks) {
+for (const name of ['Sprite.png','sprite.png','caf\u00e9.txt','cafe\u0301.txt','CON.txt','bad:name','trailing.','long-path-component.txt']) await fs.writeFile(path.join(project,name),'test');
+await fs.symlink('Sprite.png',path.join(project,'internal'));
+await fs.symlink('../api.json',path.join(project,'outside'));
+await fs.symlink('absent',path.join(project,'broken'));
+}
+const portability = async (section,args={}) => (await callTool('re_portability',{path:project,section,...args})).sections[section];
+
+// Finish async setup before registering tests so the file hook cannot race fixture writes.
+after(() => fs.rm(dir, { recursive: true, force: true }));
 test('01 endpoint inventory groups methods/paths, retains query names and evidence indexes', async () => {
   const r = await capture('endpoints'); const item = r.items.find(e => e.path === '/v1/items');
   assert.deepEqual(item.entries,[0,1]); assert.deepEqual(item.queryNames,['sort']); assert.deepEqual(item.statuses,[201,500]);
@@ -77,23 +105,6 @@ test('10 cookie checks detect prefix/SameSite requirements without exporting coo
   assert.deepEqual(r.items[1].findings,['secure-prefix-without-secure']); assert.doesNotMatch(JSON.stringify(r),/PRIVATE_COOKIE/);
 });
 
-const spec = {
-  openapi:'3.1.0', servers:[{url:`${origin}/v1`}], security:[{bearer:[]}],
-  components:{securitySchemes:{bearer:{type:'http',scheme:'bearer'}},parameters:{id:{name:'id',in:'path',required:true,schema:{type:'string'}}}, schemas:{'a/b':{type:'string'}, Recursive: {properties:{next:{$ref:'#/components/schemas/Recursive'}}}}},
-  paths:{
-    '/items/{id}':{parameters:[{$ref:'#/components/parameters/id'}], get:{operationId:'readItem',responses:{'200':{description:'ok'}},parameters:[{name:'q',in:'query',required:true}]}},
-    '/items/me':{get:{security:[],responses:{'200':{description:'ok'}}}},
-    '/items':{post:{requestBody:{required:true},responses:{'201':{description:'ok'}}}},
-    '/external':{$ref:'other.json#/paths/~1external'},
-    '/bad':{get:{security:[{missing:[]}],responses:{'200':{description:'ok',content:{'application/json':{schema:{$ref:'#/components/schemas/missing'}}}}}}},
-    '/escaped':{get:{responses:{'200':{description:'ok',schema:{$ref:'#/components/schemas/a~1b'}}}}},
-  }
-};
-const api = await write('api.json',spec);
-const old = structuredClone(spec); old.paths['/items/{id}'].get.parameters=[]; old.paths['/items'].post.requestBody.required=false; old.paths['/removed']={get:{responses:{'200':{}}}};
-const baseline = await write('baseline.json',old);
-const traffic = await write('api.har',{log:{entries:[entry('GET',`${origin}/v1/items/42`,200),entry('GET',`${origin}/v1/items/me`,200),entry('POST',`${origin}/v1/items`,500),entry('GET','https://other.example.test/v1/items/42',200)]}});
-const apiSection = async (section,args={}) => (await callTool('re_openapi',{file:api,section,...args})).sections[section];
 test('11 OpenAPI inventory combines path and operation parameters', async () => {
   const r = await apiSection('operations'); const op = r.items.find(i=>i.operationId==='readItem');
   assert.deepEqual(op.parameters.map(p=>p.name),['id','q']); assert.equal(op.parameters[0].required,true);
@@ -122,15 +133,6 @@ test('15 traffic coverage matches server prefixes and concrete routes before tem
   assert.equal(r.items.find(i=>i.entry===3).status,'undocumented-path');
   assert.ok(r.items.some(i=>i.operation==='GET /bad'&&i.status==='not-observed'));
 });
-const project = path.join(dir,'project'); await fs.mkdir(project);
-const pathChecks = process.platform === 'linux';
-if (pathChecks) {
-for (const name of ['Sprite.png','sprite.png','caf\u00e9.txt','cafe\u0301.txt','CON.txt','bad:name','trailing.','long-path-component.txt']) await fs.writeFile(path.join(project,name),'test');
-await fs.symlink('Sprite.png',path.join(project,'internal'));
-await fs.symlink('../api.json',path.join(project,'outside'));
-await fs.symlink('absent',path.join(project,'broken'));
-}
-const portability = async (section,args={}) => (await callTool('re_portability',{path:project,section,...args})).sections[section];
 test('16 case collision check finds names that overwrite each other on insensitive volumes', { skip: !pathChecks }, async () => {
   const r = await portability('case'); assert.deepEqual(r.items[0].paths,['Sprite.png','sprite.png']);
 });

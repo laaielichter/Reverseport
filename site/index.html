@@ -296,6 +296,15 @@ body.demo-only .demo-stage .term-body { min-height: 0; height: 676px; }
       <p class="intro">ReversePort ships often. This is the newest work and the releases before it; every change is in the <a href="https://github.com/laaielichter/reverseport/blob/main/CHANGELOG.md">changelog</a>.</p>
       <div class="news">
         <div>
+          <h3>Port a project in stages</h3>
+          <p class="tag">1.36.0 · source preview</p>
+          <ul>
+            <li>Compare targets with <code>port_simulate</code>. Start <code>port_autopilot</code> in preview mode, then apply a limited number of steps.</li>
+            <li>Agents can reserve tasks, save decisions and restore checkpoints. Drafts pause for review.</li>
+            <li>Check gameplay timing and screenshots before opening the build in your engine. <a href="#agent-port">Explore the ten tools</a>.</li>
+          </ul>
+        </div>
+        <div>
           <h3>Source project discovery</h3>
           <p class="tag">available in source builds containing this work</p>
           <ul>
@@ -563,6 +572,22 @@ reverseport case check &lt;caseId&gt;</code></pre>
         </table>
       </div>
       <p class="intro">Proven on a real port: the 1000 procedural models of <a href="https://github.com/laaielichter/godotwright">Godotwright</a>'s library were ported to <a href="https://github.com/laaielichter/Threesmith">Threesmith</a> as data plus generator, and every one came out identical in geometry, node names and materials. What that port taught (glTF names, Godot's <code>-col</code> collision hints, matching the light before the colours) is now in the Godot → three.js map that <code>port_map</code> and <code>port_unit</code> give your agent.</p>
+    </div>
+  </section>
+
+  <section id="agent-port">
+    <div class="wrap">
+      <h2>Resume a port without repeating the investigation</h2>
+      <p class="intro">In the Unity animation example, ReversePort converts seven units and flags a missing clip. The generated script can parse correctly even while the animation is incomplete.</p>
+      <ul class="cards">
+        <li><span class="name">Plan</span><p><code>port_simulate</code> estimates work per target. <code>port_autopilot</code> copies assets, converts supported scenes and pauses for decisions.</p></li>
+        <li><span class="name">Share work</span><p><code>port_coordinate</code> reserves a unit. <code>port_context</code> selects relevant lines and dependencies for its owner.</p></li>
+        <li><span class="name">Keep decisions</span><p><code>port_memory</code> stores project notes. <code>port_learn</code> suggests previously checked translations from local projects.</p></li>
+        <li><span class="name">Recover</span><p><code>port_checkpoint</code> previews rollback. <code>port_repair</code> checks JSON and JavaScript syntax fixes and leaves edits open for review.</p></li>
+        <li><span class="name">Test behaviour</span><p><code>port_testgen</code> turns a recorded run into a repeatable comparison. Look for drift, gaps and timing offsets.</p></li>
+        <li><span class="name">Inspect pixels</span><p><code>port_visual</code> compares two PNGs and locates changed regions. Confirm the result in the target engine.</p></li>
+      </ul>
+      <p class="intro"><a href="https://github.com/laaielichter/Reverseport#port-a-project-with-an-agent">Try the workflow from source</a></p>
     </div>
   </section>
 

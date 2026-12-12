@@ -22,6 +22,15 @@ engine features with no equivalent). Ask before starting when the target or scop
 
 ## 1. Plan
 
+Estimate the work with `port_simulate {source,to}`. Preview `port_autopilot {source,to}` before applying steps.
+Resume by planId, keeping the agent label and any requested checks. Never treat static verification as an engine build.
+Use `port_coordinate` to claim a unit and pass the same agent on edits. Release after writing.
+Read focused excerpts with `port_context`, save decisions with `port_memory`, and checkpoint before edits
+with `port_checkpoint`. Preview restore before applying it. Review `port_repair` suggestions against the
+target build. Store verified examples with `port_learn` only if they can be shared across local projects.
+Run `port_testgen` against a baseline and candidate trace and `port_visual` on corresponding PNG screenshots.
+
+
 ```text
 port_plan {source, to:"unity"|"godot"|"godot-csharp"|"unreal"|"threejs"|<language>, name?, output?, include?, exclude?}
 ```
@@ -42,7 +51,14 @@ port_unit {planId}                              → next unit: source, symbols, 
            port_write {planId, unit, files:[{path, content}], notes?}
            → fix every leftover and missingFromSource it reports before moving on
 port_status {planId}                            → progress
+port_status {planId, view:"route", unit}        → open prerequisites for a specific goal
+port_status {planId, view:"ready"}              → scoped nextCall per available task, no reservation
+port_status {planId, view:"impact", unit}       → downstream units to recheck after a change
 ```
+
+Refresh views after writes and coordinate agents before taking tasks. Serialize writes to one plan.
+For runtime checks use `port_trace {action:"compare", a, b, rules:[{property:"hp",mode:"step",tolerance:0}], maxLag:3}`.
+Inspect missing samples and failure windows first. Lag suggests a timing difference, never a corrected pass.
 
 Unity → Godot: `port_material {path:"<Unity project>"}` turns the `.mat` files into `StandardMaterial3D` `.tres`
 files with import hints for their textures. Read `unmapped` and the `; PORT:` lines; a material flagged

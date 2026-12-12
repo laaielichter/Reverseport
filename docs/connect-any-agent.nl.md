@@ -110,7 +110,7 @@ Elke agent kan elke tool bereiken. Wat verandert, is hoeveel er vooraf wordt wee
 | Profiel              | Toont                                                                                           | Tools                          | Voor                                                                   |
 | -------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------- |
 | `compact`            | 13 ReversePort-tools voor verkennen en porten + 6 essentiële engine-tools, korte beschrijvingen | 23 tools (15 zonder de engine) | kleine of oudere modellen, kleine contextvensters                      |
-| `standard` (default) | alle 57 ReversePort-tools + 20 kern-engine-tools                                                | 81 tools (59 zonder de engine) | de meeste agents                                                       |
+| `standard` (default) | alle 67 ReversePort-tools + 20 kern-engine-tools                                                | 91 tools (69 zonder de engine) | de meeste agents                                                       |
 | `full`               | elke tool                                                                                       | meer dan 200 tools             | agents met grote contextvensters waarvan de client dit aantal toestaat |
 
 De aantallen tellen `set_tool_profile` en `run_batch` mee, en met de engine ook `engine_tools` en `engine_call`.
