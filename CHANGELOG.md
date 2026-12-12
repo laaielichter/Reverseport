@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.36.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.35.0...reverseport-1.36.0) (2026-12-12)
+
+### Highlights
+
+* Estimate how much of a port needs manual work, assign ready units to agents, save project decisions and restore checkpoints. Start with `port_simulate`, then preview `port_autopilot`. Apply bounded steps explicitly. Scripts drafted for C# still need review and an engine build. [#241](https://github.com/laaielichter/Reverseport/pull/241) (913a2a1)
+* Follow dependencies to a single goal or see which completed units may need another check after an edit. Trace comparisons now show contiguous error windows, property tolerances and timing offsets. Missing samples fail on the comparison grid. [#241](https://github.com/laaielichter/Reverseport/pull/241) (d76484f)
+* Replay a recorded baseline, compare PNG screenshots, suggest checked API translations and preview syntax repairs. Project code stays outside the runner. Local notes, checkpoints and reusable examples persist under the ReversePort workspace. [#241](https://github.com/laaielichter/Reverseport/pull/241)
+* Inspect saved traffic and OpenAPI contracts, identify path portability issues, discover tools and preflight agent calls. [#237](https://github.com/laaielichter/Reverseport/pull/237)
+* Recognize Luau and Rojo projects, open tar.zst archives with built-in Zstandard support, and follow literal Ruby imports. [#228](https://github.com/laaielichter/Reverseport/pull/228), [#229](https://github.com/laaielichter/Reverseport/pull/229), [#240](https://github.com/laaielichter/Reverseport/pull/240)
+
+### Compatibility and maintenance
+
+* Supply consecutive trace ticks starting at zero or omit the tick index. Three-dimensional axis maps must use distinct axes. Keep recordings within 100,000 rows, 128 properties and 64 MiB per file. Recheck previously passing results with incomplete data.
+* Check scene and animation outputs for unresolved conversion markers. Stabilize fixture setup and regex budget accounting across platforms. [#241](https://github.com/laaielichter/Reverseport/pull/241)
+* Clarify contributor readiness and prevent generated IDs from creating false positives in the SAZ privacy test. [#238](https://github.com/laaielichter/Reverseport/pull/238), [#239](https://github.com/laaielichter/Reverseport/pull/239)
+
 ## [1.35.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.34.0...reverseport-1.35.0) (2026-12-10)
 
 ### Highlights
