@@ -127,6 +127,17 @@ export async function buildGraph(dir, { maxFiles = 30000 } = {}) {
     for (const b of ['', path.posix.dirname(from)]) for (const c of [`${p}.lua`, `${p}/init.lua`]) { const hit = exists(path.posix.normalize(b ? `${b}/${c}` : c)); if (hit) return hit; }
     return null;
   };
+  // Ruby: require_relative is relative to the requesting file; require/load/autoload use the gem load
+  // path (project root and lib/). A name that resolves to no file is reported as an external by the caller.
+  const resolveRuby = (from, spec, kind) => {
+    const p = spec.replace(/\.rb$/, '');
+    const bases = kind === 'require_relative' ? [path.posix.dirname(from)] : ['', 'lib', path.posix.dirname(from)];
+    for (const b of bases) for (const c of [`${p}.rb`, `${p}/index.rb`]) {
+      const hit = exists(path.posix.normalize(b ? `${b}/${c}` : c));
+      if (hit) return hit;
+    }
+    return null;
+  };
   // Rust: a file's child modules live in `<stem>/` (or next to mod.rs/lib.rs/main.rs); `crate::` starts at the
   // crate's src/, and a workspace crate is reachable by its package name (`-` reads as `_`).
   const rustModuleDir = from => { const dir = path.posix.dirname(from), stem = path.posix.basename(from, '.rs'); return ['mod', 'main', 'lib'].includes(stem) ? dir : path.posix.join(dir, stem); };
@@ -174,6 +185,7 @@ export async function buildGraph(dir, { maxFiles = 30000 } = {}) {
         case 'javascript': case 'typescript': hit = resolveJs(n.file, d.spec); if (!hit && !/^[./]/.test(d.spec) && !wsPackages.has(splitSpecifier(d.spec).name)) external(externalOf(n.file, d.spec)); break;
         case 'python': hit = resolvePy(n.file, d.spec); if (!hit && !d.spec.startsWith('.')) external(d.spec.split('.')[0]); break;
         case 'c': case 'c-header': case 'cpp': case 'objc': if (d.kind === 'system') external(`<${d.spec}>`); else { hit = resolveInclude(n.file, d.spec); if (!hit) external(`"${d.spec}"`); } break;
+        case 'ruby': hit = resolveRuby(n.file, d.spec, d.kind); if (!hit) external(d.spec); break;
         case 'lua': hit = resolveLua(n.file, d.spec); if (!hit) external(d.spec); break;
         case 'dart':
           hit = resolveDart(n.file, d.spec);
