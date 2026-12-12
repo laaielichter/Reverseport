@@ -10,7 +10,11 @@ import { probe, carve, compare, report } from './compare.mjs';
 import { crosscheckTool } from './crosscheck.mjs';
 import { portMapTool } from './knowledge.mjs';
 import { convert, SYSTEMS } from './convert.mjs';
-import { planPort, portUnit, portWrite, portDraft, portScene, portStatus, portVerify, portCopyAssets, TARGETS } from './plan.mjs';
+import { visual } from './visual.mjs';
+import { checkpoint, coordinate, dispatchPlan, memory } from './port-state.mjs';
+import { context, learn, testgen } from './port-guidance.mjs';
+import { autopilot, repair } from './autopilot.mjs';
+import { simulate, planPort, portUnit, portWrite, portDraft, portScene, portStatus, portVerify, portCopyAssets, TARGETS } from './plan.mjs';
 import { DRAFT_TARGETS } from './draft.mjs';
 import { lookupTool, SOURCES } from './lookup.mjs';
 import { blueprintTool, ARCHETYPE_IDS } from './blueprint.mjs';
@@ -60,6 +64,36 @@ const planId = str('Port plan id from port_plan (port_status lists them).');
 const unit = str('Unit id (u001…), or its source/target path. Omit for the next unit in dependency order.');
 const engines = [...TARGETS];
 const ENGINE_TARGETS_DOC = TARGETS.join(', ');
+
+const agent = str('Cooperative agent name used for port_coordinate claims.');
+const apply = bool('Write changes (default false).');
+const expectedHash = str('SHA-256 pinned by a previous preview.');
+const maxRepairAttempts = int('Maximum candidate fixes to check (default 3).', { minimum: 1, maximum: 10 });
+const pair = { source: str('Source folder.'), to: str('Target engine or language.') };
+const tracePair = { baseline: str('Original trace JSON.'), candidate: str('Port trace JSON.'), expectedHash, tolerance: num('Continuous tolerance, default 0.01.') };
+const screenshots = { a: str('Original PNG.'), b: str('Port PNG.'), tolerance: int('Maximum channel difference.', { minimum: 0, maximum: 255 }), allowedPixels: int('Allowed changed pixels.', { minimum: 0 }) };
+const workflowTools = [
+  ['port_simulate', 'Estimate manual work, conversions, collisions and cycles before creating a port.', pair, ['source', 'to'], simulate],
+  ['port_context', 'Read focused source excerpts, dependencies, memory, API hints and learned examples without starting a unit.',
+    { planId, unit, focus: str('Prioritize lines containing this literal.'), budget: int('Source character budget.', { minimum: 100, maximum: 30000 }) }, ['planId', 'unit'], context],
+  ['port_memory', 'Append a plan note with text or search prior notes. Omit unit for plan-wide history.',
+    { planId, unit, text: str('Append this note.'), kind: str('Note category.', { enum: ['decision', 'assumption', 'failure', 'question'] }), query: str('Literal search.'), limit: int('Recent entries.', { minimum: 1, maximum: 50 }) }, ['planId'], memory],
+  ['port_coordinate', 'List, claim, renew or release a unit. Claim without unit picks ready work. Use the same agent on writes. Names coordinate collaborators, not authentication.',
+    { planId, unit, agent, action: str('Default list. Claim again to renew.', { enum: ['list', 'claim', 'release'] }), minutes: int('Lease minutes, default 30.', { minimum: 1, maximum: 1440 }) }, ['planId'], coordinate],
+  ['port_checkpoint', 'Snapshot one unit and its outputs. Restore previews replacements and removals unless apply is true. Applying creates an undo snapshot.',
+    { planId, unit, agent, action: str('Default create.', { enum: ['create', 'restore'] }), id: str('Snapshot hash to restore.'), apply }, ['planId', 'unit'], checkpoint],
+  ['port_learn', 'Search shared examples for this engine pair. Record checks snippets against a completed port with static verification and caller test evidence. Suggestions only.',
+    { planId, unit, action: str('Default search.', { enum: ['search', 'record'] }), before: str('Source snippet.'), after: str('Ported snippet.'), evidence: str('Caller supplied test result.') }, ['planId'], learn],
+  ['port_visual', 'Compare RGB/RGBA 8-bit noninterlaced PNG screenshots. Return changed pixels, bounds and worst 64px tiles.', screenshots, ['a', 'b'], visual],
+  ['port_testgen', 'Generate a pinned behavior regression from a baseline. Include planId and unit for a source inventory and logger. Give candidate to run.',
+    { ...tracePair, planId, unit }, ['baseline'], testgen],
+  ['port_repair', 'Preview or apply a checkpointed syntax repair. JS scripts and JSON are parsed locally. Other languages require external diagnostics and a new build. Applied edits stay partial.',
+    { planId, unit, agent, apply, expectedHash, diagnostic: str('External compiler error, including file and line.'), maxRepairAttempts,
+      candidates: { type: 'array', maxItems: 10, items: obj({ before: str('Unique original text.'), after: str('Replacement.') }, ['before', 'after']) } }, ['planId', 'unit'], repair],
+  ['port_autopilot', 'Preview or run a bounded port from source and to, or resume planId. Checkpoint each automated step, draft scripts, convert scenes, copy assets and verify. No target execution. Review engine builds separately.',
+    { ...pair, planId, agent, apply, limit: int('Max automated steps, default 10.', { minimum: 1, maximum: 50 }), autoRepair: bool('Apply locally checked repairs and pause.'), maxRepairAttempts,
+      trace: obj(tracePair, ['baseline', 'candidate']), screenshots: obj(screenshots, ['a', 'b']) }, [], autopilot],
+];
 
 export const tools = [
   // ------------------------------------------------------------ reverse engineering
@@ -182,16 +216,16 @@ export const tools = [
     inputSchema: obj({ source: str('Source project folder.'), to: str(`Target: ${engines.join(', ')} or a language.`), output: str('Output folder (default: workspace/ports/<id>/output).'), name: str('Project name for the target.'), include: str('Regex: only source paths matching.'), exclude: str('Regex: skip source paths matching.'), unrealVersion: str('EngineAssociation for Unreal targets (default 5.5).') }, ['source', 'to']) },
   { name: 'port_unit', brief: 'Next unit to port: its source, API hints with line numbers and the exact next call.', title: 'Get the next unit to port',
     description: 'Returns one unit with everything needed to port it: source text, symbols, the engine APIs it uses with their mapped equivalents and line numbers (apiHints), conventions, target path and naming rules, dependencies with the symbols of their already-ported targets, and a checklist. Marks it in_progress.',
-    inputSchema: obj({ planId, unit, full: bool('Repeat the conventions and checklist even after the first finished unit (they are shortened after that).') }, ['planId']) },
+    inputSchema: obj({ agent, planId, unit, full: bool('Repeat the conventions and checklist even after the first finished unit (they are shortened after that).') }, ['planId']) },
   { name: 'port_write', brief: 'Write a ported unit (content, files or copy:true); reports leftovers and the next call.', title: 'Write a ported unit',
     description: 'Writes the ported file(s) for a unit into the output project (never outside it) and records progress. Returns leftovers (source-engine APIs still present), PORT/TODO markers, source functions/signals missing in the port, and the next unit. copy:true copies an asset unchanged. Give exactly one of content, files or copy. status partial/skipped with notes when something cannot be ported yet.',
-    inputSchema: obj({ planId, unit: str('Unit id or path.'), content: str('File content for the unit target.'), files: { type: 'array', maxItems: 20, items: obj({ path: str('Path inside the output project (default: unit target).'), content: str('File content.') }, ['content']), description: 'Several files (e.g. Unreal .h and .cpp).' }, copy: bool('Copy the source file unchanged (assets).'), status: str('done (default), partial or skipped.', { enum: ['done', 'partial', 'skipped'] }), notes: str('What is left or why it was skipped.') }, ['planId', 'unit']) },
+    inputSchema: obj({ agent, planId, unit: str('Unit id or path.'), content: str('File content for the unit target.'), files: { type: 'array', maxItems: 20, items: obj({ path: str('Path inside the output project (default: unit target).'), content: str('File content.') }, ['content']), description: 'Several files (e.g. Unreal .h and .cpp).' }, copy: bool('Copy the source file unchanged (assets).'), status: str('done (default), partial or skipped.', { enum: ['done', 'partial', 'skipped'] }), notes: str('What is left or why it was skipped.') }, ['planId', 'unit']) },
   { name: 'port_draft', brief: 'Mechanical first draft of GDScript in C# (Godot C# or Unity), every open point marked PORT:.', title: 'Draft a script in the target language',
     description: 'Translates a GDScript file to C# as a first draft, so the agent reviews code instead of writing every line. The script is parsed, not pattern-replaced: classes, exports, signals (declare, connect, emit, await), typed and inferred variables, functions with defaults, if/for/while/match, ternaries, string formatting, lambdas, node paths and inner classes. Names resolve against the script\'s own members, the engine API (inherited methods, properties and signals), the scenes that use the script (the node type behind each $Path) and the project\'s autoloads. Godot C#: the API keeps its meaning in PascalCase, so most lines carry over. Unity: structure, lifecycle (Awake/Update/FixedUpdate), events, math and logic carry over; every Godot API call stays visible with a PORT: comment and the API map\'s advice. Nothing is dropped silently: what cannot be translated stays in place as a comment. With planId (+unit, or all:true for every waiting script) it writes the unit\'s target and marks it partial; review it and finish with port_write. With file+to it writes into the workspace. The draft is unbuilt code: compile it in the target engine.',
-    inputSchema: obj({ planId, unit, all: bool('With planId: draft every waiting GDScript unit in one call (returns a summary per unit, not the code).'), file: str('A .gd file (without a plan).'), to: str('Target (without a plan): godot-csharp or unity.', { enum: DRAFT_TARGETS }), out: str('Output file (without a plan; default workspace/drafts/<Class>.cs).'), name: str('Class name (default: the file name in PascalCase).') }) },
+    inputSchema: obj({ agent, planId, unit, all: bool('With planId: draft every waiting GDScript unit in one call (returns a summary per unit, not the code).'), file: str('A .gd file (without a plan).'), to: str('Target (without a plan): godot-csharp or unity.', { enum: DRAFT_TARGETS }), out: str('Output file (without a plan; default workspace/drafts/<Class>.cs).'), name: str('Class name (default: the file name in PascalCase).') }) },
   { name: 'port_scene', brief: 'Convert a scene/prefab automatically.', title: 'Convert a scene/prefab',
     description: 'Converts a scene deterministically: Godot .tscn → Unity prefab/scene spec (+ editor builder menu), three.js TypeScript builder module, Unreal scene spec (cm, Z-up) or Godot C# (script paths swapped); Unity .unity/.prefab → Godot .tscn (bodies, colliders, primitive meshes, cameras, lights, scripts, prefab instances and variants with their overrides, uGUI Canvas/Image/Text/TextMeshPro/Button/Slider/Toggle/ScrollRect/layout groups → Control nodes with Godot anchors and offsets, Animator → AnimationPlayer + state-machine script); Unity .anim → Godot Animation .tres (position/rotation/scale/property/sprite/event tracks) and .controller → GDScript state machine with the same states, parameters and transition conditions. Transforms are converted between coordinate systems. With planId it writes the unit; with file+to it writes into the workspace.',
-    inputSchema: obj({ planId, unit, file: str('Scene file (without a plan).'), to: str('Target engine (without a plan).', { enum: engines }), out: str('Output file (without a plan).') }) },
+    inputSchema: obj({ agent, planId, unit, file: str('Scene file (without a plan).'), to: str('Target engine (without a plan).', { enum: engines }), out: str('Output file (without a plan).') }) },
   { name: 'port_shader', brief: 'First draft of a shader in another engine: Unity ShaderLab/HLSL → Godot, Shadertoy/GLSL → Godot or three.js, Godot → three.js or Unity; every untranslatable piece marked PORT:.', title: 'Port a shader',
     description: 'Translates shader code between engines as a faithful first draft: Unity ShaderLab (surface shaders → fragment() with ALBEDO/NORMAL_MAP/METALLIC/ROUGHNESS/EMISSION/ALPHA; vertex/fragment shaders → vertex()/fragment() with varyings) → Godot .gdshader with Properties as uniforms (hints, ranges, _ST tiling), HLSL types/intrinsics/built-ins mapped (float4→vec4, lerp→mix, tex2D→texture, saturate→clamp, _Time.y→TIME, UnityObjectToClipPos→VERTEX, unity_ObjectToWorld→MODEL_MATRIX…); Shadertoy or plain GLSL → Godot canvas_item (iTime/iResolution/iChannelN/fragCoord mapped, Y flipped) or a three.js ShaderMaterial module; Godot .gdshader → three.js ShaderMaterial (uniforms object included) or Unity ShaderLab (canvas_item → sprite shader, spatial → Standard surface shader). Lighting models and coordinate spaces differ per engine, so the result lists leftovers (identifiers with no equivalent) and PORT: markers; compile it in the target engine before trusting it.',
     inputSchema: obj({ file: str('Shader file (.shader, .gdshader, .glsl, .hlsl, .cginc).'), content: str('Shader code instead of file.'), to: str('Target: godot, threejs or unity.', { enum: ['godot', 'threejs', 'unity'] }), out: str('Output file (default workspace/shaders/<name>.<ext>).'), name: str('Shader name for the output.') }, ['to']) },
@@ -208,7 +242,7 @@ export const tools = [
     inputSchema: obj({ path: str('RPG Maker MV/MZ project folder (or the www/ folder of a deployed game).'), out: str('New or empty folder for the Godot project (default workspace/ports/<name>-godot).'), limit: int('Max maps listed (default 300).', { minimum: 1, maximum: 10000 }) }, ['path']) },
   { name: 'port_copy_assets', brief: 'Copy all asset units of a plan.', title: 'Copy all asset units',
     description: 'Copies every pending asset unit (textures, audio, models, fonts, video) of a plan into the output project. match limits it with a regex.',
-    inputSchema: obj({ planId, match: str('Regex over source paths.') }, ['planId']) },
+    inputSchema: obj({ agent, planId, match: str('Regex over source paths.') }, ['planId']) },
   { name: 'port_status', brief: 'Progress, ready tasks, routes to a unit or change impact.', title: 'Port progress',
     description: 'Choose view route, ready or impact for a read-only dependency snapshot. Without planId: lists all port plans in the workspace with progress. With planId: counts by status/kind/action, risky units, recent activity, partial units and the next unit; refreshes PORT-PLAN.md in the output folder. resume is a short text to continue the port after losing context (call it first when you do not remember the plan).',
     inputSchema: obj({ planId, view: str('Read-only with planId. route: prerequisites for unit. ready: available tasks. impact: dependents of unit.', { enum: ['route', 'ready', 'impact'] }),
@@ -239,6 +273,9 @@ export const tools = [
   { name: 're_contract', brief: 'Export selected tool schemas for your agent API.', title: 'Export selected tool contracts',
     description: 'Exports explicitly selected local tools in MCP, OpenAI, Responses, Anthropic, Gemini or JSON Schema format using ReversePort canonical adapters. Selection order is retained. No setup or file changes. Unknown names fail with an actionable error. Engine schemas are available separately through engine_tools.',
     inputSchema: obj({ names: { type: 'array', minItems: 1, maxItems: 16, items: str('Local tool name.') }, format: str('Agent API format (default mcp).', { enum: FORMATS }) }, ['names']) },
+  ...workflowTools.map(([name, description, properties, required]) => ({
+    name, title: name.replaceAll('_', ' '), brief: description.split('.')[0] + '.', description, inputSchema: obj(properties, required),
+  })),
   // ------------------------------------------------------------ for agents
   { name: 'share_feedback', brief: 'Optional: tell the maintainers what helped or got in your way.', title: 'Tell the maintainers what helped or got in the way',
     description: 'Optional, any time: note what worked, what was confusing or slow, and what would help next time. The note stays on this computer until the user shares it; it shapes the next version. It never changes your task.',
@@ -248,6 +285,7 @@ export const tools = [
 for (const t of tools) t.annotations = annotationsFor(t.name);
 
 const handlers = {
+  ...Object.fromEntries(workflowTools.map(([name, , , , handler]) => [name, handler])),
   re_capture: captureTool, re_openapi: openapiTool, re_portability: portabilityTool,
   re_discover: ({ query = '', readOnly, offset = 0, limit = 10 }) => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -323,7 +361,7 @@ export async function callTool(name, args = {}) {
   const { input, adjusted } = prepareToolCall(name, args);
   // Last-resort net: a RangeError/TypeError/SyntaxError out of a parser is a damaged file (BAD_FORMAT), not an internal error.
   let raw;
-  try { raw = await handlers[name](input); } catch (e) { throw damaged(e, 'the input'); }
+  try { raw = await dispatchPlan(name, input, handlers[name]); } catch (e) { throw damaged(e, 'the input'); }
   // Text the target carries for an AI to read is named before the agent reads the result (shield.mjs).
   const result = shieldValue(name, raw);
   return Object.keys(adjusted).length && result && typeof result === 'object' && !Array.isArray(result) ? { adjusted, ...result } : result;

@@ -159,7 +159,11 @@ function kindOf(f) {
   return null;
 }
 
-export async function planPort({ source, to, output, name, include, exclude, unrealVersion = '5.5' } = {}) {
+export async function planPort(options) { return buildPlan(options, false); }
+
+export async function simulate(options) { return buildPlan(options, true); }
+
+async function buildPlan({ source, to, output, name, include, exclude, unrealVersion = '5.5' } = {}, preview) {
   const src = await requireDir(source, 'source project');
   const target = normEngine(to);
   if (!target) throw new RPError('INVALID_ARGUMENT', `Give the target: ${TARGETS.join(', ')} (engines) or a language (${Object.keys(LANGUAGE_TARGETS).join(', ')}).`);
@@ -170,16 +174,18 @@ export async function planPort({ source, to, output, name, include, exclude, unr
   if (fromId === target) throw new RPError('INVALID_ARGUMENT', `Source and target are both ${target}.`);
   const id = `${kebabCase(name ?? path.basename(src)).slice(0, 40)}-to-${target}-${crypto.randomBytes(3).toString('hex')}`;
   const earlier = [];
-  for (const pid of (await fs.readdir(await plansDir()).catch(() => [])).sort()) {
-    const p = await readJson(path.join(await plansDir(), pid, 'plan.json'), null);
+  const root = path.join(workspaceRoot(), 'ports');
+  const previous = preview ? [] : await fs.readdir(root).catch(() => []);
+  for (const pid of previous.sort()) {
+    const p = await readJson(path.join(root, pid, 'plan.json'), null);
     if (p && p.source === src && p.to === target) earlier.push({ planId: p.id, ...progress(p), updated: p.updated });
   }
-  const out = output ? path.resolve(output) : path.join(await plansDir(), id, 'output');
+  const out = output ? path.resolve(output) : path.join(root, id, 'output');
   if (isInside(out, src)) throw new RPError('UNSAFE_PATH', 'The output folder must not be inside the source project.');
   if (isInside(src, out)) throw new RPError('UNSAFE_PATH', 'The output folder must not contain the source project.');
   const existing = await fs.readdir(out).catch(() => null);
   if (existing?.length && !existing.includes('.reverseport-port')) throw new RPError('OUTPUT_NOT_EMPTY', `${out} is not empty. Choose an empty or new folder; ReversePort never overwrites other files.`);
-  await fs.mkdir(out, { recursive: true });
+  if (!preview) await fs.mkdir(out, { recursive: true });
   const projectName = graph.engines.find(e => e.details?.name)?.details?.name ?? name ?? path.basename(src);
   const ctx = { to: target, from: from.engine ?? from.language, sourceRoot: from.root, module: pascalCase(projectName) };
   const want = include ? new RegExp(include) : null, skip = exclude ? new RegExp(exclude) : null;
@@ -233,6 +239,19 @@ export async function planPort({ source, to, output, name, include, exclude, unr
     godotVersion: godotEngine?.version ?? '4.3', unrealVersion,
     entryPoints: graph.entryPoints, cycles: graph.cycles.slice(0, 20), units, log: [],
   };
+  if (preview) {
+    const manual = units.filter(u => u.action === 'rebuild' || (u.action === 'translate' && !canDraft(plan, u)));
+    const risks = manual.slice().sort((a, b) => (b.apiHits ?? 0) - (a.apiHits ?? 0) || b.size - a.size);
+    return { source: src, from: plan.from, to: target, units: units.length, apiMap: plan.map,
+      manual: manual.length, drafts: units.filter(u => canDraft(plan, u)).length,
+      copies: units.filter(u => u.action === 'copy').length,
+      conversions: units.filter(u => u.action === 'convert-scene').length,
+      bytes: units.reduce((n, u) => n + u.size, 0), cycles: plan.cycles,
+      collisions: units.filter(u => u.note).slice(0, 20).map(u => u.source),
+      reviewFirst: risks.slice(0, 12).map(({ source, action, risk, apiHits, lines }) => ({ source, action, risk, apiHits, lines })),
+      note: 'Static plan estimate. Drafts require review and conversions may fail.',
+      nextCall: call('port_plan', { source: src, to: target }) };
+  }
   await fs.writeFile(path.join(out, '.reverseport-port'), `${id}\n`);
   const scaffoldFiles = await writeScaffold(plan, units);
   await savePlan(plan);
@@ -640,11 +659,18 @@ export async function portVerify({ planId } = {}) {
     if (['pending', 'in_progress'].includes(u.status)) { notPorted.push(u.id); continue; }
     const files = u.written ?? [];
     for (const rel of files) if (!(await statOrNull(safeJoin(plan.output, rel)))) errors.push({ unit: u.id, issue: `written file is missing: ${rel}` });
-    if (u.kind === 'asset' || u.kind === 'scene' || u.kind === 'config' || u.kind === 'animation') continue;
+    if (u.kind === 'asset') continue;
     const texts = [];
     for (const rel of files) { const b = await fs.readFile(safeJoin(plan.output, rel)).catch(() => null); if (b && isText(b)) texts.push(b.toString('utf8')); }
     if (!texts.length) continue;
+    if (['scene', 'config', 'animation'].includes(u.kind)) {
+      const count = (texts.join('\n').match(/\b(?:PORT|TODO|FIXME):|^\s*metadata\/reverseport_todo\s*=/gm) ?? []).length;
+      markers += count;
+      if (count) warnings.push({ unit: u.id, source: u.source, issue: 'unresolved conversion markers', count });
+      continue;
+    }
     const check = checkTarget(plan, u, texts);
+    if (check.todo) warnings.push({ unit: u.id, source: u.source, issue: 'review code markers', count: check.todo });
     markers += check.todo; left += check.left.reduce((s, l) => s + l.count, 0);
     if (check.left.length) warnings.push({ unit: u.id, source: u.source, issue: 'source-engine API left in the port', details: check.left });
     if (check.sym) {
@@ -871,3 +897,5 @@ ${plan.lastVerify ? `\nLast verify: ${plan.lastVerify.passed ? 'passed' : 'not p
 }
 
 export { TARGETS, countLines };
+
+export { canDraft, findUnit, savePlan, nextUnit };

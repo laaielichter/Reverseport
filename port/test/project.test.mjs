@@ -376,3 +376,38 @@ test('legacy RPG Maker projects, exported archives and resource categories stay 
   await fs.writeFile(path.join(root, 'js/rmmz_core.js'), '');
   assert.ok((await scanProject({ path: root })).engines.some(e => e.id === 'rpgmaker'));
 });
+
+test('symbols: Ruby require/require_relative/load/autoload deps and classes/methods', () => {
+  const ruby = extractSymbols("require_relative 'lib/util'\nrequire 'json'\nload 'tasks.rb'\nautoload :Util, 'lib/util'\nclass App\n  def run; end\n  def self.go; end\nend\nmodule Util\nend\n", 'ruby');
+  assert.deepEqual(ruby.deps.map(d => [d.spec, d.kind]), [
+    ['lib/util', 'require_relative'], ['json', 'require'], ['tasks.rb', 'load'], ['lib/util', 'autoload'],
+  ]);
+  assert.deepEqual(ruby.classes.map(c => c.name), ['App', 'Util']);
+  assert.deepEqual(ruby.functions.map(f => f.name), ['run', 'go']);
+  const computed = extractSymbols("require File.join(dir, 'name')\ninclude $file\n", 'ruby');
+  assert.deepEqual(computed.deps, []);
+});
+
+test('graph: Ruby require_relative/require/load resolve to files, unknown names are externals, dependencies first', async t => {
+  const fs = await import('node:fs/promises');
+  const { tempDir } = await import('./helpers.mjs');
+  const root = await tempDir();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.mkdir(path.join(root, 'lib'));
+  await fs.writeFile(path.join(root, 'app.rb'),
+    "require_relative 'lib/util'\nrequire 'json'\nautoload :Boot, 'boot'\nload 'lib/tasks.rb'\nclass App\n  def run; Util.go; end\nend\n");
+  await fs.writeFile(path.join(root, 'lib', 'util.rb'), 'module Util\n  def self.go; end\nend\n');
+  await fs.writeFile(path.join(root, 'lib', 'tasks.rb'), '# tasks\n');
+  await fs.writeFile(path.join(root, 'boot.rb'), '# boot\n');
+  await fs.writeFile(path.join(root, 'dyn.rb'), "require File.join(dir, 'name')\ninclude $file\n");
+  const g = await graphTool({ path: root, limit: 100 });
+  const has = (a, b) => g.edges.some(e => e.from === a && e.to === b);
+  assert.ok(has('app.rb', 'lib/util.rb'), 'require_relative is relative to the requesting file');
+  assert.ok(has('app.rb', 'boot.rb'), 'autoload with a basename resolves via the load path');
+  assert.ok(has('app.rb', 'lib/tasks.rb'), 'load resolves via lib/');
+  assert.ok(g.externals.some(e => e.name === 'json'), 'unresolved require is external');
+  assert.ok(g.edges.every(e => e.from !== 'dyn.rb'), 'computed paths produce no edge');
+  assert.ok(!g.orphans.includes('lib/util.rb') && !g.orphans.includes('app.rb'));
+  const pos = f => g.portOrder.indexOf(f);
+  assert.ok(pos('lib/util.rb') < pos('app.rb'), 'dependency precedes dependent');
+});

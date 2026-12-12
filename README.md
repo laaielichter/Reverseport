@@ -179,6 +179,41 @@ reverseport crosscheck --request sources.json
 [CrossCheck guide and request example](docs/crosscheck.md). Available in source builds containing this feature;
 check the installed release before using it. Real-provider acceptance verification is documented separately.
 
+### Port a project with an agent
+
+**Source preview for 1.36.0.** From this checkout, estimate the work before writing a project. With
+`--apply`, ReversePort creates a plan and advances up to five automated tasks in this example.
+
+```bash
+node bin/reverseport.mjs port_simulate --source ./Game --to godot
+node bin/reverseport.mjs port_autopilot --source ./Game --to godot --limit 5 --apply
+```
+
+Keep the returned `planId`. Resume with `port_autopilot --planId "$PLAN" --apply`. A new source-based run
+creates a separate plan. The runner checkpoints each copy, supported scene conversion and GDScript-to-C#
+draft. It stops for manual translation, unresolved dependencies, draft review, errors or a step limit.
+Check `stop`, `remaining`, `verification` and `compilation.unchecked`. A pass covers the requested checks only.
+Build and run the output in the target engine before delivery.
+
+| MCP tool | How to use it |
+| --- | --- |
+| `port_simulate` | Compare targets by estimated copies, conversions, drafts, manual units, collisions and cycles. |
+| `port_coordinate` | Claim a ready unit with `{planId, action:"claim", agent:"A"}`. Repeat with the unit to renew. Pass the same agent on writes and release when done. |
+| `port_context` | Request one unit with a literal `focus` and a source character `budget`. Excerpts include original line numbers, dependency status and matching examples. |
+| `port_memory` | Append a decision, failure, assumption or question using `text`. Retrieve recent entries with `query` or filter by unit. |
+| `port_checkpoint` | Save up to 128 files and 32 MiB for a unit. Preview `{planId,unit,action:"restore",id}` before adding `apply:true`. A restore creates an undo snapshot. |
+| `port_repair` | Try bounded, unique text replacements against JSON or JavaScript script syntax. Preview C# CS1002 suggestions with the compiler diagnostic. External fixes require the preview hash and recompilation. Applied fixes stay partial. |
+| `port_learn` | Record source and target snippets after static verification with caller-supplied test evidence. Matching examples appear across local plans for the same engine pair. Review each suggestion. |
+| `port_testgen` | Pass a baseline trace to generate a replay pinned to its SHA-256. Add a candidate to test duration, coverage and error. Add planId and unit for a source inventory and supported engine logger. |
+| `port_visual` | Compare equal-size 8-bit RGB/RGBA noninterlaced PNGs up to 9 MP and 32 MiB each. Inspect changed pixel counts, bounds and the worst 64-pixel tiles. |
+| `port_autopilot` | Combine planning, conversion, verification and optional local syntax repair. Pass `trace:{baseline,candidate}` and `screenshots:{a,b}` for recorded comparisons. |
+
+Agent names are cooperative labels. Claims expire after 30 minutes by default. Keep writes on the CLI/MCP/HTTP
+tool surface and retry `PLAN_BUSY` after the active writer finishes. After a crash, confirm the writer exited
+before removing its empty `writer.lock` directory. Notes, examples and checkpoints persist locally under
+`REVERSEPORT_HOME` (default `~/.reverseport`). Include only snippets suitable for reuse in other local projects.
+The tools do not execute the project's scripts or run the target engine.
+
 ### Choose a port task and verify its timing
 
 Start with the plan ID from `reverseport plan ./Game --to godot`. Replace the example unit IDs with IDs or
@@ -222,6 +257,9 @@ finite numbers or vectors of 1–16 components, up to 128 properties and 100,000
 Axis mapping applies to 3D vectors. Reduce the search or split long recordings above 20 million sample comparisons.
 
 ## What's new
+
+**Agent porting preview** · [Ten workflow tools](#port-a-project-with-an-agent) let an agent estimate work,
+reserve units, resume after interruptions and check both runtime traces and screenshots.
 
 **New** — more formats, read by ReversePort's own engine (no Ghidra or IDA needed):
 
@@ -340,8 +378,8 @@ Results include evidence locations, pagination and explicit missing coverage. Ag
 
 ## Tools
 
-One MCP server serves ReversePort's 57 recon, build, format, proof and porting tools; an agent sees 59 tools without
-the deep-analysis engine and 81 with it. [CrossCheck](docs/crosscheck.md) compares retained function evidence from independent providers without claiming semantic equivalence. See [the tool overview](docs/tool-overview.md) and [generated contracts](docs/reference/mcp-contracts.md#generated-catalog).
+One MCP server serves ReversePort's 67 recon, build, format, proof and porting tools; an agent sees 69 tools without
+the deep-analysis engine and 91 with it. [CrossCheck](docs/crosscheck.md) compares retained function evidence from independent providers without claiming semantic equivalence. See [the tool overview](docs/tool-overview.md) and [generated contracts](docs/reference/mcp-contracts.md#generated-catalog).
 
 ## How it compares
 

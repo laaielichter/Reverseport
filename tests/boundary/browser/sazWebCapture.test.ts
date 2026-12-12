@@ -786,9 +786,14 @@ it("excludes explicit literals from XML, HTTP byte views, member coordinates and
     sha256: null,
     content_base64: null,
   });
+  // The generated evidence ID is a hex digest, not a source coordinate.
+  // A short numeric SID can occur in it by chance. Keep checking every
+  // other field, and keep the full-output checks for the longer secrets.
+  const { evidence_id, ...sourceEvidence } = result;
+  expect(evidence_id).toMatch(/^ev_[0-9a-f]{64}$/);
+  expect(JSON.stringify(sourceEvidence)).not.toContain("0042");
   const text = JSON.stringify(result);
   for (const secret of [
-    "0042",
     "unicode-",
     "retained metadata",
     compressedBody.toString("base64"),

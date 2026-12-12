@@ -173,6 +173,15 @@ export function extractSymbols(text, language) {
       for (const m of all(/\bfn[ \t]+(\w+)[ \t]*\(/g, code)) fn(m[1], m);
       break;
     }
+    case 'ruby': {
+      // Only string literals are named: a computed path (`require File.join(...)`, `include $file`)
+      // is deliberately left out rather than guessed.
+      for (const m of all(/\b(require_relative|require|load)\s*(?:\(\s*)?['"]([^'"\n]+)['"]/g, code)) dep(m[2], m[1]);
+      for (const m of all(/\bautoload\s+(?:\(\s*)?:\w+\s*,\s*['"]([^'"\n]+)['"]/g, code)) dep(m[1], 'autoload');
+      for (const m of all(/^[ \t]*(?:class|module)\s+([\w:]+)/gm, code)) cls(m[1].split('::').pop(), m);
+      for (const m of all(/^[ \t]*def\s+(?:self\.)?([A-Za-z_]\w*[?!]?)/gm, code)) fn(m[1], m);
+      break;
+    }
     case 'lua': {
       for (const m of all(/\bfunction\s+([\w.:]+)\s*\(/g, code)) fn(m[1].split(/[.:]/).pop(), m, { qualified: m[1] });
       for (const m of all(/\blocal\s+function\s+(\w+)/g, code)) fn(m[1], m, { local: true });

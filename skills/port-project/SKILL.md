@@ -22,6 +22,15 @@ engine features with no equivalent). Ask before starting when the target or scop
 
 ## 1. Plan
 
+Estimate the work with `port_simulate {source,to}`. Preview `port_autopilot {source,to}` before applying steps.
+Resume by planId, keeping the agent label and any requested checks. Never treat static verification as an engine build.
+Use `port_coordinate` to claim a unit and pass the same agent on edits. Release after writing.
+Read focused excerpts with `port_context`, save decisions with `port_memory`, and checkpoint before edits
+with `port_checkpoint`. Preview restore before applying it. Review `port_repair` suggestions against the
+target build. Store verified examples with `port_learn` only if they can be shared across local projects.
+Run `port_testgen` against a baseline and candidate trace and `port_visual` on corresponding PNG screenshots.
+
+
 ```text
 port_plan {source, to:"unity"|"godot"|"godot-csharp"|"unreal"|"threejs"|<language>, name?, output?, include?, exclude?}
 ```

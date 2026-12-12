@@ -1,6 +1,7 @@
 // Behaviour parity beyond names: timing (frame vs physics tick, delta use, fixed step), randomness (seeding, RNG
 // calls) and execution order, compared between a source unit and its port; plus trace harnesses that log the
 // same properties per physics tick in both engines and a comparer that finds the first divergence.
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { RPError, requireFile } from './util.mjs';
@@ -252,12 +253,13 @@ const invalid = message => { throw new RPError('INVALID_ARGUMENT', message); };
 const validTolerance = n => Number.isFinite(n) && n >= 0;
 const vector = v => Array.isArray(v) && v.length > 0 && v.length <= 16 && v.every(Number.isFinite);
 
-async function readTrace(file, props) {
+export async function readTrace(file, props = new Set()) {
   const { abs, size } = await requireFile(file);
   const bad = () => { throw new RPError('BAD_FORMAT', 'Expected 1–100000 consecutive trace rows, up to 128 properties and a positive tick rate in ' + abs); };
   if (size > 64 * 1024 * 1024) invalid('Trace exceeds 64 MiB.');
   let data;
-  try { data = JSON.parse((await fs.readFile(abs, 'utf8')).replace(/^\uFEFF/, '')); }
+  const raw = await fs.readFile(abs, 'utf8');
+  try { data = JSON.parse(raw.replace(/^\uFEFF/, '')); }
   catch (e) { if (e instanceof SyntaxError) bad(); throw e; }
   const { engine, ticks, tickRate = 60 } = data ?? {};
   if (!Array.isArray(ticks) || !ticks.length || ticks.length > 100000 ||
@@ -269,7 +271,7 @@ async function readTrace(file, props) {
       if (props.size > 128) bad();
     }
   }
-  return { file: abs, engine, ticks, tickRate };
+  return { file: abs, engine, ticks, tickRate, digest: createHash('sha256').update(raw).digest('hex') };
 }
 
 function sample(trace, key, step, rate, hold) {
@@ -307,7 +309,12 @@ function estimateLag(xs, ys, radius, rate) {
   return { samples: count, baseline, best, ...(tied ? { reason: 'ambiguous shift' } : { ticks: lag, seconds: lag / rate }) };
 }
 
-export async function compareTraces({ a, b, tolerance = 0.01, resample = true, axisMap, rules = [], maxLag = 0 } = {}) {
+export async function compareTraces({ a, b, ...options } = {}) {
+  const keys = new Set();
+  return compareSamples(await readTrace(a, keys), await readTrace(b, keys), keys, options);
+}
+
+export function compareSamples(A, B, keys, { tolerance = 0.01, resample = true, axisMap, rules = [], maxLag = 0 } = {}) {
   if (!validTolerance(tolerance) || !Number.isInteger(maxLag) || maxLag < 0 || maxLag > 60) invalid('Use nonnegative tolerance and integer maxLag from 0 to 60.');
   if (axisMap !== undefined && (!Array.isArray(axisMap) || axisMap.length !== 3 ||
       !axisMap.every(i => ['string', 'number'].includes(typeof i) && /^-?[012]$/.test(String(i))) || new Set(axisMap.map(Math.abs)).size !== 3)) invalid('axisMap needs three distinct signed axes.');
@@ -320,7 +327,8 @@ export async function compareTraces({ a, b, tolerance = 0.01, resample = true, a
     settings.set(property, { tolerance: tol, mode });
     props.add(property);
   }
-  const A = await readTrace(a, props), B = await readTrace(b, props);
+  for (const key of keys) props.add(key);
+  if (props.size > 128) invalid('Too many trace properties.');
   if (!props.size) invalid('No trace properties to compare.');
   const rateA = A.tickRate, rateB = B.tickRate, rate = Math.min(rateA, rateB);
   const seconds = Math.min((A.ticks.length - 1) / rateA, (B.ticks.length - 1) / rateB);
