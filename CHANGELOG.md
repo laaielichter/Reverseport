@@ -2,24 +2,28 @@
 
 ## [1.36.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.35.0...reverseport-1.36.0) (2026-12-13)
 
+### Highlights
 
-### Features
+* Estimate manual work with `port_simulate`, then preview a conversion with `port_autopilot`. Apply a limited batch explicitly and resume by plan ID. Review generated scripts and build them in the target engine before accepting a port. [#241](https://github.com/laaielichter/Reverseport/pull/241). Thanks @laaielichter.
+* Use `port_coordinate` to claim ready work, `port_context` to retrieve relevant source lines and `port_memory` to share decisions. Save and restore progress with `port_checkpoint`. [#241](https://github.com/laaielichter/Reverseport/pull/241).
+* Inspect saved traffic and OpenAPI contracts, check path portability and preflight agent calls. [#237](https://github.com/laaielichter/Reverseport/pull/237). Thanks @laaielichter.
 
-* add agent reconstruction and discovery tools ([#237](https://github.com/laaielichter/Reverseport/issues/237)) ([1c777d2](https://github.com/laaielichter/Reverseport/commit/1c777d2eff4b1d79bd1181bf60b72557bc7c2b1d))
-* **archive:** read tar.zst with Node's built-in zstd ([#229](https://github.com/laaielichter/Reverseport/issues/229)) ([59af8a6](https://github.com/laaielichter/Reverseport/commit/59af8a6d15046922f4fba69450a5c723495f98a5))
-* **graph:** follow Ruby require/require_relative/load/autoload imports ([#240](https://github.com/laaielichter/Reverseport/issues/240)) ([19b13b5](https://github.com/laaielichter/Reverseport/commit/19b13b5cfa16df16342085a342435c0e65a92ee2))
-* **port:** coordinate agents, checkpoint conversions and verify gameplay traces ([#241](https://github.com/laaielichter/Reverseport/issues/241)) ([d72cf7d](https://github.com/laaielichter/Reverseport/commit/d72cf7d2be7eb5677cef10ea1225408ced46013d))
-* **re_scan:** read Luau files and detect Rojo (Roblox) projects ([#228](https://github.com/laaielichter/Reverseport/issues/228)) ([71d24a6](https://github.com/laaielichter/Reverseport/commit/71d24a68790a71727c980ff8ddbdfe756eebaceb))
+### Changes
 
+* Use `port_learn` to save translation examples with test evidence. Preview syntax fixes with `port_repair`, pin recorded baselines with `port_testgen` and compare PNG screenshots with `port_visual`. Recompile externally after applying diagnostic suggestions. [#241](https://github.com/laaielichter/Reverseport/pull/241).
+* Follow a dependency route, find ready units or inspect the impact of an edit in `port_status`. Compare traces with per-property tolerances, contiguous error windows and timing offsets. [#241](https://github.com/laaielichter/Reverseport/pull/241).
+* Recognize Luau and Rojo projects and follow literal Ruby imports. [#228](https://github.com/laaielichter/Reverseport/pull/228), [#240](https://github.com/laaielichter/Reverseport/pull/240). Thanks @17302513901yh-lang and @laaielichter.
+* Open tar.zst archives with built-in Zstandard support. [#229](https://github.com/laaielichter/Reverseport/pull/229). Thanks @Beehtrix and @laaielichter.
+* Clarify how contributors can document readiness according to risk. [#238](https://github.com/laaielichter/Reverseport/pull/238). Thanks @laaielichter.
 
-### Documentation
+### Fixes
 
-* make contributor readiness proportionate to risk ([#238](https://github.com/laaielichter/Reverseport/issues/238)) ([06bb62e](https://github.com/laaielichter/Reverseport/commit/06bb62e7eb14ff4644c1c5ace560817f436cb32f))
+* Recheck incomplete trace recordings. Missing samples now fail comparison. Supply consecutive ticks from zero or omit the index. Use distinct axes for 3D mappings and keep each file within 100,000 rows, 128 properties and 64 MiB. [#241](https://github.com/laaielichter/Reverseport/pull/241).
+* Flag unresolved scene and animation markers, stabilize cross-platform test setup and correct regex timeout accounting. [#241](https://github.com/laaielichter/Reverseport/pull/241).
+* Prevent generated evidence IDs from causing false positives in the SAZ privacy test. [#239](https://github.com/laaielichter/Reverseport/pull/239). Thanks @laaielichter.
+* Restore the release baseline to 1.35.0 after the stale 1.30.2 proposal in [#236](https://github.com/laaielichter/Reverseport/pull/236). [#241](https://github.com/laaielichter/Reverseport/pull/241).
 
-
-### Tests
-
-* avoid SAZ privacy false positive on generated evidence ID ([#239](https://github.com/laaielichter/Reverseport/issues/239)) ([dc1f152](https://github.com/laaielichter/Reverseport/commit/dc1f152fb68c23862217ef40e06a36885a4a90c5))
+Full contribution record: [8 commits and 8 merged PRs](https://github.com/laaielichter/Reverseport/blob/reverseport-1.36.0/docs/releases/1.36.0.contributions.json).
 
 ## [1.35.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.34.0...reverseport-1.35.0) (2026-12-10)
 
