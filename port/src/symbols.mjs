@@ -8,7 +8,7 @@ import { countLines, isText } from './util.mjs';
 export const LANGUAGE_BY_EXT = {
   '.gd': 'gdscript', '.cs': 'csharp', '.c': 'c', '.h': 'c-header', '.cpp': 'cpp', '.cc': 'cpp', '.cxx': 'cpp', '.hpp': 'cpp', '.hh': 'cpp', '.hxx': 'cpp', '.inl': 'cpp',
   '.py': 'python', '.pyw': 'python', '.js': 'javascript', '.mjs': 'javascript', '.cjs': 'javascript', '.jsx': 'javascript', '.ts': 'typescript', '.tsx': 'typescript', '.mts': 'typescript', '.cts': 'typescript',
-  '.vue': 'javascript', '.svelte': 'javascript', '.lua': 'lua', '.java': 'java', '.kt': 'kotlin', '.kts': 'kotlin', '.go': 'go', '.rs': 'rust', '.swift': 'swift', '.rb': 'ruby', '.php': 'php',
+  '.vue': 'javascript', '.svelte': 'javascript', '.lua': 'lua', '.luau': 'lua', '.java': 'java', '.kt': 'kotlin', '.kts': 'kotlin', '.go': 'go', '.rs': 'rust', '.swift': 'swift', '.rb': 'ruby', '.php': 'php',
   '.gdshader': 'shader', '.gdshaderinc': 'shader', '.shader': 'shader', '.hlsl': 'shader', '.glsl': 'shader', '.vert': 'shader', '.frag': 'shader', '.compute': 'shader', '.cginc': 'shader', '.usf': 'shader', '.ush': 'shader', '.wgsl': 'shader', '.comp': 'shader', '.geom': 'shader', '.tesc': 'shader', '.tese': 'shader', '.hlsli': 'shader', '.fx': 'shader', '.fxh': 'shader', '.metal': 'shader', '.hlslinc': 'shader',
   '.tscn': 'godot-scene', '.tres': 'godot-resource', '.unity': 'unity-scene', '.prefab': 'unity-prefab', '.rpy': 'renpy', '.hx': 'haxe', '.dart': 'dart', '.m': 'objc', '.mm': 'objc', '.gml': 'gml',
   '.vb': 'vbnet', '.fs': 'fsharp', '.pas': 'pascal', '.as': 'actionscript', '.coffee': 'coffeescript', '.zig': 'zig', '.nim': 'nim', '.cr': 'crystal', '.scala': 'scala', '.ex': 'elixir', '.exs': 'elixir', '.erl': 'erlang', '.clj': 'clojure',
@@ -171,6 +171,15 @@ export function extractSymbols(text, language) {
       for (const m of all(/@import\s*\(\s*"([^"\n]+)"\s*\)/g, code)) dep(m[1]);
       for (const m of all(/\bconst[ \t]+(\w+)[ \t]*=[ \t]*(?:(?:packed|extern)[ \t]+)?(struct|enum|union|opaque)\b/g, code)) cls(m[1], m, { kind: m[2] });
       for (const m of all(/\bfn[ \t]+(\w+)[ \t]*\(/g, code)) fn(m[1], m);
+      break;
+    }
+    case 'ruby': {
+      // Only string literals are named: a computed path (`require File.join(...)`, `include $file`)
+      // is deliberately left out rather than guessed.
+      for (const m of all(/\b(require_relative|require|load)\s*(?:\(\s*)?['"]([^'"\n]+)['"]/g, code)) dep(m[2], m[1]);
+      for (const m of all(/\bautoload\s+(?:\(\s*)?:\w+\s*,\s*['"]([^'"\n]+)['"]/g, code)) dep(m[1], 'autoload');
+      for (const m of all(/^[ \t]*(?:class|module)\s+([\w:]+)/gm, code)) cls(m[1].split('::').pop(), m);
+      for (const m of all(/^[ \t]*def\s+(?:self\.)?([A-Za-z_]\w*[?!]?)/gm, code)) fn(m[1], m);
       break;
     }
     case 'lua': {
