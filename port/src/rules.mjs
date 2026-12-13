@@ -620,14 +620,18 @@ function runRegex(r, text, state) {
   Object.assign(regexSandbox, { re: r.re, text, max: MAX_REGEX_MATCHES });
   const timeout = Math.max(1, Math.min(state.perFile, Math.ceil(state.left)));
   const t0 = performance.now();
+  let timedOut = false;
   try {
     return [...REGEX_SCRIPT.runInContext(regexSandbox, { timeout })];
   } catch (e) {
     if (e?.code !== 'ERR_SCRIPT_EXECUTION_TIMEOUT') throw e;
+    timedOut = true;
     state.stopped.push({ r, file: state.file, ms: timeout });
     return [];
   } finally {
-    state.left -= performance.now() - t0;
+    // VM timers may fire a fraction of a millisecond before the wall clock
+    // reaches the integer deadline. Charge at least the expired allowance.
+    state.left -= Math.max(timedOut ? timeout : 0, performance.now() - t0);
     regexSandbox.text = regexSandbox.re = undefined;
   }
 }
