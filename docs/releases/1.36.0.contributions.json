@@ -1,0 +1,280 @@
+{
+  "schemaVersion": 1,
+  "repository": "laaielichter/Reverseport",
+  "version": "1.36.0",
+  "base": "3e3530ba549ca5cf73872db4849f497e4113e825",
+  "target": "d72cf7d2be7eb5677cef10ea1225408ced46013d",
+  "commits": [
+    {
+      "sha": "1d6a494af22de1445908c0ebac0242a4f20f130e",
+      "subject": "chore(main): release reverseport 1.30.2 (#236)",
+      "body": "chore(main): release reverseport 1.30.2 (#236)",
+      "parents": ["3e3530ba549ca5cf73872db4849f497e4113e825"],
+      "pullRequests": [236],
+      "authors": [
+        {
+          "name": "github-actions[bot]",
+          "email": "",
+          "user": {
+            "login": "github-actions[bot]",
+            "__typename": "Bot"
+          }
+        }
+      ]
+    },
+    {
+      "sha": "1c777d2eff4b1d79bd1181bf60b72557bc7c2b1d",
+      "subject": "feat: add agent reconstruction and discovery tools (#237)",
+      "body": "feat: add agent reconstruction and discovery tools (#237)\n\nCo-authored-by: Roel Veld <rosinusroelveld@gmail.com>",
+      "parents": ["1d6a494af22de1445908c0ebac0242a4f20f130e"],
+      "pullRequests": [237],
+      "authors": [
+        {
+          "name": "laaielichter",
+          "email": "",
+          "user": {
+            "login": "laaielichter",
+            "__typename": "User"
+          }
+        },
+        {
+          "name": "Roel Veld",
+          "email": "",
+          "user": null
+        }
+      ]
+    },
+    {
+      "sha": "06bb62e7eb14ff4644c1c5ace560817f436cb32f",
+      "subject": "docs: make contributor readiness proportionate to risk (#238)",
+      "body": "docs: make contributor readiness proportionate to risk (#238)",
+      "parents": ["1c777d2eff4b1d79bd1181bf60b72557bc7c2b1d"],
+      "pullRequests": [238],
+      "authors": [
+        {
+          "name": "laaielichter",
+          "email": "",
+          "user": {
+            "login": "laaielichter",
+            "__typename": "User"
+          }
+        }
+      ]
+    },
+    {
+      "sha": "59af8a6d15046922f4fba69450a5c723495f98a5",
+      "subject": "feat(archive): read tar.zst with Node's built-in zstd (#229)",
+      "body": "feat(archive): read tar.zst with Node's built-in zstd (#229)",
+      "parents": ["06bb62e7eb14ff4644c1c5ace560817f436cb32f"],
+      "pullRequests": [229],
+      "authors": [
+        {
+          "name": "Beehtrix",
+          "email": "",
+          "user": {
+            "login": "Beehtrix",
+            "__typename": "User"
+          }
+        }
+      ]
+    },
+    {
+      "sha": "71d24a68790a71727c980ff8ddbdfe756eebaceb",
+      "subject": "feat(re_scan): read Luau files and detect Rojo (Roblox) projects (#228)",
+      "body": "feat(re_scan): read Luau files and detect Rojo (Roblox) projects (#228)",
+      "parents": ["59af8a6d15046922f4fba69450a5c723495f98a5"],
+      "pullRequests": [228],
+      "authors": [
+        {
+          "name": "YANGSHIKUAIMA",
+          "email": "",
+          "user": {
+            "login": "17302513901yh-lang",
+            "__typename": "User"
+          }
+        }
+      ]
+    },
+    {
+      "sha": "19b13b5cfa16df16342085a342435c0e65a92ee2",
+      "subject": "feat(graph): follow Ruby require/require_relative/load/autoload imports (#240)",
+      "body": "feat(graph): follow Ruby require/require_relative/load/autoload imports (#240)",
+      "parents": ["71d24a68790a71727c980ff8ddbdfe756eebaceb"],
+      "pullRequests": [240],
+      "authors": [
+        {
+          "name": "YANGSHIKUAIMA",
+          "email": "",
+          "user": {
+            "login": "17302513901yh-lang",
+            "__typename": "User"
+          }
+        }
+      ]
+    },
+    {
+      "sha": "dc1f152fb68c23862217ef40e06a36885a4a90c5",
+      "subject": "test: avoid SAZ privacy false positive on generated evidence ID (#239)",
+      "body": "test: avoid SAZ privacy false positive on generated evidence ID (#239)",
+      "parents": ["19b13b5cfa16df16342085a342435c0e65a92ee2"],
+      "pullRequests": [239],
+      "authors": [
+        {
+          "name": "laaielichter",
+          "email": "",
+          "user": {
+            "login": "laaielichter",
+            "__typename": "User"
+          }
+        }
+      ]
+    },
+    {
+      "sha": "d72cf7d2be7eb5677cef10ea1225408ced46013d",
+      "subject": "feat(port): coordinate agents, checkpoint conversions and verify gameplay traces (#241)",
+      "body": "feat(port): coordinate agents, checkpoint conversions and verify gameplay traces (#241)",
+      "parents": ["dc1f152fb68c23862217ef40e06a36885a4a90c5"],
+      "pullRequests": [241],
+      "authors": [
+        {
+          "name": "laaielichter",
+          "email": "",
+          "user": {
+            "login": "laaielichter",
+            "__typename": "User"
+          }
+        }
+      ]
+    }
+  ],
+  "pullRequests": [
+    {
+      "number": 236,
+      "title": "chore(main): release reverseport 1.30.2",
+      "url": "https://github.com/laaielichter/Reverseport/pull/236",
+      "author": {
+        "login": "github-actions[bot]",
+        "__typename": "Bot"
+      },
+      "mergeCommit": {
+        "oid": "1d6a494af22de1445908c0ebac0242a4f20f130e"
+      },
+      "issues": []
+    },
+    {
+      "number": 237,
+      "title": "feat: add agent reconstruction and discovery tools",
+      "url": "https://github.com/laaielichter/Reverseport/pull/237",
+      "author": {
+        "login": "laaielichter",
+        "__typename": "User"
+      },
+      "mergeCommit": {
+        "oid": "1c777d2eff4b1d79bd1181bf60b72557bc7c2b1d"
+      },
+      "issues": []
+    },
+    {
+      "number": 238,
+      "title": "docs: make contributor readiness proportionate to risk",
+      "url": "https://github.com/laaielichter/Reverseport/pull/238",
+      "author": {
+        "login": "laaielichter",
+        "__typename": "User"
+      },
+      "mergeCommit": {
+        "oid": "06bb62e7eb14ff4644c1c5ace560817f436cb32f"
+      },
+      "issues": []
+    },
+    {
+      "number": 229,
+      "title": "feat(archive): read tar.zst with Node's built-in zstd",
+      "url": "https://github.com/laaielichter/Reverseport/pull/229",
+      "author": {
+        "login": "Beehtrix",
+        "__typename": "User"
+      },
+      "mergeCommit": {
+        "oid": "59af8a6d15046922f4fba69450a5c723495f98a5"
+      },
+      "issues": [
+        {
+          "number": 176,
+          "url": "https://github.com/laaielichter/Reverseport/issues/176",
+          "author": {
+            "login": "laaielichter",
+            "__typename": "User"
+          },
+          "repository": {
+            "nameWithOwner": "laaielichter/Reverseport"
+          }
+        }
+      ]
+    },
+    {
+      "number": 228,
+      "title": "feat(re_scan): read Luau files and detect Rojo (Roblox) projects",
+      "url": "https://github.com/laaielichter/Reverseport/pull/228",
+      "author": {
+        "login": "17302513901yh-lang",
+        "__typename": "User"
+      },
+      "mergeCommit": {
+        "oid": "71d24a68790a71727c980ff8ddbdfe756eebaceb"
+      },
+      "issues": [
+        {
+          "number": 105,
+          "url": "https://github.com/laaielichter/Reverseport/issues/105",
+          "author": {
+            "login": "laaielichter",
+            "__typename": "User"
+          },
+          "repository": {
+            "nameWithOwner": "laaielichter/Reverseport"
+          }
+        }
+      ]
+    },
+    {
+      "number": 240,
+      "title": "feat(graph): follow Ruby require/require_relative/load/autoload imports",
+      "url": "https://github.com/laaielichter/Reverseport/pull/240",
+      "author": {
+        "login": "17302513901yh-lang",
+        "__typename": "User"
+      },
+      "mergeCommit": {
+        "oid": "19b13b5cfa16df16342085a342435c0e65a92ee2"
+      },
+      "issues": []
+    },
+    {
+      "number": 239,
+      "title": "test: avoid SAZ privacy false positive on generated evidence ID",
+      "url": "https://github.com/laaielichter/Reverseport/pull/239",
+      "author": {
+        "login": "laaielichter",
+        "__typename": "User"
+      },
+      "mergeCommit": {
+        "oid": "dc1f152fb68c23862217ef40e06a36885a4a90c5"
+      },
+      "issues": []
+    },
+    {
+      "number": 241,
+      "title": "feat(port): coordinate agents, checkpoint conversions and verify gameplay traces",
+      "url": "https://github.com/laaielichter/Reverseport/pull/241",
+      "author": {
+        "login": "laaielichter",
+        "__typename": "User"
+      },
+      "mergeCommit": {
+        "oid": "d72cf7d2be7eb5677cef10ea1225408ced46013d"
+      },
+      "issues": []
+    }
+  ]
+}
