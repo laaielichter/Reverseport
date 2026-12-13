@@ -153,7 +153,11 @@ Porting
   draft <planId> [unit]      GDScript → C# first draft of a unit (--all: every waiting script; or --file x.gd --to unity)
   port-scene <planId> <unit> convert a scene/prefab
   copy-assets <planId>       copy all asset units
-  status [planId]            progress (no id: all plans)
+  status [planId]            progress or --view ready, route, impact
+  port_simulate --source DIR --to ENGINE     estimate work before creating a port
+  port_autopilot --planId ID [--apply]       preview or advance a port with checkpoints
+  port_context, port_memory, port_coordinate, port_checkpoint, port_learn
+  port_repair, port_testgen, port_visual     use --request file.json for structured input
   verify <planId>            parity, leftovers, markers
   upgrade <path>             Godot 3 → Godot 4: converted copy of a whole project
   shader <file> <to>         port a shader to another engine (first draft, PORT: markers)

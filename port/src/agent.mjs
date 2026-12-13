@@ -88,12 +88,12 @@ function distance(a, b) {
 // ---------------------------------------------------------------------------------------------------- annotations
 // MCP hints: clients use them to skip approval prompts for reads and to run reads in parallel.
 // Tools with an `out` folder (re_sourcemap and re_wasm write by default) change files, so they are not read-only.
-const READ_ONLY = new Set(['re_capture', 're_openapi', 're_portability', 're_discover', 're_preflight', 're_contract', 're_scan', 're_graph', 're_symbols', 're_scene', 're_binary', 're_probe', 're_struct', 're_unreal', 're_compare', 're_crosscheck', 're_refs', 're_apicheck', 're_secrets', 're_rules', 're_sqlite', 're_gosym', 're_classes', 're_addressables', 'port_map', 'port_convert', 'port_status', 'port_verify']);
+const READ_ONLY = new Set(['port_context', 'port_visual', 'port_simulate', 'port_testgen', 're_capture', 're_openapi', 're_portability', 're_discover', 're_preflight', 're_contract', 're_scan', 're_graph', 're_symbols', 're_scene', 're_binary', 're_probe', 're_struct', 're_unreal', 're_compare', 're_crosscheck', 're_refs', 're_apicheck', 're_secrets', 're_rules', 're_sqlite', 're_gosym', 're_classes', 're_addressables', 'port_map', 'port_convert', 'port_status', 'port_verify']);
 const OPEN_WORLD = new Set(['re_lookup']);
 
 export function annotationsFor(name) {
   const readOnly = READ_ONLY.has(name);
-  return { readOnlyHint: readOnly, destructiveHint: false, idempotentHint: readOnly || name === 'port_unit', openWorldHint: OPEN_WORLD.has(name) };
+  return { readOnlyHint: readOnly, destructiveHint: ['port_checkpoint', 'port_repair', 'port_autopilot'].includes(name), idempotentHint: readOnly || name === 'port_unit', openWorldHint: OPEN_WORLD.has(name) };
 }
 
 // ---------------------------------------------------------------------------------------------------- formats
