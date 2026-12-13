@@ -96,6 +96,33 @@ test('CLI: aliases, positional arguments and JSON output', () => {
   assert.match(err.stderr, /Missing file/);
 });
 
+test('CLI: a command prints its own options for --help and -h', () => {
+  const run = (...args) => spawnSync(process.execPath, [path.join(ROOT, 'cli.mjs'), ...args], { env, encoding: 'utf8' });
+
+  const scan = run('scan', '--help');
+  assert.equal(scan.status, 0, scan.stderr);
+  assert.match(scan.stdout, /^reverseport scan <path>/m);
+  assert.match(scan.stdout, /path\s+string \(required\)/);
+  assert.match(scan.stdout, /--max-files\s+integer/);
+
+  // the tool name itself has to work too, not only the alias
+  const byName = run('re_scan', '--help');
+  assert.equal(byName.status, 0, byName.stderr);
+  assert.match(byName.stdout, /--max-files/);
+
+  // -h is the same as --help, and must not be read as the file to open
+  const archive = run('archive', '-h');
+  assert.equal(archive.status, 0, archive.stderr);
+  assert.match(archive.stdout, /--action\s+string, one of: list, extract/);
+
+  // --help anywhere after the command prints help and does not run the tool
+  const later = run('scan', FIX, '--help');
+  assert.equal(later.status, 0, later.stderr);
+  assert.match(later.stdout, /--max-files/);
+  assert.doesNotMatch(later.stdout, /"primary"/);
+});
+
+
 test('HTTP: every vendor format, MCP over HTTP, CORS for localhost pages', async () => {
   const { createServer } = await import('../server.mjs');
   const server = createServer();

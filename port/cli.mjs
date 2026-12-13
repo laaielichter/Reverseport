@@ -177,6 +177,51 @@ Other
 `;
 }
 
+/**
+ * `reverseport <command> --help`: the usage line, the tool's title, and one line per argument
+ * with its type, allowed values, whether it is required, and its description. Everything here
+ * comes from the tool's own `inputSchema` and `POSITIONAL`, so it cannot drift from the schema.
+ */
+export function toolHelp(tool, alias) {
+  const schema = tool.inputSchema ?? {};
+  const props = schema.properties ?? {};
+  const required = new Set(schema.required ?? []);
+  const positional = POSITIONAL[tool.name] ?? [];
+  const flags = Object.keys(props).filter(k => !positional.includes(k));
+  // The command the user typed, so `reverseport archive --help` does not answer with another name.
+  const usage = [`reverseport ${alias ?? tool.name}`, ...positional.map(p => `<${p}>`), flags.length ? '[--key value]' : '']
+    .filter(Boolean).join(' ');
+
+  const label = (key, shown) => `  ${shown.padEnd(width)}`;
+  const rows = [
+    ...positional.map(p => ({ key: p, shown: p })),
+    ...flags.map(f => ({ key: f, shown: `--${f.replace(/[A-Z]/g, m => `-${m.toLowerCase()}`)}` })),
+  ];
+  // Two spaces of gutter, and never less than 18, so long flags stay apart from their type.
+  const width = Math.max(18, ...rows.map(r => r.shown.length + 2));
+
+  const describe = ({ key, shown }) => {
+    const s = props[key] ?? {};
+    const bits = [s.type ?? 'any'];
+    if (Array.isArray(s.enum)) bits.push(`one of: ${s.enum.join(', ')}`);
+    const desc = String(s.description ?? '').replace(/\s+/g, ' ').trim();
+    const when = required.has(key) ? ' (required)' : '';
+    return `${label(key, shown)}${bits.join(', ')}${when}${desc ? ` ${desc}` : ''}`.trimEnd();
+  };
+
+  const out = [usage, ''];
+  if (tool.title) out.push(`  ${tool.title}`);
+  if (positional.length) {
+    out.push('', 'Arguments:');
+    for (const p of positional) out.push(describe({ key: p, shown: p }));
+  }
+  if (flags.length) {
+    out.push('', 'Options:');
+    for (const f of flags) out.push(describe({ key: f, shown: `--${f.replace(/[A-Z]/g, m => `-${m.toLowerCase()}`)}` }));
+  }
+  return `${out.join('\n')}\n`;
+}
+
 export async function main(argv = process.argv.slice(2)) {
   const [cmd, ...rest] = argv;
   const compact = argv.includes('--compact');
@@ -247,6 +292,16 @@ export async function main(argv = process.argv.slice(2)) {
     const near = closest(cmd, [...Object.keys(ALIASES), ...tools.map(t => t.name), 'run_batch'], 2);
     return printError(new RPError('UNKNOWN_TOOL', `Unknown command "${cmd}".${near ? ` Did you mean "${near}"?` : ''} Run: reverseport help`));
   }
+  /* Issue #110: `reverseport <command> --help` and `<command> -h` print the command's own
+   * options and stop. Without this, `parseArgs` reads `--help` as the argument `help: true`,
+   * the schema check rejects it and the CLI exits 2 with INVALID_ARGUMENT; `-h` is worse and
+   * becomes the folder to scan. Checked here, once the tool name is resolved, so every alias
+   * and every tool name works and `scan ./Game --help` prints help without scanning. */
+  if (rest.includes('--help') || rest.includes('-h')) {
+    process.stdout.write(toolHelp(tools.find(t => t.name === name), cmd));
+    return 0;
+  }
+
   try {
     const args = await readRequest(rest);
     Object.assign(args, parseArgs(name, rest));
