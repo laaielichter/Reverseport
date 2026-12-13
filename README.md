@@ -67,7 +67,10 @@ ReversePort gives agents one consistent way to do all of that:
   Lua, Go, Rust and C++ binaries. Reading only, no decompiling. [More below](#whats-new).
 - 🔍 **Understand anything** — engine and version of any project or exported game, dependency graphs, scenes, symbols
   in 30+ languages, save files and unknown data. JS/TS monorepos (pnpm, Turborepo, Nx, Lerna, Rush, tsconfig
-  paths, `#imports`, Deno import maps) and Rust workspaces resolve too. No build step, no dependencies.
+  paths, `#imports`, Deno import maps) and Rust workspaces resolve too. Zig, Dart and Nim imports and symbols
+  help map source dependencies; Rust and Go game libraries and older RPG Maker projects are recognized. These
+  source readers use patterns, not compilers, and some imports need manual review. [Details and limits](docs/capabilities.md#source-discovery-without-a-compiler). Available in source builds containing this work; check your installed release.
+  No build step, no dependencies.
 - 🧠 **Go deep** — decompile, cross-reference and trace native, managed (.NET), Android, Electron/JavaScript,
   WebAssembly, firmware and browser targets through Ghidra, Hopper, IDA, JADX and more. ReversePort connects to the
   tools you have installed, drives them and shows the evidence behind every conclusion.
@@ -281,10 +284,22 @@ Per format: [Godot](docs/godot-pck.md), [Ren'Py](docs/renpy.md), [GameMaker](doc
 Run the same workflows from your shell and receive JSON results; see [game and porting examples](docs/getting-started/cli.md#game-and-porting-examples) and the [full CLI reference](docs/getting-started/cli.md).
 For engine selection, see [Choose a provider](docs/getting-started/cli.md#choose-a-provider).
 
+## Captured behavior for agents
+
+Have a saved HAR, an API contract or a project moving between platforms? Twenty passive analyses cover captured endpoints and JSON shapes, HTTP failures and latency, redirects/cache/CORS/GraphQL/cookie attributes, OpenAPI references/authentication/compatibility/traffic coverage, and project name/path/symlink portability. All work locally without a decompiler or running the target.
+
+```bash
+reverseport har ./session.har --section endpoints
+reverseport openapi ./api.json --capture ./session.har --section coverage
+reverseport portability ./project --section windows
+```
+
+Results include evidence locations, pagination and explicit missing coverage. Agents can use `re_discover` to find local tools, `re_preflight` to check arguments before execution, and `re_contract` to export selected tool definitions for their API. Available in source builds containing these tools; check your installed release. [Usage and limits](docs/guides/web/captured-api-reconstruction.md).
+
 ## Tools
 
-One MCP server serves ReversePort's 51 recon, build, format, proof and porting tools; an agent sees 53 tools without
-the deep-analysis engine and 75 with it. [CrossCheck](docs/crosscheck.md) compares retained function evidence from independent providers without claiming semantic equivalence. See [the tool overview](docs/tool-overview.md) and [generated contracts](docs/reference/mcp-contracts.md#generated-catalog).
+One MCP server serves ReversePort's 57 recon, build, format, proof and porting tools; an agent sees 59 tools without
+the deep-analysis engine and 81 with it. [CrossCheck](docs/crosscheck.md) compares retained function evidence from independent providers without claiming semantic equivalence. See [the tool overview](docs/tool-overview.md) and [generated contracts](docs/reference/mcp-contracts.md#generated-catalog).
 
 ## How it compares
 

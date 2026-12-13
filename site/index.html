@@ -296,6 +296,15 @@ body.demo-only .demo-stage .term-body { min-height: 0; height: 676px; }
       <p class="intro">ReversePort ships often. This is the newest work and the releases before it; every change is in the <a href="https://github.com/laaielichter/reverseport/blob/main/CHANGELOG.md">changelog</a>.</p>
       <div class="news">
         <div>
+          <h3>Source project discovery</h3>
+          <p class="tag">available in source builds containing this work</p>
+          <ul>
+            <li><strong>See dependencies:</strong> Zig, Dart and Nim source imports and symbols help map a project before a port.</li>
+            <li><strong>Recognize projects:</strong> Rust and Go game libraries and older RPG Maker projects and archives are identified from their files.</li>
+            <li>These readers use patterns, not compilers; some imports need manual review. <a href="https://github.com/laaielichter/Reverseport/blob/main/docs/capabilities.md#source-discovery-without-a-compiler">Details and limits</a>. Check your installed release for availability.</li>
+          </ul>
+        </div>
+        <div>
           <h3>CrossCheck</h3>
           <p class="tag">independent function evidence</p>
           <ul>
@@ -376,6 +385,28 @@ body.demo-only .demo-stage .term-body { min-height: 0; height: 676px; }
         <li><q>Show me how this button on the website is built.</q><div><code>capture_web_screenshot</code> with a CSS selector returns a cropped image of the element, its HTML and its computed CSS.</div></li>
         <li><q>Port my Godot game to Unity.</q><div><code>port_plan</code>, then the agent ports unit by unit, and <code>port_verify</code> checks that nothing was left behind.</div></li>
       </ul>
+    </div>
+  </section>
+
+  <section id="captured-api" class="proof">
+    <div class="wrap split">
+      <div>
+        <h2>Understand an API from its captured traffic</h2>
+        <p class="intro">Give your agent a saved HAR and an OpenAPI contract. ReversePort shows what the client actually sent, where the contract differs and which project paths may break on another platform.</p>
+        <p><a href="https://github.com/laaielichter/Reverseport/blob/main/docs/guides/web/captured-api-reconstruction.md">Explore the workflow and its limits</a></p>
+      </div>
+      <div>
+        <ul>
+          <li><strong>Captured traffic:</strong> endpoints, observed JSON shapes, errors, latency, redirects, cache, CORS, GraphQL and cookie attributes.</li>
+          <li><strong>OpenAPI contracts:</strong> operations, references, authentication, selected compatibility changes and coverage by captured traffic.</li>
+          <li><strong>Portable projects:</strong> case and Unicode collisions, Windows names, long paths and symbolic links.</li>
+          <li><strong>Built for agents:</strong> discover local tools, check arguments before execution and export selected schemas for your agent API.</li>
+        </ul>
+<pre><code>reverseport har ./session.har --section endpoints
+reverseport openapi ./api.json --capture ./session.har --section coverage
+reverseport portability ./project --section windows</code></pre>
+        <p class="note">Reads local files without sending requests. Results identify their sources and missing coverage. Captures may contain sensitive URLs; shapes describe observed JSON, not a complete schema. Available in source builds containing these tools; check your installed release.</p>
+      </div>
     </div>
   </section>
 

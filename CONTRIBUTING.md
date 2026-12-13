@@ -94,9 +94,25 @@ Before requesting maintainer review, the human owner must:
   conclusions and proposed checks accurately; never report an unrun check as
   passing. Follow the [verification requirements](#development-feedback-and-pr-verification)
   for required checks and real-provider coverage.
-- State in the PR description that the PR is ready for initial review. The
+- For changes outside the low-risk exception below, state in the PR description
+  that the PR is ready for initial review. The
   [PR template](.github/pull_request_template.md) has no separate readiness
   section, so add a short sentence, for example at the end of **Summary**.
+
+### Proportionate readiness
+
+For narrowly scoped, low-risk changes (documentation corrections, isolated tests,
+or small fixes that do not alter security boundaries, public contracts, runtime
+execution, extraction or data handling, dependencies, or release infrastructure),
+only the repository owner (laaielichter), or ChatGPT or Claude acting under the
+owner's explicit authorization, may accept a PR without a separate readiness
+sentence when ownership, review evidence and all required checks are satisfactory.
+Contributors cannot grant themselves an exception. The repository owner may
+explicitly approve an exception for a specific PR outside this low-risk category,
+including when risk is uncertain, after reviewing the relevant risks and evidence.
+Agents must record that approval accurately and must not invent or infer it.
+Without such approval, require the explicit human readiness declaration. This exception does not waive
+human ownership, review, verification, scope approval or any required CI gate.
 
 Keep the PR description concise and current. Explain the problem, observable
 outcome, approach, and useful evidence; link long logs or put them in optional
@@ -117,7 +133,8 @@ affected validation current as work changes. AI agents must leave human
 declarations to the human owner and must not attest to a human review on their
 behalf.
 
-Maintainers check the owner and the readiness statement during review.
+Maintainers check the owner and the readiness statement during review, or record
+why the low-risk exception applies.
 
 Maintainers may return a PR to the author or close it when the problem is
 unsupported, validation is missing, or the owner cannot explain the change.

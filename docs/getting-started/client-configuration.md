@@ -1028,3 +1028,17 @@ persisting an internal versioned script path. Unresolved aliases and wrappers
 that are different files do not establish that proof; setup retains its selected
 entrypoint. A manager-specific upgrade remains subject to that manager's alias
 policy.
+
+## Discover and check local tools from any agent
+
+These calls work through CLI, MCP and HTTP without a built deep-analysis engine:
+
+```sh
+reverseport re_discover --args '{"query":"shader","limit":5}'
+reverseport re_contract --args '{"names":["re_scan","re_binary"],"format":"responses"}'
+reverseport re_preflight --args '{"calls":[{"tool":"re_scan","arguments":{"path":"./game"}}]}'
+```
+
+Discovery pages include `total` and `nextOffset`; pass the latter as `offset` for the next page. `re_contract` also supports `mcp`, `openai`, `openai-strict`, `anthropic`, `gemini` and `json-schema`. It exports selected definitions; your agent client still dispatches calls to ReversePort.
+
+Preflight returns one result per planned call, including normalized arguments, adjustments and effect hints or actionable errors. It executes nothing: valid arguments do not establish that a file exists, that a provider is ready, or that a user authorized a side effect. These tools cover the local catalog; use `engine_tools` for deep-analysis discovery. Compact MCP profiles include these entry points.

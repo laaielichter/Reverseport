@@ -159,6 +159,106 @@ test('scan: in a monorepo the root app wins over nested packages and Android mod
 // Python game libraries: named from a declared dependency (requirements.txt or
 // pyproject.toml) or from an import, and never from a package that merely starts
 // with the name.
+test('scan: reads Luau files and recognizes a Rojo (Roblox) project', async () => {
+  const { tempDir } = await import('./helpers.mjs');
+  const fs = await import('node:fs/promises');
+  const { languageOf } = await import('../src/symbols.mjs');
+  assert.equal(languageOf('src/server/main.server.luau'), 'lua');
+  const root = await tempDir();
+  const put = async (rel, content) => { await fs.mkdir(path.join(root, path.dirname(rel)), { recursive: true }); await fs.writeFile(path.join(root, rel), content); };
+  const tree = JSON.stringify({ tree: {
+    '$className': 'DataModel',
+    ReplicatedStorage: { '$path': 'src/shared' },
+    ServerScriptService: { '$path': 'src/server' },
+    StarterPlayerScripts: { '$path': 'src/client' },
+  } });
+  await put('default.project.json', tree);
+  await put('src/server/main.server.luau', 'local function boot()\n  print("boot")\nend\n');
+  await put('src/client/input.client.luau', 'local function onInput()\nend\n');
+  await put('src/shared/util.luau', 'local function util()\n  return 1\nend\n');
+  const s = await scanProject({ path: root });
+  const rojo = s.engines.find(e => e.id === 'roblox');
+  assert.ok(rojo, JSON.stringify(s.engines));
+  assert.equal(rojo.name, 'Roblox (Rojo)');
+  assert.equal(rojo.kind, 'project');
+  assert.deepEqual(rojo.evidence, ['default.project.json']);
+  assert.deepEqual(rojo.details.paths.sort(), ['src/client', 'src/server', 'src/shared']);
+  assert.equal(s.languages.lua.files, 3, JSON.stringify(s.languages));
+  const why = f => s.entryPoints.find(e => e.file === f)?.why;
+  assert.equal(why('src/server/main.server.luau'), 'Roblox server script');
+  assert.equal(why('src/client/input.client.luau'), 'Roblox client script');
+  const syms = await symbolsTool({ path: path.join(root, 'src/shared/util.luau') });
+  assert.ok(syms.functions.some(f => f.name === 'util'), JSON.stringify(syms.functions));
+  await fs.rm(root, { recursive: true, force: true });
+});
+
+test('scan: a deeply nested Rojo tree does not overflow the stack', async () => {
+  const { tempDir } = await import('./helpers.mjs');
+  const fs = await import('node:fs/promises');
+  const root = await tempDir();
+  // 5,000 nested objects with a leaf $path: valid JSON, but recursion would
+  // throw RangeError and make re_scan report BAD_FORMAT. Build the string by
+  // hand because JSON.stringify itself overflows at this depth.
+  const depth = 5000;
+  const tree = '{"tree":' + '{"node":'.repeat(depth) + '{"$path":"src/deep"}' + '}'.repeat(depth) + '}';
+  JSON.parse(tree); // sanity: the fixture is valid JSON
+  await fs.writeFile(path.join(root, 'default.project.json'), tree);
+  const s = await scanProject({ path: root });
+  const rojo = s.engines.find(e => e.id === 'roblox');
+  assert.ok(rojo, JSON.stringify(s.engines));
+  assert.deepEqual(rojo.details.paths, ['src/deep']);
+  await fs.rm(root, { recursive: true, force: true });
+});
+
+test('scan: a default.project.json without a tree is not a Roblox project', async () => {
+  const { tempDir } = await import('./helpers.mjs');
+  const fs = await import('node:fs/promises');
+  const root = await tempDir();
+  await fs.writeFile(path.join(root, 'default.project.json'), JSON.stringify({ name: 'not-rojo' }));
+  const s = await scanProject({ path: root });
+  assert.ok(!s.engines.some(e => e.id === 'roblox'));
+  await fs.rm(root, { recursive: true, force: true });
+});
+
+test('scan: Rojo entry points also cover .lua suffixes', async () => {
+  const { tempDir } = await import('./helpers.mjs');
+  const fs = await import('node:fs/promises');
+  const root = await tempDir();
+  const put = async (rel, content) => { await fs.mkdir(path.join(root, path.dirname(rel)), { recursive: true }); await fs.writeFile(path.join(root, rel), content); };
+  await put('default.project.json', JSON.stringify({ tree: { ServerScriptService: { '$path': 'src/server' } } }));
+  await put('src/server/main.server.lua', 'local function boot() end\n');
+  const s = await scanProject({ path: root });
+  assert.equal(s.entryPoints.find(e => e.file === 'src/server/main.server.lua')?.why, 'Roblox server script');
+  await fs.rm(root, { recursive: true, force: true });
+});
+
+test('Zig symbols and graph follow file imports, retaining package externals', async t => {
+  const fs = await import('node:fs/promises');
+  const { tempDir } = await import('./helpers.mjs');
+  const root = await tempDir();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.mkdir(path.join(root, 'src'));
+  await fs.writeFile(path.join(root, 'src/main.zig'), `const std = @import("std");
+const player = @import("player.zig");
+const missing = @import("missing.zig");
+// const fake = @import("fake");
+pub fn main() void {}
+export fn tick() void {}
+inline fn helper() void {}
+const Player = struct {};
+const Mode = enum { play };
+const Value = union { x: u32 };
+const Handle = opaque {};
+`);
+  await fs.writeFile(path.join(root, 'src/player.zig'), 'pub fn update() void {}');
+  const sym = await symbolsTool({ path: path.join(root, 'src/main.zig') });
+  assert.deepEqual(sym.functions.map(f => f.name), ['main', 'tick', 'helper']);
+  assert.deepEqual(sym.classes.map(c => [c.name, c.kind]), [['Player', 'struct'], ['Mode', 'enum'], ['Value', 'union'], ['Handle', 'opaque']]);
+  const graph = await graphTool({ path: root });
+  assert.ok(graph.edges.some(e => e.from === 'src/main.zig' && e.to === 'src/player.zig'));
+  assert.deepEqual(graph.externals.map(e => e.name), ['std']);
+  assert.ok(graph.portOrder.indexOf('src/player.zig') < graph.portOrder.indexOf('src/main.zig'));
+});
 
 async function pyProject(files) {
   const root = await tempDir();
@@ -296,4 +396,39 @@ test('Python dependency declarations ignore inline comments and retain source pa
   assert.ok(find('pyglet').evidence.includes('pyproject.toml: pyglet'));
   assert.ok(find('pyxel').evidence.includes('main.py: import pyxel'));
   assert.equal(find('arcade'), undefined);
+});
+
+test('symbols: Ruby require/require_relative/load/autoload deps and classes/methods', () => {
+  const ruby = extractSymbols("require_relative 'lib/util'\nrequire 'json'\nload 'tasks.rb'\nautoload :Util, 'lib/util'\nclass App\n  def run; end\n  def self.go; end\nend\nmodule Util\nend\n", 'ruby');
+  assert.deepEqual(ruby.deps.map(d => [d.spec, d.kind]), [
+    ['lib/util', 'require_relative'], ['json', 'require'], ['tasks.rb', 'load'], ['lib/util', 'autoload'],
+  ]);
+  assert.deepEqual(ruby.classes.map(c => c.name), ['App', 'Util']);
+  assert.deepEqual(ruby.functions.map(f => f.name), ['run', 'go']);
+  const computed = extractSymbols("require File.join(dir, 'name')\ninclude $file\n", 'ruby');
+  assert.deepEqual(computed.deps, []);
+});
+
+test('graph: Ruby require_relative/require/load resolve to files, unknown names are externals, dependencies first', async t => {
+  const fs = await import('node:fs/promises');
+  const { tempDir } = await import('./helpers.mjs');
+  const root = await tempDir();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.mkdir(path.join(root, 'lib'));
+  await fs.writeFile(path.join(root, 'app.rb'),
+    "require_relative 'lib/util'\nrequire 'json'\nautoload :Boot, 'boot'\nload 'lib/tasks.rb'\nclass App\n  def run; Util.go; end\nend\n");
+  await fs.writeFile(path.join(root, 'lib', 'util.rb'), 'module Util\n  def self.go; end\nend\n');
+  await fs.writeFile(path.join(root, 'lib', 'tasks.rb'), '# tasks\n');
+  await fs.writeFile(path.join(root, 'boot.rb'), '# boot\n');
+  await fs.writeFile(path.join(root, 'dyn.rb'), "require File.join(dir, 'name')\ninclude $file\n");
+  const g = await graphTool({ path: root, limit: 100 });
+  const has = (a, b) => g.edges.some(e => e.from === a && e.to === b);
+  assert.ok(has('app.rb', 'lib/util.rb'), 'require_relative is relative to the requesting file');
+  assert.ok(has('app.rb', 'boot.rb'), 'autoload with a basename resolves via the load path');
+  assert.ok(has('app.rb', 'lib/tasks.rb'), 'load resolves via lib/');
+  assert.ok(g.externals.some(e => e.name === 'json'), 'unresolved require is external');
+  assert.ok(g.edges.every(e => e.from !== 'dyn.rb'), 'computed paths produce no edge');
+  assert.ok(!g.orphans.includes('lib/util.rb') && !g.orphans.includes('app.rb'));
+  const pos = f => g.portOrder.indexOf(f);
+  assert.ok(pos('lib/util.rb') < pos('app.rb'), 'dependency precedes dependent');
 });
