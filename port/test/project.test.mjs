@@ -271,6 +271,36 @@ async function pyProject(files) {
 
 const pyIds = s => s.engines.filter(e => e.kind === 'project').map(e => e.id);
 
+test('legacy RPG Maker projects, exported archives and resource categories stay distinct from MV/MZ', async t => {
+  const fs = await import('node:fs/promises');
+  const { tempDir } = await import('./helpers.mjs');
+  const root = await tempDir();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  for (const [ext, archive, data, id] of [['rxproj', 'rgssad', 'rxdata', 'xp'], ['rvproj', 'rgss2a', 'rvdata', 'vx'], ['rvproj2', 'rgss3a', 'rvdata2', 'vxace']]) {
+    await fs.writeFile(path.join(root, `Game.${ext}`), '');
+    await fs.writeFile(path.join(root, `Scripts.${data}`), 'data');
+    let scan = await scanProject({ path: root });
+    assert.equal(scan.primary.id, `rpgmaker-${id}`);
+    assert.equal(scan.primary.kind, 'project');
+    assert.equal(scan.categories.resource.files, 1);
+    await fs.rm(path.join(root, `Game.${ext}`));
+    await fs.writeFile(path.join(root, `Game.${archive}`), 'RGSSAD');
+    scan = await scanProject({ path: root });
+    assert.equal(scan.primary.id, `rpgmaker-${id}`);
+    assert.equal(scan.primary.kind, 'build');
+    assert.equal(scan.categories['build-binary'].files, 1);
+    await fs.rm(path.join(root, `Game.${archive}`));
+    await fs.rm(path.join(root, `Scripts.${data}`));
+  }
+  await fs.writeFile(path.join(root, 'RPG_RT.ldb'), '');
+  assert.equal((await scanProject({ path: root })).primary, null);
+  await fs.writeFile(path.join(root, 'RPG_RT.lmt'), '');
+  assert.equal((await scanProject({ path: root })).primary.id, 'rpgmaker-2000');
+  await fs.mkdir(path.join(root, 'js'));
+  await fs.writeFile(path.join(root, 'js/rmmz_core.js'), '');
+  assert.ok((await scanProject({ path: root })).engines.some(e => e.id === 'rpgmaker'));
+});
+
 test('scan names a Python game library from pyproject.toml with no requirements.txt', async () => {
   const s = await pyProject({
     'pyproject.toml': '[project]\nname = "game"\ndependencies = [\n  "pygame-ce>=2.5",\n]\n',
