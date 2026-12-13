@@ -181,12 +181,13 @@ check the installed release before using it. Real-provider acceptance verificati
 
 ### Port a project with an agent
 
-**Source preview for 1.36.0.** From this checkout, estimate the work before writing a project. With
+[ReversePort 1.36.0](https://github.com/laaielichter/Reverseport/releases/tag/reverseport-1.36.0) adds ten agent tools.
+Estimate the work before writing a project. With
 `--apply`, ReversePort creates a plan and advances up to five automated tasks in this example.
 
 ```bash
-node bin/reverseport.mjs port_simulate --source ./Game --to godot
-node bin/reverseport.mjs port_autopilot --source ./Game --to godot --limit 5 --apply
+npx --yes reverseport@1.36.0 port_simulate --source ./Game --to godot
+npx --yes reverseport@1.36.0 port_autopilot --source ./Game --to godot --limit 5 --apply
 ```
 
 Keep the returned `planId`. Resume with `port_autopilot --planId "$PLAN" --apply`. A new source-based run
