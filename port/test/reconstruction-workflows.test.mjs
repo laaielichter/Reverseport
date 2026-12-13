@@ -187,7 +187,9 @@ test('all three tools are discoverable and exportable in strict API schemas', as
 
 test('HTTP tool calls expose the same three workflows and their evidence without an engine', async () => {
   const { createServer } = await import('../server.mjs');
-  const server = createServer();
+  const { createRelay } = await import('../src/relay.mjs');
+  // A local build can otherwise start a persistent engine child during this engine-free test.
+  const server = createServer({ relay: createRelay({}, { engine: false }) });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   try {
     const base = `http://127.0.0.1:${server.address().port}`;
