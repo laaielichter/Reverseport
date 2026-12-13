@@ -7,7 +7,11 @@ import { tempDir } from './helpers.mjs';
 
 process.env.REVERSEPORT_HOME = await tempDir();
 const { callTool } = await import('../src/tools.mjs');
-const { parsePcgwWikitext, fingerprintPage, assertPublicUrl, classifyInput, footprintFor } = await import('../src/lookup.mjs');
+const { parsePcgwWikitext, fingerprintPage, assertPublicUrl, classifyInput, footprintFor, setLookupResolver } = await import('../src/lookup.mjs');
+
+// The HTTP responses below are fixtures; keep DNS deterministic as well.
+const originalResolver = setLookupResolver(async () => [{ address: '93.184.216.34', family: 4 }]);
+test.after(() => setLookupResolver(originalResolver));
 
 const WIKITEXT = `{{Infobox game
 |developers   =
