@@ -36,6 +36,22 @@ export async function buildGraph(dir, { maxFiles = 30000 } = {}) {
   let goModule = null;
   if (byRel.has('go.mod')) goModule = (await fs.readFile(byRel.get('go.mod').abs, 'utf8')).match(/^module\s+(\S+)/m)?.[1] ?? null;
 
+  // PHP: class index (namespace + class, as Java does with its package) and composer.json PSR-4 prefixes.
+  const phpClasses = new Map();      // fully-qualified name -> file
+  const phpClassNames = new Map();   // bare class name -> [files] (fallback)
+  const phpPsr4 = [];
+  for (const f of files) if (/(^|\/)composer\.json$/.test(f.rel)) {
+    const j = JSON.parse((await fs.readFile(f.abs, 'utf8').catch(() => '')) || '{}');
+    const rules = j?.autoload?.['psr-4'] ?? {};
+    for (const [prefix, dirs] of Object.entries(rules)) {
+      const baseDir = path.posix.dirname(f.rel);
+      for (const d of (Array.isArray(dirs) ? dirs : [dirs])) {
+        if (typeof d === 'string') phpPsr4.push({ prefix: prefix.replace(/\\+$/, ''), dir: path.posix.normalize(baseDir ? `${baseDir}/${d}` : d).replace(/^\.\//, '') });
+      }
+    }
+  }
+  phpPsr4.sort((a, b) => b.prefix.length - a.prefix.length);
+
   const typeIndex = new Map();
   const identCache = new Map();
   for (const e of engines.filter(x => x.id === 'godot')) for (const a of e.details.autoload) {
@@ -54,6 +70,14 @@ export async function buildGraph(dir, { maxFiles = 30000 } = {}) {
       for (const c of sym.classes) if (c.name && !c.inner && c.name.length >= 3) typeIndex.set(c.name, [...(typeIndex.get(c.name) ?? []), f.rel]);
       const text = await fs.readFile(f.abs, 'utf8');
       identCache.set(f.rel, identifiers(stripComments(text, language)));
+    }
+    if (language === 'php') {
+      const ns = sym.namespace ?? '';
+      for (const c of sym.classes) if (c.name) {
+        const fq = ns ? `${ns}\\${c.name}` : c.name;
+        if (!phpClasses.has(fq)) phpClasses.set(fq, f.rel);
+        phpClassNames.set(c.name, [...(phpClassNames.get(c.name) ?? []), f.rel]);
+      }
     }
   }
 
@@ -138,6 +162,34 @@ export async function buildGraph(dir, { maxFiles = 30000 } = {}) {
     }
     return null;
   };
+
+  // PHP: `use` resolves to the file declaring that class (namespace + class from re_symbols, or a
+  // composer.json autoload.psr-4 prefix); a vendor name that resolves to no file is external. require/include
+  // literals (including __DIR__ concatenations) resolve against the file's directory, root and lib/.
+  const resolvePhp = (from, spec, kind) => {
+    if (kind === 'use') {
+      if (phpClasses.has(spec)) return phpClasses.get(spec);
+      for (const { prefix, dir } of phpPsr4) {
+        if (spec === prefix || spec.startsWith(`${prefix}\\`)) {
+          const rest = spec.slice(prefix.length).replace(/^\\/, '').replace(/\\/g, '/');
+          for (const c of [`${dir}/${rest}.php`, `${dir}/${rest}/index.php`]) {
+            const hit = exists(path.posix.normalize(c)); if (hit) return hit;
+          }
+          return null;
+        }
+      }
+      const bare = phpClassNames.get(spec.split('\\').pop()) ?? [];
+      return bare.length === 1 ? bare[0] : null;
+    }
+    const p = spec.replace(/^\/+/, '').replace(/^\.\//, '').replace(/\.php$/, '');
+    for (const b of [path.posix.dirname(from), '', 'lib']) {
+      for (const c of [`${p}.php`, `${p}/index.php`]) {
+        const hit = exists(path.posix.normalize(b ? `${b}/${c}` : c));
+        if (hit) return hit;
+      }
+    }
+    return null;
+  };
   // Rust: a file's child modules live in `<stem>/` (or next to mod.rs/lib.rs/main.rs); `crate::` starts at the
   // crate's src/, and a workspace crate is reachable by its package name (`-` reads as `_`).
   const rustModuleDir = from => { const dir = path.posix.dirname(from), stem = path.posix.basename(from, '.rs'); return ['mod', 'main', 'lib'].includes(stem) ? dir : path.posix.join(dir, stem); };
@@ -186,6 +238,7 @@ export async function buildGraph(dir, { maxFiles = 30000 } = {}) {
         case 'python': hit = resolvePy(n.file, d.spec); if (!hit && !d.spec.startsWith('.')) external(d.spec.split('.')[0]); break;
         case 'c': case 'c-header': case 'cpp': case 'objc': if (d.kind === 'system') external(`<${d.spec}>`); else { hit = resolveInclude(n.file, d.spec); if (!hit) external(`"${d.spec}"`); } break;
         case 'ruby': hit = resolveRuby(n.file, d.spec, d.kind); if (!hit) external(d.spec); break;
+        case 'php': hit = resolvePhp(n.file, d.spec, d.kind); if (!hit) external(d.spec); break;
         case 'lua': hit = resolveLua(n.file, d.spec); if (!hit) external(d.spec); break;
         case 'dart':
           hit = resolveDart(n.file, d.spec);

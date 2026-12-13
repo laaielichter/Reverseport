@@ -411,3 +411,51 @@ test('graph: Ruby require_relative/require/load resolve to files, unknown names 
   const pos = f => g.portOrder.indexOf(f);
   assert.ok(pos('lib/util.rb') < pos('app.rb'), 'dependency precedes dependent');
 });
+
+
+test('symbols: PHP namespace/require/include/use deps and classes/methods', () => {
+  const php = extractSymbols("<?php\nnamespace App\\Lib;\nrequire_once __DIR__ . '/lib/util.php';\nrequire 'lib/other.php';\ninclude_once 'conf.php';\nuse Vendor\\Thing;\nclass App {\n  public function run() {}\n}\ntrait T {}\n", 'php');
+  assert.equal(php.namespace, 'App\\Lib');
+  assert.deepEqual(php.deps.map(d => [d.spec, d.kind]), [
+    ['lib/other.php', 'require'], ['conf.php', 'include_once'], ['/lib/util.php', 'require'], ['Vendor\\Thing', 'use'],
+  ]);
+  assert.deepEqual(php.classes.map(c => c.name), ['App', 'T']);
+  assert.deepEqual(php.functions.map(f => f.name), ['run']);
+  const computed = extractSymbols("<?php\nrequire $file;\ninclude $dir . '/x.php';\n", 'php');
+  assert.deepEqual(computed.deps, []);
+});
+
+test('graph: PHP require/include/__DIR__ and use resolve to files, vendor names are externals, dependencies first', async t => {
+  const fs = await import('node:fs/promises');
+  const { tempDir } = await import('./helpers.mjs');
+  const root = await tempDir();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.mkdir(path.join(root, 'lib'));
+  await fs.writeFile(path.join(root, 'app.php'), "<?php\nrequire_once __DIR__ . '/lib/util.php';\nrequire_once 'lib/other.php';\nuse App\\Lib\\Util;\nuse Vendor\\Missing\\Thing;\nclass App {}\n");
+  await fs.writeFile(path.join(root, 'lib', 'util.php'), "<?php\nnamespace App\\Lib;\nclass Util {}\n");
+  await fs.writeFile(path.join(root, 'lib', 'other.php'), "<?php\nclass Other {}\n");
+  await fs.writeFile(path.join(root, 'dyn.php'), "<?php\nrequire $file;\ninclude $dir . '/x.php';\n");
+  const g = await graphTool({ path: root, limit: 100 });
+  const has = (a, b) => g.edges.some(e => e.from === a && e.to === b);
+  assert.ok(has('app.php', 'lib/util.php'), '__DIR__ concatenation is relative to the requesting file');
+  assert.ok(has('app.php', 'lib/other.php'), 'plain literal resolves via the project root');
+  assert.ok(g.edges.filter(e => e.from === 'app.php' && e.to === 'lib/util.php').length === 1, 'require and use to the same file count once');
+  assert.ok(g.externals.some(e => e.name === 'Vendor\\Missing\\Thing'), 'unresolved vendor use is external');
+  assert.ok(g.edges.every(e => e.from !== 'dyn.php'), 'computed paths produce no edge');
+  const pos = f => g.portOrder.indexOf(f);
+  assert.ok(pos('lib/util.php') < pos('app.php'), 'dependency precedes dependent');
+  assert.ok(pos('lib/other.php') < pos('app.php'), 'dependency precedes dependent');
+});
+
+test('graph: PHP use resolves via composer.json autoload.psr-4 when the class is not indexed', async t => {
+  const fs = await import('node:fs/promises');
+  const { tempDir } = await import('./helpers.mjs');
+  const root = await tempDir();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.mkdir(path.join(root, 'src', 'Service'), { recursive: true });
+  await fs.writeFile(path.join(root, 'composer.json'), JSON.stringify({ autoload: { 'psr-4': { 'App\\': 'src/' } } }));
+  await fs.writeFile(path.join(root, 'app.php'), "<?php\nuse App\\Service\\Mailer;\nclass App {}\n");
+  await fs.writeFile(path.join(root, 'src', 'Service', 'Mailer.php'), "<?php\n// no class declaration; PSR-4 is the only evidence\n");
+  const g = await graphTool({ path: root, limit: 100 });
+  assert.ok(g.edges.some(e => e.from === 'app.php' && e.to === 'src/Service/Mailer.php'), 'PSR-4 prefix maps a use to its file');
+});
