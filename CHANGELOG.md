@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.37.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.36.0...reverseport-1.37.0) (2026-12-13)
+
+
+### Tests
+
+* **port:** isolate HTTP checks and document the 1.36.0 release ([#245](https://github.com/laaielichter/Reverseport/issues/245)) ([68e4f81](https://github.com/laaielichter/Reverseport/commit/68e4f813bb27d1f3b6d45c7b4982a362bd3c134a))
+* **port:** isolate lookup fixture DNS ([#247](https://github.com/laaielichter/Reverseport/issues/247)) ([7d1409f](https://github.com/laaielichter/Reverseport/commit/7d1409fd37f8a5057e4266c55c7dd7fdb95e1157))
+
 ## [1.36.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.35.0...reverseport-1.36.0) (2026-12-13)
 
 ### Highlights
