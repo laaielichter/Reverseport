@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.36.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.35.0...reverseport-1.36.0) (2026-12-13)
+
+
+### Features
+
+* add agent reconstruction and discovery tools ([#237](https://github.com/laaielichter/Reverseport/issues/237)) ([1c777d2](https://github.com/laaielichter/Reverseport/commit/1c777d2eff4b1d79bd1181bf60b72557bc7c2b1d))
+* **archive:** read tar.zst with Node's built-in zstd ([#229](https://github.com/laaielichter/Reverseport/issues/229)) ([59af8a6](https://github.com/laaielichter/Reverseport/commit/59af8a6d15046922f4fba69450a5c723495f98a5))
+* **graph:** follow Ruby require/require_relative/load/autoload imports ([#240](https://github.com/laaielichter/Reverseport/issues/240)) ([19b13b5](https://github.com/laaielichter/Reverseport/commit/19b13b5cfa16df16342085a342435c0e65a92ee2))
+* **port:** coordinate agents, checkpoint conversions and verify gameplay traces ([#241](https://github.com/laaielichter/Reverseport/issues/241)) ([d72cf7d](https://github.com/laaielichter/Reverseport/commit/d72cf7d2be7eb5677cef10ea1225408ced46013d))
+* **re_scan:** read Luau files and detect Rojo (Roblox) projects ([#228](https://github.com/laaielichter/Reverseport/issues/228)) ([71d24a6](https://github.com/laaielichter/Reverseport/commit/71d24a68790a71727c980ff8ddbdfe756eebaceb))
+
+
+### Documentation
+
+* make contributor readiness proportionate to risk ([#238](https://github.com/laaielichter/Reverseport/issues/238)) ([06bb62e](https://github.com/laaielichter/Reverseport/commit/06bb62e7eb14ff4644c1c5ace560817f436cb32f))
+
+
+### Tests
+
+* avoid SAZ privacy false positive on generated evidence ID ([#239](https://github.com/laaielichter/Reverseport/issues/239)) ([dc1f152](https://github.com/laaielichter/Reverseport/commit/dc1f152fb68c23862217ef40e06a36885a4a90c5))
+
 ## [1.35.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.34.0...reverseport-1.35.0) (2026-12-10)
 
 ### Highlights
