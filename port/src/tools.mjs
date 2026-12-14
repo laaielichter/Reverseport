@@ -56,6 +56,13 @@ export const VERSION = JSON.parse(readFileSync(new URL('../../package.json', imp
 
 const str = (description, extra = {}) => ({ type: 'string', description, ...extra });
 const int = (description, extra = {}) => ({ type: 'integer', description, ...extra });
+// Coordinates and acceptance budgets must never be rounded or clamped into a different check.
+const strictNumbers = new WeakSet();
+const strictInt = (description, extra = {}) => {
+  const schema = int(description, extra);
+  strictNumbers.add(schema);
+  return schema;
+};
 const num = description => ({ type: 'number', description });
 const bool = description => ({ type: 'boolean', description });
 const vec = (n, description) => ({ type: 'array', items: { type: 'number' }, minItems: n, maxItems: n, description });
@@ -73,9 +80,9 @@ const pair = { source: str('Source folder.'), to: str('Target engine or language
 const tracePair = { baseline: str('Original trace JSON.'), candidate: str('Port trace JSON.'), expectedHash, tolerance: num('Continuous tolerance, default 0.01.') };
 const screenshots = { a: str('Original PNG.'), b: str('Port PNG.'), tolerance: int('Maximum channel difference.', { minimum: 0, maximum: 255 }), allowedPixels: int('Allowed changed pixels in the whole image.', { minimum: 0 }),
   regions: { type: 'array', minItems: 1, maxItems: 16, description: 'Optional critical rectangles in original PNG pixel coordinates. Global and every region budget must pass; no pixels are masked.',
-    items: obj({ name: str('Unique region name (1 to 80 characters).'), x: int('Left pixel.', { minimum: 0 }), y: int('Top pixel.', { minimum: 0 }),
-      width: int('Region width.', { minimum: 1 }), height: int('Region height.', { minimum: 1 }),
-      allowedPixels: int('Allowed changed pixels inside this region (default 0).', { minimum: 0 }) }, ['name', 'x', 'y', 'width', 'height']) } };
+    items: obj({ name: str('Unique region name (1 to 80 characters).'), x: strictInt('Left pixel.', { minimum: 0 }), y: strictInt('Top pixel.', { minimum: 0 }),
+      width: strictInt('Region width.', { minimum: 1 }), height: strictInt('Region height.', { minimum: 1 }),
+      allowedPixels: strictInt('Allowed changed pixels inside this region (default 0).', { minimum: 0 }) }, ['name', 'x', 'y', 'width', 'height']) } };
 const workflowTools = [
   ['port_simulate', 'Estimate manual work, conversions, collisions and cycles before creating a port.', pair, ['source', 'to'], simulate],
   ['port_context', 'Read focused source excerpts, dependencies, memory, API hints and learned examples without starting a unit.',
@@ -389,7 +396,7 @@ function coerce(schema, value, adjusted = null, at = '') {
     for (const [k, v] of Object.entries(value)) { if (v === null && !(schema.required ?? []).includes(k) && !allowsNull(schema.properties?.[k])) continue; out[k] = schema.properties?.[k] ? coerce(schema.properties[k], v, adjusted, at ? `${at}.${k}` : k) : v; }
     return out;
   }
-  if ((schema?.type === 'integer' || schema?.type === 'number') && adjusted && typeof value !== 'boolean') {
+  if ((schema?.type === 'integer' || schema?.type === 'number') && adjusted && !strictNumbers.has(schema) && typeof value !== 'boolean') {
     let n = typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value)) ? Number(value) : value;
     if (typeof n === 'number' && Number.isFinite(n)) {
       if (schema.type === 'integer' && !Number.isInteger(n)) { n = Math.round(n); adjusted[at] = `rounded to ${n}`; }
