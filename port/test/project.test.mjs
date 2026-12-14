@@ -459,3 +459,60 @@ test('graph: PHP use resolves via composer.json autoload.psr-4 when the class is
   const g = await graphTool({ path: root, limit: 100 });
   assert.ok(g.edges.some(e => e.from === 'app.php' && e.to === 'src/Service/Mailer.php'), 'PSR-4 prefix maps a use to its file');
 });
+
+
+test('symbols: PHP __DIR__ concatenation outside require/include is not a dependency', () => {
+  const php = extractSymbols("<?php\n$path = __DIR__ . '/data/config.php';\n$other = dirname(__FILE__) . '/notes.txt';\n", 'php');
+  assert.deepEqual(php.deps, [], 'standalone concatenations are not imports');
+  const mixed = extractSymbols("<?php\n$path = __DIR__ . '/data/config.php';\nrequire_once __DIR__ . '/lib/util.php';\ninclude dirname(__FILE__) . '/boot.php';\n", 'php');
+  assert.deepEqual(mixed.deps.map(d => [d.spec, d.kind]), [
+    ['/lib/util.php', 'require'], ['/boot.php', 'require'],
+  ], 'only require/include arguments are recorded');
+});
+
+test('graph: PHP malformed composer.json does not break the scan', async t => {
+  const fs = await import('node:fs/promises');
+  const { tempDir } = await import('./helpers.mjs');
+  const root = await tempDir();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.mkdir(path.join(root, 'src'));
+  await fs.writeFile(path.join(root, 'composer.json'), '{ this is not valid json ');
+  await fs.writeFile(path.join(root, 'index.php'), "<?php\nrequire_once 'src/app.php';\n");
+  await fs.writeFile(path.join(root, 'src', 'app.php'), "<?php\nclass App {}\n");
+  const g = await graphTool({ path: root, limit: 100 });
+  assert.ok(g.edges.some(e => e.from === 'index.php' && e.to === 'src/app.php'), 'a broken composer.json is ignored, the graph still resolves plain requires');
+  assert.equal(g.fileCount, 2, 'the scan completes despite the broken composer.json');
+});
+
+test('graph: PHP PSR-4 scans every listed directory and supports an empty fallback prefix', async t => {
+  const fs = await import('node:fs/promises');
+  const { tempDir } = await import('./helpers.mjs');
+  const root = await tempDir();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.mkdir(path.join(root, 'first'), { recursive: true });
+  await fs.mkdir(path.join(root, 'second'), { recursive: true });
+  await fs.mkdir(path.join(root, 'fallback'), { recursive: true });
+  // Two directories for one prefix: the class lives in the second one.
+  await fs.writeFile(path.join(root, 'composer.json'), JSON.stringify({ autoload: { 'psr-4': { 'App\\': ['first/', 'second/'], '': ['fallback/'] } } }));
+  await fs.writeFile(path.join(root, 'app.php'), "<?php\nuse App\\Service\\Mailer;\nuse Standalone\\Helper;\n");
+  await fs.mkdir(path.join(root, 'second', 'Service'), { recursive: true });
+  await fs.mkdir(path.join(root, 'fallback', 'Standalone'), { recursive: true });
+  await fs.writeFile(path.join(root, 'second', 'Service', 'Mailer.php'), "<?php\n// declared via psr-4 in the SECOND directory\n");
+  await fs.writeFile(path.join(root, 'fallback', 'Standalone', 'Helper.php'), "<?php\n// empty-prefix fallback\n");
+  const g = await graphTool({ path: root, limit: 100 });
+  assert.ok(g.edges.some(e => e.from === 'app.php' && e.to === 'second/Service/Mailer.php'), 'all directories for a prefix are scanned, not only the first');
+  assert.ok(g.edges.some(e => e.from === 'app.php' && e.to === 'fallback/Standalone/Helper.php'), 'the empty fallback prefix matches an otherwise-unprefixed class');
+});
+
+test('graph: PHP bare-class fallback does not capture a qualified vendor name', async t => {
+  const fs = await import('node:fs/promises');
+  const { tempDir } = await import('./helpers.mjs');
+  const root = await tempDir();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  // A local App\Thing exists; a `use Vendor\Missing\Thing;` must NOT bind to it by bare name.
+  await fs.writeFile(path.join(root, 'thing.php'), "<?php\nnamespace App;\nclass Thing {}\n");
+  await fs.writeFile(path.join(root, 'app.php'), "<?php\nuse Vendor\\Missing\\Thing;\n");
+  const g = await graphTool({ path: root, limit: 100 });
+  assert.ok(!g.edges.some(e => e.from === 'app.php' && e.to === 'thing.php'), 'a qualified name never falls back to an unrelated local class');
+  assert.ok(g.externals.some(e => e.name === 'Vendor\\Missing\\Thing'), 'the unresolved qualified name stays external');
+});

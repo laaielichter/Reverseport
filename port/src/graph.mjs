@@ -41,7 +41,10 @@ export async function buildGraph(dir, { maxFiles = 30000 } = {}) {
   const phpClassNames = new Map();   // bare class name -> [files] (fallback)
   const phpPsr4 = [];
   for (const f of files) if (/(^|\/)composer\.json$/.test(f.rel)) {
-    const j = JSON.parse((await fs.readFile(f.abs, 'utf8').catch(() => '')) || '{}');
+    // A malformed composer.json must not break the whole graph scan (even for a non-PHP project
+    // that happens to ship one): ignore its PSR-4 rules and carry on.
+    let j = {};
+    try { j = JSON.parse((await fs.readFile(f.abs, 'utf8').catch(() => '')) || '{}'); } catch { /* invalid JSON: no PSR-4 rules */ }
     const rules = j?.autoload?.['psr-4'] ?? {};
     for (const [prefix, dirs] of Object.entries(rules)) {
       const baseDir = path.posix.dirname(f.rel);
@@ -170,15 +173,20 @@ export async function buildGraph(dir, { maxFiles = 30000 } = {}) {
     if (kind === 'use') {
       if (phpClasses.has(spec)) return phpClasses.get(spec);
       for (const { prefix, dir } of phpPsr4) {
-        if (spec === prefix || spec.startsWith(`${prefix}\\`)) {
+        // An empty prefix is PSR-4's fallback rule: it matches any class name. Earlier entries are
+        // longer prefixes, so a specific mapping wins; keep scanning so every directory listed for
+        // a prefix (and the empty fallback) gets a chance to resolve the name.
+        if (prefix === '' || spec === prefix || spec.startsWith(`${prefix}\\`)) {
           const rest = spec.slice(prefix.length).replace(/^\\/, '').replace(/\\/g, '/');
           for (const c of [`${dir}/${rest}.php`, `${dir}/${rest}/index.php`]) {
             const hit = exists(path.posix.normalize(c)); if (hit) return hit;
           }
-          return null;
         }
       }
-      const bare = phpClassNames.get(spec.split('\\').pop()) ?? [];
+      // Only an unqualified name may use the bare-class fallback. A qualified name such as
+      // Vendor\Missing\Thing must stay external rather than collide with a local App\Thing.
+      if (spec.includes('\\')) return null;
+      const bare = phpClassNames.get(spec) ?? [];
       return bare.length === 1 ? bare[0] : null;
     }
     const p = spec.replace(/^\/+/, '').replace(/^\.\//, '').replace(/\.php$/, '');
