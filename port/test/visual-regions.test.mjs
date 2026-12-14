@@ -44,7 +44,11 @@ test('port_visual: critical rectangles supplement rather than replace global par
     assert.equal(allowed.passed, true);
     assert.equal((await callTool('port_visual', { ...args, allowedPixels: 0, regions: [overlap] })).passed, false);
     assert.equal((await callTool('port_visual', { a, b: a, regions: [hud] })).passed, true);
-    for (const regions of [[{ ...hud, x: 3 }], [hud, hud], [{ ...hud, allowedPixels: 5 }], [], [{ ...hud, width: 0 }]]) {
+    for (const regions of [
+      [{ ...hud, x: 3 }], [hud, hud], [{ ...hud, allowedPixels: 5 }], [],
+      [{ ...hud, width: 0 }], [{ ...hud, x: -1 }], [{ ...hud, height: 1.5 }],
+      [{ ...hud, allowedPixels: -1 }], [{ ...hud, allowedPixels: 0.5 }],
+    ]) {
       await assert.rejects(callTool('port_visual', { ...args, regions }), { code: 'INVALID_ARGUMENT' });
     }
     await fs.writeFile(b, png(3, 3));
