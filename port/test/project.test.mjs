@@ -470,6 +470,19 @@ test('symbols: PHP __DIR__ concatenation outside require/include is not a depend
   ], 'only require/include arguments are recorded');
 });
 
+test('symbols: PHP literal-first concatenation is a computed path, not a literal dependency', () => {
+  // A require/include argument such as `require 'lib/' . $file` has no single literal
+  // path to follow: the quoted part is only a prefix of a computed expression. Both
+  // the plain-literal matcher and the __DIR__ matcher must skip it (negative fixtures),
+  // while a whole literal argument still resolves (positive control).
+  const computed = extractSymbols("<?php\nrequire 'lib/' . $file;\nrequire_once __DIR__ . '/x.php' . $suffix;\ninclude('conf/' . $name);\n", 'php');
+  assert.deepEqual(computed.deps, [], 'a literal followed by . concatenation is not recorded as a dependency');
+  const control = extractSymbols("<?php\nrequire 'lib/Util.php';\nrequire_once __DIR__ . '/x.php';\ninclude('conf.php');\n", 'php');
+  assert.deepEqual(control.deps.map(d => [d.spec, d.kind]), [
+    ['lib/Util.php', 'require'], ['conf.php', 'include'], ['/x.php', 'require'],
+  ], 'whole literal arguments are still followed');
+});
+
 test('graph: PHP malformed composer.json does not break the scan', async t => {
   const fs = await import('node:fs/promises');
   const { tempDir } = await import('./helpers.mjs');
