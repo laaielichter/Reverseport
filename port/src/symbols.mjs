@@ -182,6 +182,21 @@ export function extractSymbols(text, language) {
       for (const m of all(/^[ \t]*def\s+(?:self\.)?([A-Za-z_]\w*[?!]?)/gm, code)) fn(m[1], m);
       break;
     }
+    case 'php': {
+      // Only string literals are followed: a computed path (`require $file`) is skipped rather than guessed.
+      const ns = code.match(/^[ \t]*namespace\s+([\w\\]+)\s*;/m); if (ns) out.namespace = ns[1];
+      for (const m of all(/\b(require_once|require|include_once|include)\s*(?:\(\s*)?['"]([^'"\n]+)['"](?!\s*\.)/g, code)) dep(m[2], m[1]);
+      // __DIR__ . '/x.php' and dirname(__FILE__) . '/x.php' are relative to the requesting file,
+      // but only when they are the whole argument of a require/include -- a standalone assignment
+      // such as `$path = __DIR__ . '/x.php'` is not a dependency, and a concatenation such as
+      // `require 'lib/' . $file` has no single literal path to follow either.
+      for (const m of all(/\b(?:require_once|require|include_once|include)\s*(?:\(\s*)?(?:__DIR__|dirname\s*\(\s*__FILE__\s*\))\s*\.\s*['"]([^'"\n]+)['"](?!\s*\.)/g, code)) dep(m[1], 'require');
+      // `use App\Lib\Util;` names a class to resolve; function/const imports are named too.
+      for (const m of all(/^[ \t]*use\s+(?:function\s+|const\s+)?([\w\\]+)\s*(?:as\s+\w+)?\s*;/gm, code)) dep(m[1], 'use');
+      for (const m of all(/^[ \t]*(?:abstract\s+|final\s+)?(?:class|interface|trait)\s+(\w+)/gm, code)) cls(m[1], m);
+      for (const m of all(/^[ \t]*(?:(?:public|private|protected|static|abstract|final)\s+)*function\s+&?(\w+)\s*\(/gm, code)) fn(m[1], m);
+      break;
+    }
     case 'lua': {
       for (const m of all(/\bfunction\s+([\w.:]+)\s*\(/g, code)) fn(m[1].split(/[.:]/).pop(), m, { qualified: m[1] });
       for (const m of all(/\blocal\s+function\s+(\w+)/g, code)) fn(m[1], m, { local: true });
