@@ -56,6 +56,13 @@ export const VERSION = JSON.parse(readFileSync(new URL('../../package.json', imp
 
 const str = (description, extra = {}) => ({ type: 'string', description, ...extra });
 const int = (description, extra = {}) => ({ type: 'integer', description, ...extra });
+// Coordinates and acceptance budgets must never be rounded or clamped into a different check.
+const strictNumbers = new WeakSet();
+const strictInt = (description, extra = {}) => {
+  const schema = int(description, extra);
+  strictNumbers.add(schema);
+  return schema;
+};
 const num = description => ({ type: 'number', description });
 const bool = description => ({ type: 'boolean', description });
 const vec = (n, description) => ({ type: 'array', items: { type: 'number' }, minItems: n, maxItems: n, description });
@@ -71,7 +78,11 @@ const expectedHash = str('SHA-256 pinned by a previous preview.');
 const maxRepairAttempts = int('Maximum candidate fixes to check (default 3).', { minimum: 1, maximum: 10 });
 const pair = { source: str('Source folder.'), to: str('Target engine or language.') };
 const tracePair = { baseline: str('Original trace JSON.'), candidate: str('Port trace JSON.'), expectedHash, tolerance: num('Continuous tolerance, default 0.01.') };
-const screenshots = { a: str('Original PNG.'), b: str('Port PNG.'), tolerance: int('Maximum channel difference.', { minimum: 0, maximum: 255 }), allowedPixels: int('Allowed changed pixels.', { minimum: 0 }) };
+const screenshots = { a: str('Original PNG.'), b: str('Port PNG.'), tolerance: int('Maximum channel difference.', { minimum: 0, maximum: 255 }), allowedPixels: int('Allowed changed pixels in the whole image.', { minimum: 0 }),
+  regions: { type: 'array', minItems: 1, maxItems: 16, description: 'Optional critical rectangles in original PNG pixel coordinates. Global and every region budget must pass; no pixels are masked.',
+    items: obj({ name: str('Unique region name (1 to 80 characters).'), x: strictInt('Left pixel.', { minimum: 0 }), y: strictInt('Top pixel.', { minimum: 0 }),
+      width: strictInt('Region width.', { minimum: 1 }), height: strictInt('Region height.', { minimum: 1 }),
+      allowedPixels: strictInt('Allowed changed pixels inside this region (default 0).', { minimum: 0 }) }, ['name', 'x', 'y', 'width', 'height']) } };
 const workflowTools = [
   ['port_simulate', 'Estimate manual work, conversions, collisions and cycles before creating a port.', pair, ['source', 'to'], simulate],
   ['port_context', 'Read focused source excerpts, dependencies, memory, API hints and learned examples without starting a unit.',
@@ -84,7 +95,7 @@ const workflowTools = [
     { planId, unit, agent, action: str('Default create.', { enum: ['create', 'restore'] }), id: str('Snapshot hash to restore.'), apply }, ['planId', 'unit'], checkpoint],
   ['port_learn', 'Search shared examples for this engine pair. Record checks snippets against a completed port with static verification and caller test evidence. Suggestions only.',
     { planId, unit, action: str('Default search.', { enum: ['search', 'record'] }), before: str('Source snippet.'), after: str('Ported snippet.'), evidence: str('Caller supplied test result.') }, ['planId'], learn],
-  ['port_visual', 'Compare RGB/RGBA 8-bit noninterlaced PNG screenshots. Return changed pixels, bounds and worst 64px tiles.', screenshots, ['a', 'b'], visual],
+  ['port_visual', 'Compare RGB/RGBA 8-bit noninterlaced PNG screenshots. Return changed pixels, bounds, worst 64px tiles and optional critical region verdicts.', screenshots, ['a', 'b'], visual],
   ['port_testgen', 'Generate a pinned behavior regression from a baseline. Include planId and unit for a source inventory and logger. Give candidate to run.',
     { ...tracePair, planId, unit }, ['baseline'], testgen],
   ['port_repair', 'Preview or apply a checkpointed syntax repair. JS scripts and JSON are parsed locally. Other languages require external diagnostics and a new build. Applied edits stay partial.',
@@ -385,7 +396,7 @@ function coerce(schema, value, adjusted = null, at = '') {
     for (const [k, v] of Object.entries(value)) { if (v === null && !(schema.required ?? []).includes(k) && !allowsNull(schema.properties?.[k])) continue; out[k] = schema.properties?.[k] ? coerce(schema.properties[k], v, adjusted, at ? `${at}.${k}` : k) : v; }
     return out;
   }
-  if ((schema?.type === 'integer' || schema?.type === 'number') && adjusted && typeof value !== 'boolean') {
+  if ((schema?.type === 'integer' || schema?.type === 'number') && adjusted && !strictNumbers.has(schema) && typeof value !== 'boolean') {
     let n = typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value)) ? Number(value) : value;
     if (typeof n === 'number' && Number.isFinite(n)) {
       if (schema.type === 'integer' && !Number.isInteger(n)) { n = Math.round(n); adjusted[at] = `rounded to ${n}`; }
