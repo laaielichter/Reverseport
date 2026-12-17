@@ -122,6 +122,23 @@ test('CLI: a command prints its own options for --help and -h', () => {
   assert.doesNotMatch(later.stdout, /"primary"/);
 });
 
+test('CLI: -h that is a flag value stays a value, and help is still help', () => {
+  const run = (...args) => spawnSync(process.execPath, [path.join(ROOT, 'cli.mjs'), ...args], { env, encoding: 'utf8' });
+
+  // `--match -h`: -h is the value of --match, so the command runs and reports the missing file.
+  // Printing help here would hide the real error, which is what `rest.includes('-h')` did.
+  const value = run('archive', path.join(ROOT, 'no-such-file.sav'), '--match', '-h');
+  assert.notEqual(value.status, 0, 'a missing file is a tool error, not a help screen');
+  assert.match(value.stdout + value.stderr, /no-such-file\.sav|ENOENT|NOT_FOUND|not found/i);
+  assert.doesNotMatch(value.stdout, /--action\s+string, one of/);
+
+  // The same command with a final --help is help: exit 0 and the options, no file error.
+  const helpWins = run('archive', path.join(ROOT, 'no-such-file.sav'), '--match', '-h', '--help');
+  assert.equal(helpWins.status, 0, helpWins.stderr);
+  assert.match(helpWins.stdout, /--action\s+string, one of: list, extract/);
+  assert.doesNotMatch(helpWins.stdout, /no-such-file\.sav/);
+});
+
 
 test('HTTP: every vendor format, MCP over HTTP, CORS for localhost pages', async () => {
   const { createServer } = await import('../server.mjs');

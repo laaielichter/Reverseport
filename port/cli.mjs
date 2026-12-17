@@ -29,7 +29,16 @@ const POSITIONAL = { re_scan: ['path'], re_graph: ['path'], re_symbols: ['path']
 /** List arguments whose items can contain commas, so a plain value stays one item. */
 const KEEP_COMMAS = new Set(['insteadOf']);
 
-export function parseArgs(name, argv) {
+/**
+ * Parse the flags of one tool.
+ *
+ * `helpOnly` is a scan mode used before the tool runs: it walks the same tokens
+ * and stops at the first `--help`/`-h` that stands on its own, without coercing
+ * values or parsing JSON. A `-h` that is the value of a flag (`--match -h`) is
+ * consumed by that flag and is not help; `takesNext` decides exactly as it does
+ * in a normal parse. Returns `{ help: true }` when help was found, otherwise null.
+ */
+export function parseArgs(name, argv, { helpOnly = false } = {}) {
   const tool = tools.find(t => t.name === name);
   const props = tool.inputSchema.properties ?? {};
   const args = {};
@@ -62,9 +71,12 @@ export function parseArgs(name, argv) {
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
+    // Help is only help when it is a token of its own: `--match -h` keeps `-h` as the match value.
+    if (helpOnly && (a === '--help' || a === '-h')) return { help: true };
     if (a.startsWith('--')) {
       let [key, val] = a.slice(2).split(/=(.*)/s, 2);
       if (val === undefined && takesNext(key, argv[i + 1])) val = argv[++i];
+      if (helpOnly) continue; // scanning for help only: no coercion, no JSON, no side effects
       if (key === 'json' || key === 'args') {
         if (val === undefined || !/^\s*\{/.test(val)) { if (val !== undefined) pos.push(val); continue; } // bare --json: output is JSON anyway
         try { Object.assign(args, JSON.parse(val)); } catch { throw new RPError('INVALID_ARGUMENT', `--${key} expects a JSON object, e.g. --args '{"path":"./Game"}'.`); }
@@ -77,6 +89,7 @@ export function parseArgs(name, argv) {
       else args[camel] = Array.isArray(v) && Array.isArray(args[camel]) ? [...args[camel], ...v] : v; // a repeated list flag adds to the list
     } else pos.push(a);
   }
+  if (helpOnly) return null;
   (POSITIONAL[name] ?? []).forEach((k, i) => { if (pos[i] !== undefined && args[k] === undefined) args[k] = pos[i]; });
   if (name === 'port_convert' && pos.length > 2) for (const p of pos.slice(2)) { const [k, v] = p.split('='); if (v) { try { args[k] = JSON.parse(v); } catch { throw new RPError('INVALID_ARGUMENT', `${k}= expects JSON, e.g. position=[1,2,3].`); } } }
   return args;
@@ -296,8 +309,10 @@ export async function main(argv = process.argv.slice(2)) {
    * options and stop. Without this, `parseArgs` reads `--help` as the argument `help: true`,
    * the schema check rejects it and the CLI exits 2 with INVALID_ARGUMENT; `-h` is worse and
    * becomes the folder to scan. Checked here, once the tool name is resolved, so every alias
-   * and every tool name works and `scan ./Game --help` prints help without scanning. */
-  if (rest.includes('--help') || rest.includes('-h')) {
+   * and every tool name works and `scan ./Game --help` prints help without scanning.
+   * The scan reuses `parseArgs`, so a `-h` that belongs to a flag (`--match -h`) stays a
+   * value and the command runs — the tool's own error is the answer, not a help screen. */
+  if (parseArgs(name, rest, { helpOnly: true })) {
     process.stdout.write(toolHelp(tools.find(t => t.name === name), cmd));
     return 0;
   }
