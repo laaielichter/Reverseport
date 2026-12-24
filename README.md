@@ -4,7 +4,8 @@
 
 ### Reverse engineer anything. Port it anywhere.
 
-**The reverse-engineering and porting toolkit for AI coding agents.**<br>
+**Built for autonomous agents. Clear for humans. Open to everyone.**<br>
+The reverse-engineering and porting toolkit for AI coding agents.<br>
 Read Godot, Unity, Unreal, Ren'Py and GameMaker builds, Android and iOS packages, .NET and native binaries. Work out
 an unknown file format from a few samples, compare builds, keep proof for every claim — and port games between Godot,
 Unity, Unreal and three.js with parity checks.
@@ -88,6 +89,8 @@ ReversePort gives agents one consistent way to do all of that:
   analysis service, there is no telemetry and no extra API bill.
 
 ## Quick start
+
+For autonomous agents working in isolated Git worktrees, let the host or operator select the worktree and grant the necessary permissions. Keep the source and port output separate, use the [MCP tool contracts](docs/reference/mcp-contracts.md) to select inputs, and retain proof cases, verification results and unresolved questions for the next agent or human reviewer. Resume from retained evidence rather than treating an interrupted step as successful. ReversePort does not create Git worktrees, grant permissions or coordinate agents simply by being installed. Humans can use the same CLI and inspect the same evidence.
 
 ### 1. Connect your agent
 
