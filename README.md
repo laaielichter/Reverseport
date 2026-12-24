@@ -341,6 +341,13 @@ maps, and a [Godot → three.js walkthrough](docs/walkthrough-godot-to-threejs.m
 
 Every release is in the [changelog](CHANGELOG.md).
 
+## Check a WebAssembly port
+
+Use `port_wasm_link` on named local core modules to locate incompatible imports.
+Use `port_wasm_replace` to preview a library swap before changing files.
+[Examples and limits](docs/guides/wasm/wasm-artifacts.md#check-a-bundle-before-loading)
+apply to source builds containing these commands.
+
 ## Works with every agent
 
 Connect through MCP, HTTP, vendor APIs or the shell. See [Connect any agent](docs/connect-any-agent.md) for integration and runtime behaviour.
@@ -386,10 +393,17 @@ reverseport portability ./project --section windows
 
 Results include evidence locations, pagination and explicit missing coverage. Agents can use `re_discover` to find local tools, `re_preflight` to check arguments before execution, and `re_contract` to export selected tool definitions for their API. Available in source builds containing these tools; check your installed release. [Usage and limits](docs/guides/web/captured-api-reconstruction.md).
 
+## Compare 3D exports
+
+Run `reverseport port_gltf_diff --file source.glb --target port.glb` to locate changes in scene structure,
+materials, rigs and animation bindings. Add `--payload` to compare supported embedded streams byte for byte
+without interleaved padding. Use `re_discover` with query `gltf` for the ten companion tools.
+[Examples, test cases and limits](docs/guides/gltf-porting.md) apply to source builds containing these commands.
+
 ## Tools
 
-One MCP server serves ReversePort's 67 recon, build, format, proof and porting tools; an agent sees 69 tools without
-the deep-analysis engine and 91 with it. [CrossCheck](docs/crosscheck.md) compares retained function evidence from independent providers without claiming semantic equivalence. See [the tool overview](docs/tool-overview.md) and [generated contracts](docs/reference/mcp-contracts.md#generated-catalog).
+One MCP server serves ReversePort's 100 recon, build, format, proof and porting tools; an agent sees 102 tools without
+the deep-analysis engine and 124 with it. [CrossCheck](docs/crosscheck.md) compares retained function evidence from independent providers without claiming semantic equivalence. See [the tool overview](docs/tool-overview.md) and [generated contracts](docs/reference/mcp-contracts.md#generated-catalog).
 
 ## How it compares
 
