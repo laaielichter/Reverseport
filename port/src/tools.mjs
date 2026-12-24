@@ -35,6 +35,7 @@ import { unrealTool } from './unreal.mjs';
 import { sourcemapTool } from './sourcemap.mjs';
 import { secretsTool, KINDS as SECRET_FINDING_KINDS } from './secrets.mjs';
 import { rulesTool } from './rules.mjs';
+import { inspectLink } from './wasm-link.mjs';
 import { wasmTool } from './wasm.mjs';
 import { wireTool } from './wire.mjs';
 import { sqliteTool } from './sqlite.mjs';
@@ -72,7 +73,29 @@ const maxRepairAttempts = int('Maximum candidate fixes to check (default 3).', {
 const pair = { source: str('Source folder.'), to: str('Target engine or language.') };
 const tracePair = { baseline: str('Original trace JSON.'), candidate: str('Port trace JSON.'), expectedHash, tolerance: num('Continuous tolerance, default 0.01.') };
 const screenshots = { a: str('Original PNG.'), b: str('Port PNG.'), tolerance: int('Maximum channel difference.', { minimum: 0, maximum: 255 }), allowedPixels: int('Allowed changed pixels.', { minimum: 0 }) };
+const wasmModuleName = str('Exact namespace assigned to a supplied core module.');
+const wasmModules = {type:'array',minItems:1,maxItems:32,description:'Named local .wasm files, 32 MiB each and 64 MiB total. Optional SHA-256 pins.',
+  items:obj({name:wasmModuleName,file:str('Local binary file.'),sha256:str('Expected lowercase SHA-256.')},['name','file'])};
+const wasmPage = {offset:int('Skip results.',{minimum:0}),limit:int('Page size.',{minimum:1,maximum:50})};
+const wasmLimits = obj(Object.fromEntries(['memoryPages','tableEntries','fileBytes','imports'].map(k=>
+  [k,int('Maximum '+k,{minimum:0,maximum:Number.MAX_SAFE_INTEGER})])),[],'One or more declared budgets.');
+const wasmWorkflows = [
+  ['port_wasm_link','Check WebAssembly imports against supplied exports by exact namespace, name, kind, signatures, limits and mutability. External providers remain unresolved. No instantiation.',{all:bool('Include matched imports.')},[]],
+  ['port_wasm_order','Plan WebAssembly loading layers and distinguish cyclic groups from blocked dependents.',{},[],false],
+  ['re_wasm_impact','Trace shortest transitive consumer paths from one WebAssembly module to prioritize retesting.',{name:wasmModuleName},['name']],
+  ['port_wasm_slice','Find the static WebAssembly bundle for a given root, its byte cost and external requirements.',{name:wasmModuleName},['name']],
+  ['re_wasm_demand','Intersect external WebAssembly import requirements and locate conflicting typed host demands.',{},[]],
+  ['port_wasm_budget','Check WebAssembly initial memory pages, table entries, imports and file sizes, counting local definitions once.',{limits:wasmLimits},['limits'],false],
+  ['port_wasm_types','Generate paged TypeScript declarations for one WebAssembly export surface without writing files.',{name:wasmModuleName},['name']],
+  ['re_wasm_js','Flag JavaScript boundary constraints on WebAssembly exports and external imports, including BigInt, vectors and shared memory.',{},[]],
+  ['port_wasm_replace','Preview a WebAssembly module swap and isolate newly broken or repaired consumer bindings, candidate gaps and cycles.',{name:wasmModuleName,candidate:str('Replacement .wasm file.'),candidateHash:str('Expected candidate SHA-256.')},['name','candidate']],
+  ['re_wasm_origin','Trace a WebAssembly re-export chain to its definition or first unresolved binding.',{name:wasmModuleName,field:str('Export name.')},['name','field']],
+  ['port_wasm_suggest','Suggest type-compatible replacements for missing WebAssembly export names and preserve ambiguity. No automatic rewrites.',{},[]],
+].map(([name,description,props,required,paged=true])=>[name,description,{modules:wasmModules,...props,...(paged ? wasmPage : {})},
+  ['modules',...required],args=>inspectLink(name,args)]);
+
 const workflowTools = [
+  ...wasmWorkflows,
   ['port_simulate', 'Estimate manual work, conversions, collisions and cycles before creating a port.', pair, ['source', 'to'], simulate],
   ['port_context', 'Read focused source excerpts, dependencies, memory, API hints and learned examples without starting a unit.',
     { planId, unit, focus: str('Prioritize lines containing this literal.'), budget: int('Source character budget.', { minimum: 100, maximum: 30000 }) }, ['planId', 'unit'], context],

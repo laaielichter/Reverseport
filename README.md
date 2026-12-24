@@ -338,6 +338,13 @@ maps, and a [Godot → three.js walkthrough](docs/walkthrough-godot-to-threejs.m
 
 Every release is in the [changelog](CHANGELOG.md).
 
+## Check a WebAssembly port
+
+Use `port_wasm_link` on named local core modules to locate incompatible imports.
+Use `port_wasm_replace` to preview a library swap before changing files.
+[Examples and limits](docs/guides/wasm/wasm-artifacts.md#check-a-bundle-before-loading)
+apply to source builds containing these commands.
+
 ## Works with every agent
 
 Connect through MCP, HTTP, vendor APIs or the shell. See [Connect any agent](docs/connect-any-agent.md) for integration and runtime behaviour.
