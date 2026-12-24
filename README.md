@@ -368,6 +368,12 @@ Per format: [Godot](docs/godot-pck.md), [Ren'Py](docs/renpy.md), [GameMaker](doc
 Run the same workflows from your shell and receive JSON results; see [game and porting examples](docs/getting-started/cli.md#game-and-porting-examples) and the [full CLI reference](docs/getting-started/cli.md).
 For engine selection, see [Choose a provider](docs/getting-started/cli.md#choose-a-provider).
 
+## Check localized ports
+
+Compare two local JSON catalogs with `reverseport port_locale_audit --file en.json --target nl.json`.
+Use `port_locale_gate` for a summary or `port_locale_patch` for a checked, read-only repair preview.
+[Localization examples and limits](docs/guides/port/localization.md) apply to builds containing these commands.
+
 ## Captured behavior for agents
 
 Have a saved HAR, an API contract or a project moving between platforms? Twenty passive analyses cover captured endpoints and JSON shapes, HTTP failures and latency, redirects/cache/CORS/GraphQL/cookie attributes, OpenAPI references/authentication/compatibility/traffic coverage, and project name/path/symlink portability. All work locally without a decompiler or running the target.

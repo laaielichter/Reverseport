@@ -21,6 +21,7 @@ import { blueprintTool, ARCHETYPE_IDS } from './blueprint.mjs';
 import { caseTool, ACTIONS as CASE_ACTIONS, INTENTS, KINDS, CONFIDENCE, PHASES, APPROVALS } from './proofcase.mjs';
 import { annotationsFor, closest, formatTools, shareFeedback, FORMATS, errorPayload } from './agent.mjs';
 import { refsTool } from './refs.mjs';
+import { inspectCatalog } from './catalog.mjs';
 import { stringsTool } from './strings.mjs';
 import { apicheckTool, GODOT_VERSIONS } from './apicheck.mjs';
 import { upgradeTool } from './upgrade.mjs';
@@ -72,7 +73,26 @@ const maxRepairAttempts = int('Maximum candidate fixes to check (default 3).', {
 const pair = { source: str('Source folder.'), to: str('Target engine or language.') };
 const tracePair = { baseline: str('Original trace JSON.'), candidate: str('Port trace JSON.'), expectedHash, tolerance: num('Continuous tolerance, default 0.01.') };
 const screenshots = { a: str('Original PNG.'), b: str('Port PNG.'), tolerance: int('Maximum channel difference.', { minimum: 0, maximum: 255 }), allowedPixels: int('Allowed changed pixels.', { minimum: 0 }) };
+const localCatalog = str('Local JSON message catalog up to 4 MiB.');
+const pointer = str('Exact JSON Pointer, e.g. /menu/start.');
+const catalogPair = {file:localCatalog,target:localCatalog};
+const catalogPage = {offset:int('Skip results.',{minimum:0}),limit:int('Page size.',{minimum:1,maximum:50})};
+const localization = [
+  ['port_locale_audit','Audit localization JSON by exact path for key, type, message, formatting and layout changes. Complex brace syntax requires review.',catalogPair],
+  ['re_locale_coverage','Group localization coverage by parent path, separating identical, absent and changed text.',catalogPair],
+  ['re_locale_variants','Locate repeated source messages with divergent translations for contextual review.',catalogPair],
+  ['re_locale_stale','Find populated translations whose source changed since the previous source catalog.',{...catalogPair,previous:localCatalog}],
+  ['port_locale_plurals','Check i18next v4 suffix families against the target locale using Intl.PluralRules.',{...catalogPair,locale:str('Target locale, e.g. ar.')},true,{ordinal:bool('Check ordinal suffixes instead of cardinal.')}],
+  ['port_locale_pseudo','Preview text expansion while preserving recognized placeholders and tags. Null means unresolved syntax.',{file:localCatalog}],
+  ['port_locale_budget','Measure message length against individual grapheme budgets. Pixel fit needs a rendered capture.',{file:localCatalog,budgets:{type:'array',minItems:1,maxItems:200,items:obj({path:pointer,max:int('Graphemes allowed.',{minimum:0})},['path','max'])}}],
+  ['port_locale_patch','Preview an atomic JSON Patch for existing strings with digest and per-value tests. Any review finding blocks all operations. No writes.',{file:localCatalog,expectedHash,edits:{type:'array',minItems:1,maxItems:16,items:obj({path:pointer,value:str('Proposed message.')},['path','value'])}},false],
+  ['port_locale_fallback','Resolve missing and blank translations against an explicit ordered catalog chain. Reports the zero-based sources index.',{...catalogPair,fallbacks:{type:'array',minItems:1,maxItems:4,items:localCatalog}}],
+  ['port_locale_tasks','Plan balanced translation review queues with every issue for a path assigned to one worker. No jobs started.',{...catalogPair,workers:int('Number of queues.',{minimum:1,maximum:32})}],
+  ['port_locale_gate','Summarize all localization audit findings for CI as block, review or clear. Does not certify translation quality.',catalogPair,false],
+].map(([name,description,props,paged=true,optional={}])=>[name,description,{...props,...optional,...(paged?catalogPage:{})},Object.keys(props),args=>inspectCatalog(name,args)]);
+
 const workflowTools = [
+  ...localization,
   ['port_simulate', 'Estimate manual work, conversions, collisions and cycles before creating a port.', pair, ['source', 'to'], simulate],
   ['port_context', 'Read focused source excerpts, dependencies, memory, API hints and learned examples without starting a unit.',
     { planId, unit, focus: str('Prioritize lines containing this literal.'), budget: int('Source character budget.', { minimum: 100, maximum: 30000 }) }, ['planId', 'unit'], context],
