@@ -72,6 +72,62 @@ test('symbols in other languages and comment stripping', () => {
   assert.equal(stripComments('a // b\n/* c */d', 'csharp'), 'a     \n       d');
 });
 
+test('scan detects Cocos Creator 2.x, 3.x, GDevelop and Haxe projects', async () => {
+  const { tempDir } = await import('./helpers.mjs');
+  const fs = await import('node:fs/promises');
+  const root = await tempDir();
+  const put = async (rel, content) => { await fs.mkdir(path.join(root, path.dirname(rel)), { recursive: true }); await fs.writeFile(path.join(root, rel), content); };
+  // The three samples from #136, plus the Cocos 3.x marker (package.json creator key).
+  await put('cocos2/project.json', '{"engine":"cocos-creator-js","version":"2.4.13"}');
+  await put('cocos3/package.json', JSON.stringify({ name: 'x', creator: { version: '3.8.0' } }));
+  await put('gdevelop/game.json', '{"gdVersion":{"major":5},"properties":{"name":"x"}}');
+  await put('haxe-flixel/build.hxml', '-main Main\n-lib flixel\n');
+  await put('haxe-flixel/Main.hx', 'class Main { static function main() {} }');
+  await put('haxe-openfl/project.xml', '<?xml version="1.0"?>\n<project>\n<meta title="x"/>\n<haxelib name="openfl"/>\n</project>\n');
+  await put('haxe-heaps/build.hxml', '-main Main\n-lib heaps\n');
+  const s = await scanProject({ path: root });
+  const byId = (id, sub) => s.engines.filter(e => e.id === id && (!sub || e.root === sub));
+  const cocos2 = byId('cocos-creator', 'cocos2')[0];
+  assert.equal(cocos2.name, 'Cocos Creator 2.4.13');
+  assert.equal(cocos2.version, '2.4.13');
+  assert.deepEqual(cocos2.evidence, ['cocos2/project.json']);
+  const cocos3 = byId('cocos-creator', 'cocos3')[0];
+  assert.equal(cocos3.name, 'Cocos Creator 3.8.0');
+  assert.equal(cocos3.version, '3.8.0');
+  assert.deepEqual(cocos3.evidence, ['cocos3/package.json']);
+  const gd = byId('gdevelop', 'gdevelop')[0];
+  assert.equal(gd.name, 'GDevelop 5');
+  assert.equal(gd.version, '5');
+  assert.deepEqual(gd.evidence, ['gdevelop/game.json']);
+  const flixel = byId('haxe', 'haxe-flixel')[0];
+  assert.equal(flixel.name, 'Haxe (HaxeFlixel)');
+  assert.equal(flixel.details.framework, 'HaxeFlixel');
+  assert.deepEqual(flixel.evidence, ['haxe-flixel/build.hxml']);
+  const openfl = byId('haxe', 'haxe-openfl')[0];
+  assert.equal(openfl.name, 'Haxe (OpenFL)');
+  assert.equal(openfl.details.framework, 'OpenFL');
+  assert.deepEqual(openfl.evidence, ['haxe-openfl/project.xml']);
+  const heaps = byId('haxe', 'haxe-heaps')[0];
+  assert.equal(heaps.name, 'Haxe (Heaps)');
+  assert.equal(s.languages.haxe.files, 1, '.hx counts as Haxe code');
+});
+
+test('scan does not report non-engine project.json, game.json or project.xml as engines', async () => {
+  const { tempDir } = await import('./helpers.mjs');
+  const fs = await import('node:fs/promises');
+  const root = await tempDir();
+  const put = async (rel, content) => { await fs.mkdir(path.join(root, path.dirname(rel)), { recursive: true }); await fs.writeFile(path.join(root, rel), content); };
+  await put('null/project.json', 'null');
+  await put('null/game.json', 'null');
+  await put('plain/project.json', '{"name":"x","version":"1.0.0"}');
+  await put('other-engine/project.json', '{"engine":"cocos2d-x","version":"3.17"}');
+  await put('plain/game.json', '{"name":"x","properties":{}}');
+  await put('plain/package.json', JSON.stringify({ name: 'x', version: '1.0.0' }));
+  await put('plain/project.xml', '<?xml version="1.0"?>\n<project><name>x</name></project>\n');
+  const s = await scanProject({ path: root });
+  assert.deepEqual(s.engines.filter(e => ['cocos-creator', 'gdevelop', 'haxe'].includes(e.id)), []);
+});
+
 test('scan: GameMaker builds on Windows, Linux, macOS and Android point at re_archive', async () => {
   const { tempDir } = await import('./helpers.mjs');
   const fs = await import('node:fs/promises');
@@ -410,4 +466,122 @@ test('graph: Ruby require_relative/require/load resolve to files, unknown names 
   assert.ok(!g.orphans.includes('lib/util.rb') && !g.orphans.includes('app.rb'));
   const pos = f => g.portOrder.indexOf(f);
   assert.ok(pos('lib/util.rb') < pos('app.rb'), 'dependency precedes dependent');
+});
+
+
+test('symbols: PHP namespace/require/include/use deps and classes/methods', () => {
+  const php = extractSymbols("<?php\nnamespace App\\Lib;\nrequire_once __DIR__ . '/lib/util.php';\nrequire 'lib/other.php';\ninclude_once 'conf.php';\nuse Vendor\\Thing;\nclass App {\n  public function run() {}\n}\ntrait T {}\n", 'php');
+  assert.equal(php.namespace, 'App\\Lib');
+  assert.deepEqual(php.deps.map(d => [d.spec, d.kind]), [
+    ['lib/other.php', 'require'], ['conf.php', 'include_once'], ['/lib/util.php', 'require'], ['Vendor\\Thing', 'use'],
+  ]);
+  assert.deepEqual(php.classes.map(c => c.name), ['App', 'T']);
+  assert.deepEqual(php.functions.map(f => f.name), ['run']);
+  const computed = extractSymbols("<?php\nrequire $file;\ninclude $dir . '/x.php';\n", 'php');
+  assert.deepEqual(computed.deps, []);
+});
+
+test('graph: PHP require/include/__DIR__ and use resolve to files, vendor names are externals, dependencies first', async t => {
+  const fs = await import('node:fs/promises');
+  const { tempDir } = await import('./helpers.mjs');
+  const root = await tempDir();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.mkdir(path.join(root, 'lib'));
+  await fs.writeFile(path.join(root, 'app.php'), "<?php\nrequire_once __DIR__ . '/lib/util.php';\nrequire_once 'lib/other.php';\nuse App\\Lib\\Util;\nuse Vendor\\Missing\\Thing;\nclass App {}\n");
+  await fs.writeFile(path.join(root, 'lib', 'util.php'), "<?php\nnamespace App\\Lib;\nclass Util {}\n");
+  await fs.writeFile(path.join(root, 'lib', 'other.php'), "<?php\nclass Other {}\n");
+  await fs.writeFile(path.join(root, 'dyn.php'), "<?php\nrequire $file;\ninclude $dir . '/x.php';\n");
+  const g = await graphTool({ path: root, limit: 100 });
+  const has = (a, b) => g.edges.some(e => e.from === a && e.to === b);
+  assert.ok(has('app.php', 'lib/util.php'), '__DIR__ concatenation is relative to the requesting file');
+  assert.ok(has('app.php', 'lib/other.php'), 'plain literal resolves via the project root');
+  assert.ok(g.edges.filter(e => e.from === 'app.php' && e.to === 'lib/util.php').length === 1, 'require and use to the same file count once');
+  assert.ok(g.externals.some(e => e.name === 'Vendor\\Missing\\Thing'), 'unresolved vendor use is external');
+  assert.ok(g.edges.every(e => e.from !== 'dyn.php'), 'computed paths produce no edge');
+  const pos = f => g.portOrder.indexOf(f);
+  assert.ok(pos('lib/util.php') < pos('app.php'), 'dependency precedes dependent');
+  assert.ok(pos('lib/other.php') < pos('app.php'), 'dependency precedes dependent');
+});
+
+test('graph: PHP use resolves via composer.json autoload.psr-4 when the class is not indexed', async t => {
+  const fs = await import('node:fs/promises');
+  const { tempDir } = await import('./helpers.mjs');
+  const root = await tempDir();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.mkdir(path.join(root, 'src', 'Service'), { recursive: true });
+  await fs.writeFile(path.join(root, 'composer.json'), JSON.stringify({ autoload: { 'psr-4': { 'App\\': 'src/' } } }));
+  await fs.writeFile(path.join(root, 'app.php'), "<?php\nuse App\\Service\\Mailer;\nclass App {}\n");
+  await fs.writeFile(path.join(root, 'src', 'Service', 'Mailer.php'), "<?php\n// no class declaration; PSR-4 is the only evidence\n");
+  const g = await graphTool({ path: root, limit: 100 });
+  assert.ok(g.edges.some(e => e.from === 'app.php' && e.to === 'src/Service/Mailer.php'), 'PSR-4 prefix maps a use to its file');
+});
+
+
+test('symbols: PHP __DIR__ concatenation outside require/include is not a dependency', () => {
+  const php = extractSymbols("<?php\n$path = __DIR__ . '/data/config.php';\n$other = dirname(__FILE__) . '/notes.txt';\n", 'php');
+  assert.deepEqual(php.deps, [], 'standalone concatenations are not imports');
+  const mixed = extractSymbols("<?php\n$path = __DIR__ . '/data/config.php';\nrequire_once __DIR__ . '/lib/util.php';\ninclude dirname(__FILE__) . '/boot.php';\n", 'php');
+  assert.deepEqual(mixed.deps.map(d => [d.spec, d.kind]), [
+    ['/lib/util.php', 'require'], ['/boot.php', 'require'],
+  ], 'only require/include arguments are recorded');
+});
+
+test('symbols: PHP literal-first concatenation is a computed path, not a literal dependency', () => {
+  // A require/include argument such as `require 'lib/' . $file` has no single literal
+  // path to follow: the quoted part is only a prefix of a computed expression. Both
+  // the plain-literal matcher and the __DIR__ matcher must skip it (negative fixtures),
+  // while a whole literal argument still resolves (positive control).
+  const computed = extractSymbols("<?php\nrequire 'lib/' . $file;\nrequire_once __DIR__ . '/x.php' . $suffix;\ninclude('conf/' . $name);\n", 'php');
+  assert.deepEqual(computed.deps, [], 'a literal followed by . concatenation is not recorded as a dependency');
+  const control = extractSymbols("<?php\nrequire 'lib/Util.php';\nrequire_once __DIR__ . '/x.php';\ninclude('conf.php');\n", 'php');
+  assert.deepEqual(control.deps.map(d => [d.spec, d.kind]), [
+    ['lib/Util.php', 'require'], ['conf.php', 'include'], ['/x.php', 'require'],
+  ], 'whole literal arguments are still followed');
+});
+
+test('graph: PHP malformed composer.json does not break the scan', async t => {
+  const fs = await import('node:fs/promises');
+  const { tempDir } = await import('./helpers.mjs');
+  const root = await tempDir();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.mkdir(path.join(root, 'src'));
+  await fs.writeFile(path.join(root, 'composer.json'), '{ this is not valid json ');
+  await fs.writeFile(path.join(root, 'index.php'), "<?php\nrequire_once 'src/app.php';\n");
+  await fs.writeFile(path.join(root, 'src', 'app.php'), "<?php\nclass App {}\n");
+  const g = await graphTool({ path: root, limit: 100 });
+  assert.ok(g.edges.some(e => e.from === 'index.php' && e.to === 'src/app.php'), 'a broken composer.json is ignored, the graph still resolves plain requires');
+  assert.equal(g.fileCount, 2, 'the scan completes despite the broken composer.json');
+});
+
+test('graph: PHP PSR-4 scans every listed directory and supports an empty fallback prefix', async t => {
+  const fs = await import('node:fs/promises');
+  const { tempDir } = await import('./helpers.mjs');
+  const root = await tempDir();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.mkdir(path.join(root, 'first'), { recursive: true });
+  await fs.mkdir(path.join(root, 'second'), { recursive: true });
+  await fs.mkdir(path.join(root, 'fallback'), { recursive: true });
+  // Two directories for one prefix: the class lives in the second one.
+  await fs.writeFile(path.join(root, 'composer.json'), JSON.stringify({ autoload: { 'psr-4': { 'App\\': ['first/', 'second/'], '': ['fallback/'] } } }));
+  await fs.writeFile(path.join(root, 'app.php'), "<?php\nuse App\\Service\\Mailer;\nuse Standalone\\Helper;\n");
+  await fs.mkdir(path.join(root, 'second', 'Service'), { recursive: true });
+  await fs.mkdir(path.join(root, 'fallback', 'Standalone'), { recursive: true });
+  await fs.writeFile(path.join(root, 'second', 'Service', 'Mailer.php'), "<?php\n// declared via psr-4 in the SECOND directory\n");
+  await fs.writeFile(path.join(root, 'fallback', 'Standalone', 'Helper.php'), "<?php\n// empty-prefix fallback\n");
+  const g = await graphTool({ path: root, limit: 100 });
+  assert.ok(g.edges.some(e => e.from === 'app.php' && e.to === 'second/Service/Mailer.php'), 'all directories for a prefix are scanned, not only the first');
+  assert.ok(g.edges.some(e => e.from === 'app.php' && e.to === 'fallback/Standalone/Helper.php'), 'the empty fallback prefix matches an otherwise-unprefixed class');
+});
+
+test('graph: PHP bare-class fallback does not capture a qualified vendor name', async t => {
+  const fs = await import('node:fs/promises');
+  const { tempDir } = await import('./helpers.mjs');
+  const root = await tempDir();
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  // A local App\Thing exists; a `use Vendor\Missing\Thing;` must NOT bind to it by bare name.
+  await fs.writeFile(path.join(root, 'thing.php'), "<?php\nnamespace App;\nclass Thing {}\n");
+  await fs.writeFile(path.join(root, 'app.php'), "<?php\nuse Vendor\\Missing\\Thing;\n");
+  const g = await graphTool({ path: root, limit: 100 });
+  assert.ok(!g.edges.some(e => e.from === 'app.php' && e.to === 'thing.php'), 'a qualified name never falls back to an unrelated local class');
+  assert.ok(g.externals.some(e => e.name === 'Vendor\\Missing\\Thing'), 'the unresolved qualified name stays external');
 });
