@@ -272,3 +272,17 @@ test('relay: local reconstruction workflows run through MCP with no provider', a
     assert.ok(schemas.result.structuredContent.definitions.every(d=>d.strict));
   } finally { s.close(); }
 });
+
+test('compact MCP discovers and runs glTF comparisons without a provider', async () => {
+  const fs = await import('node:fs/promises');
+  const file = path.join(home,'scene.gltf');
+  await fs.writeFile(file,JSON.stringify({asset:{version:'2.0'},nodes:[{name:'Root'}]}));
+  const s = session({REVERSEPORT_ENGINE:'off',REVERSEPORT_PROFILE:'compact'});
+  try {
+    await s.call(1,'initialize',init);
+    const found = await s.call(2,'tools/call',{name:'re_discover',arguments:{query:'gltf',limit:100}});
+    assert.ok(found.result.structuredContent.items.some(t=>t.name==='port_gltf_diff'));
+    const r = await s.call(3,'tools/call',{name:'port_gltf_diff',arguments:{file,target:file}});
+    assert.equal(r.result.structuredContent.changes.total,0);
+  } finally { s.close(); }
+});

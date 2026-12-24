@@ -1,4 +1,5 @@
 // The tool surface shared by every door (MCP, HTTP/OpenAPI, CLI): one schema list, one dispatcher.
+import { inspectGltf, operations as gltfOps, sections as gltfSections } from './gltf.mjs';
 import { readFileSync } from 'node:fs';
 import { RPError, damaged } from './util.mjs';
 import { scanProject } from './scan.mjs';
@@ -94,6 +95,27 @@ const workflowTools = [
     { ...pair, planId, agent, apply, limit: int('Max automated steps, default 10.', { minimum: 1, maximum: 50 }), autoRepair: bool('Apply locally checked repairs and pause.'), maxRepairAttempts,
       trace: obj(tracePair, ['baseline', 'candidate']), screenshots: obj(screenshots, ['a', 'b']) }, [], autopilot],
 ];
+
+const gltfDescriptions = {
+  port_gltf_diff: 'Compare ten glTF metadata sections across exports. Match unique names by resource kind and report uncertain index fallback. Optionally hash referenced dense GLB streams. Runtime parity remains unverified.',
+  ...Object.fromEntries(Object.entries(gltfOps).map(([name,[description]])=>[name,description])),
+};
+const gltfId = str('Resource ID from re_gltf_inventory, e.g. nodes/0.');
+const gltfInputs = {
+  port_gltf_diff: { target:str('Second local glTF or GLB file.') },
+  re_gltf_closure:{ id:gltfId }, re_gltf_impact:{ id:gltfId },
+  port_gltf_support:{ supported:{ type:'array', maxItems:512, items:str('Supported extension name.') } },
+  port_gltf_budget:{ limits:obj(Object.fromEntries(['nodes','primitives','vertices','triangles','bufferBytes','channels']
+    .map(k=>[k,int('Maximum '+k,{minimum:0,maximum:Number.MAX_SAFE_INTEGER})])), [], 'One or more declared resource limits.') },
+};
+const gltfTools = Object.entries(gltfDescriptions).map(([name,description])=>{
+  const inputs = gltfInputs[name] ?? {};
+  return { name, title:name.replaceAll('_',' '), description, brief:description.split('.')[0]+'.',
+    inputSchema:obj({file:str('Local .gltf or .glb file, up to 16 MiB.'),...inputs,
+      ...(name === 'port_gltf_diff' ? {payload:bool('Hash referenced dense scalar/vector GLB streams. Fails if unavailable.'),section:str('Section to compare.',{enum:['all',...gltfSections]})} : {}),
+      ...(name === 'port_gltf_budget' ? {} : {offset:int('Skip results.',{minimum:0}),limit:int('Page size.',{minimum:1,maximum:100})})
+    },['file',...Object.keys(inputs)]) };
+});
 
 export const tools = [
   // ------------------------------------------------------------ reverse engineering
@@ -264,6 +286,7 @@ export const tools = [
   { name: 're_portability', brief: 'Find case/Unicode name collisions, Windows-invalid names, long paths and broken/external symlinks before a port.', title: 'Check project path portability',
     description: 'Read-only project inventory with five checks: case-insensitive collisions, NFC Unicode collisions, Windows reserved/invalid file names, relative UTF-16 path/component lengths, and symbolic-link targets (inside, outside, broken, cycle or unreadable). Never follows directory links or rewrites source. Reports ignored caches, unreadable directories and traversal truncation. Case folding and destination path length remain platform-dependent. Enumerates at most 20000 entries by default and 64 directory levels; raise maxEntries explicitly for larger projects.',
     inputSchema: obj({ path: str('Project folder.'), section: str('Section (default all).', { enum: ['all', ...PORTABILITY_SECTIONS] }), maxPath: int('Relative path UTF-16 threshold (default 240; destination prefix is extra).', { minimum: 1, maximum: 32767 }), maxEntries: int('Maximum examined entries (default 20000).', { minimum: 1, maximum: 100000 }), offset: int('Skip section results.', { minimum: 0 }), limit: int('Results per section (default 20).', { minimum: 1, maximum: 200 }) }, ['path']) },
+  ...gltfTools,
   { name: 're_discover', brief: 'Find local tools without loading every schema.', title: 'Find ReversePort tools',
     description: 'Search ReversePort local tool names and descriptions. Returns compact descriptions, required inputs and read-only hints with offset pagination. Scope is local tools only; use engine_tools for deep-analysis tools. Catalog presence does not establish provider or file readiness.',
     inputSchema: obj({ query: str('Words to find (all must match).'), readOnly: bool('Only tools with this read-only hint.'), offset: int('Skip matches (default 0).', { minimum: 0 }), limit: int('Page size (default 10).', { minimum: 1, maximum: 100 }) }) },
@@ -302,6 +325,7 @@ const handlers = {
     });
     return { scope: 'local', executed: false, valid: results.every(r => r.valid), results };
   },
+  ...Object.fromEntries(gltfTools.map(({name})=>[name,args=>inspectGltf(name,args)])),
   re_contract: ({ names, format = 'mcp' }) => ({ scope: 'local', format, definitions: formatTools(names.map(findTool), format) }),
   re_scan: scanProject, re_graph: graphTool, re_symbols: symbolsTool, re_scene: a => readScene(a.file), re_binary: inspectBinary,
   re_archive: archiveTool, re_probe: probe, re_struct: structTool, re_unreal: unrealTool, re_extract: carve, re_compare: compare, re_crosscheck: crosscheckTool, re_refs: refsTool, re_strings: stringsTool, re_apicheck: apicheckTool, re_decode: decodeTool, re_il2cpp: il2cppTool, port_upgrade: upgradeTool, re_save: saveTool, port_shader: portShaderTool, port_trace: portTraceTool, port_rpgmaker: portRpgMakerTool, re_report: report, re_lookup: lookupTool, re_blueprint: blueprintTool,

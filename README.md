@@ -377,6 +377,13 @@ reverseport portability ./project --section windows
 
 Results include evidence locations, pagination and explicit missing coverage. Agents can use `re_discover` to find local tools, `re_preflight` to check arguments before execution, and `re_contract` to export selected tool definitions for their API. Available in source builds containing these tools; check your installed release. [Usage and limits](docs/guides/web/captured-api-reconstruction.md).
 
+## Compare 3D exports
+
+Run `reverseport port_gltf_diff --file source.glb --target port.glb` to locate changes in scene structure,
+materials, rigs and animation bindings. Add `--payload` to compare supported embedded streams byte for byte
+without interleaved padding. Use `re_discover` with query `gltf` for the ten companion tools.
+[Examples, test cases and limits](docs/guides/gltf-porting.md) apply to source builds containing these commands.
+
 ## Tools
 
 One MCP server serves ReversePort's 67 recon, build, format, proof and porting tools; an agent sees 69 tools without
