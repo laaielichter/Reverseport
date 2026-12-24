@@ -90,9 +90,9 @@ These tools run without an analysis engine or provider:
 - Localisation: `re_strings` extracts user-facing text (Godot, Unity, RPG
   Maker, Ren'Py, i18n JSON) to .pot/.csv with stable ids; `action:"apply"`
   writes a translated copy and checks placeholders. Never edit strings by hand.
-- Godot code you or a model wrote: `re_apicheck {path, engine:"godot@4.3"}`
-  before opening Godot. Fix every renamed-* with its replacement and every
-  unknown-* with a real API; never invent members.
+- Godot or three.js code you wrote: `re_apicheck {path, engine}`
+  (`godot@4.3`, `three@0.160`) before running it. Use the replacement it
+  gives, or a real API for each `unknown-*`; never invent members.
 - Godot 3 project → Godot 4: `port_upgrade {path, action:"apply"}` writes a
   converted copy and lists what needs a human (setget, Tween nodes,
   move_and_slide arguments…); fix those, then `re_apicheck` on the copy.

@@ -85,6 +85,12 @@ ReversePort gives agents one consistent way to do all of that:
   Godot, or language to language. Scenes and transforms convert automatically; GDScript gets a parsed C# first draft
   (`port_draft`) that your agent finishes with API maps; `port_verify` and `port_trace` prove nothing was left behind
   and behaviour matches.
+- ⚖️ **Same results, not just "it compiles"** — `10 / 3`, `-3 % 7` and rounding `2.5` give other results in another
+  language, without any error. `port_equiv` finds those lines, writes the same test inputs for both sides, compares the
+  results and names the likely cause. [A real run](docs/port-equivalence.md).
+- 🧪 **No invented or outdated API names** — `re_apicheck` checks Godot code (GDScript, C#) and three.js code (r105 to
+  r188) against the release your project uses, with the replacement for every removed name.
+  [For three.js](docs/threejs-api-check.md).
 - 🔒 **Local** — runs on your machine. Targets are only read; output goes to new folders. Nothing is uploaded to an
   analysis service, there is no telemetry and no extra API bill.
 
@@ -382,8 +388,8 @@ Results include evidence locations, pagination and explicit missing coverage. Ag
 
 ## Tools
 
-One MCP server serves ReversePort's 67 recon, build, format, proof and porting tools; an agent sees 69 tools without
-the deep-analysis engine and 91 with it. [CrossCheck](docs/crosscheck.md) compares retained function evidence from independent providers without claiming semantic equivalence. See [the tool overview](docs/tool-overview.md) and [generated contracts](docs/reference/mcp-contracts.md#generated-catalog).
+One MCP server serves ReversePort's 68 recon, build, format, proof and porting tools; an agent sees 70 tools without
+the deep-analysis engine and 92 with it. [CrossCheck](docs/crosscheck.md) compares retained function evidence from independent providers without claiming semantic equivalence. See [the tool overview](docs/tool-overview.md) and [generated contracts](docs/reference/mcp-contracts.md#generated-catalog).
 
 ## How it compares
 

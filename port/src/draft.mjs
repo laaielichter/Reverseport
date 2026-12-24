@@ -631,6 +631,8 @@ function exCallName(name, args, e, ctx) {
   if (name === 'randi_range' && d === 'unity') return `Random.Range(${a[0]}, ${wrap(args[1], a[1])} + 1)`;
   if (name === 'queue_free' && d === 'unity') return 'Destroy(gameObject)';
   if (name === 'print' && d === 'unity' && args.length !== 1) return `Debug.Log(string.Concat(${list}))`;
+  // Mathf.InverseLerp stops at 0 and 1; inverse_lerp does not.
+  if (name === 'inverse_lerp' && d === 'unity' && args.length === 3) return `((${wrap(args[2], a[2])} - ${wrap(args[0], a[0])}) / (${wrap(args[1], a[1])} - ${wrap(args[0], a[0])}))`;
   if (d === 'unity' && (name === 'sign' || name === 'signf')) ctx.mark('Mathf.Sign(0) is 1 in Unity and 0 in Godot');
   if (d === 'unity' && (name === 'round' || name === 'roundf' || name === 'roundi')) ctx.mark('Mathf.Round rounds .5 to the even number in Unity, away from zero in Godot');
   const globals = d === 'unity' ? GLOBALS_UNITY : GLOBALS_GODOT;

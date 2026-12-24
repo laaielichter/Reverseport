@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { RPError, requireDir, walk, limit, statOrNull } from './util.mjs';
 import { stripComments } from './symbols.mjs';
 import { closest } from './agent.mjs';
+import { checkThree, detectThree, resolveThree, threeApi, threeRelease } from './threecheck.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'knowledge', 'apis');
 const cache = new Map();
@@ -235,8 +236,56 @@ function detectVersion(root) {
   return null;
 }
 
+const WEB = new Set(['.js', '.mjs', '.cjs', '.jsx', '.ts', '.mts', '.cts', '.tsx', '.vue', '.svelte', '.html']);
+const isThree = engine => /^\s*(?:three(?:js|\.js)?|r\d{3})\s*(?:@|$|\s)/i.test(String(engine ?? ''));
+
+/** Is this a three.js question? The engine says so, or the files do and nothing points at Godot. */
+async function wantsThree(target, content, engine) {
+  if (engine) return isThree(engine);
+  if (content) return /\bfrom\s*['"]three(?:\/|['"])|\bTHREE\.[A-Z]/.test(content);
+  const abs = path.resolve(target), st = await statOrNull(abs);
+  if (!st) return false;
+  if (st.isFile()) return WEB.has(path.extname(abs).toLowerCase());
+  return !fs.existsSync(path.join(abs, 'project.godot')) && !!detectThree(abs);
+}
+
+async function threeTool({ target, content, engine, max }) {
+  const files = [];
+  let start = null;
+  if (content) files.push({ rel: '(content)', text: content });
+  else {
+    const abs = path.resolve(target), st = await statOrNull(abs);
+    if (!st) throw new RPError('NOT_FOUND', `not found: ${abs}`);
+    start = st.isDirectory() ? abs : path.dirname(abs);
+    if (st.isDirectory()) { for (const f of (await walk(abs, { maxFiles: 20000 })).files) if (WEB.has(f.ext) && !/\.min\.js$/.test(f.rel)) files.push({ rel: f.rel, abs: f.abs }); } else files.push({ rel: path.basename(abs), abs });
+  }
+  const asked = threeRelease(engine), detected = asked === null && start ? detectThree(start) : null;
+  const { release, note } = resolveThree(asked ?? detected?.release);
+  const perFile = [], counts = {};
+  let total = 0, using = 0;
+  for (const f of files) {
+    const text = f.text ?? await fsp.readFile(f.abs, 'utf8').catch(() => null);
+    if (text === null || text.length > 4 * 1024 * 1024 || !/three|THREE/.test(text)) continue;
+    // The library itself, bundled into a build, is not code that uses it.
+    if (/\bREVISION\s*=\s*['"]\d+/.test(text) && text.length > 200_000) continue;
+    using += 1;
+    const findings = checkThree(text, release);
+    if (!findings.length) continue;
+    total += findings.length;
+    for (const x of findings) counts[x.kind] = (counts[x.kind] ?? 0) + 1;
+    perFile.push({ file: f.rel, findings: findings.slice(0, 60) });
+  }
+  perFile.sort((a, b) => b.findings.length - a.findings.length);
+  return {
+    engine: `three@r${release}`, versionSource: asked !== null ? 'argument' : detected?.release ? detected.from : `default (r${threeApi().latest}, the newest in the table)`, ...(note ? { note } : {}),
+    filesChecked: files.length, filesUsingThree: using, findings: total, byKind: counts, files: limit(perFile, max), passed: total === 0,
+    next: total ? 'Use the replacement of each finding, or a real name for unknown-*, then run re_apicheck again. A value whose class is not visible in the file is not checked: annotate it (mesh: THREE.Mesh) to check more. The nodes system (three/tsl, three/webgpu) is not covered.' : `Every checked name exists in three.js r${release}. Values of unknown class and three/tsl or three/webgpu are not covered.`,
+  };
+}
+
 export async function apicheckTool({ path: target, content, engine, limit: max = 300 } = {}) {
   if (!target && !content) throw new RPError('INVALID_ARGUMENT', 'Give path (file or folder) or content.');
+  if (await wantsThree(target, content, engine)) return threeTool({ target, content, engine, max });
   let root = null, files = [];
   if (content) files.push({ rel: '(content)', text: content, lang: /^\s*(?:using\s+Godot|namespace|public\s+(?:partial\s+)?class)/m.test(content) ? 'csharp' : /shader_type/.test(content) ? 'shader' : 'gdscript' });
   else {
@@ -255,7 +304,7 @@ export async function apicheckTool({ path: target, content, engine, limit: max =
     }
   }
   const eng = String(engine ?? 'godot').toLowerCase().replace(/^(\d)/, 'godot@$1');
-  if (!eng.startsWith('godot')) throw new RPError('INVALID_ARGUMENT', `re_apicheck knows Godot (${GODOT_VERSIONS.map(v => `godot@${v}`).join(', ')}) for now. Unity/Unreal: see port_verify leftovers and port_map.`);
+  if (!eng.startsWith('godot')) throw new RPError('INVALID_ARGUMENT', `re_apicheck knows Godot (${GODOT_VERSIONS.map(v => `godot@${v}`).join(', ')}) and three.js (three@r${threeApi().first} to three@r${threeApi().latest}). Unity/Unreal: see port_verify leftovers and port_map.`);
   const detected = !/\d/.test(eng) && root ? detectVersion(root) : null;
   const version = resolveVersion(eng.includes('@') || /\d/.test(eng) ? eng.replace(/^godot[@ -]?/, '') : detected?.version);
   const api = snapshot(version);
