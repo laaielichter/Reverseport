@@ -585,3 +585,143 @@ test('graph: PHP bare-class fallback does not capture a qualified vendor name', 
   assert.ok(!g.edges.some(e => e.from === 'app.php' && e.to === 'thing.php'), 'a qualified name never falls back to an unrelated local class');
   assert.ok(g.externals.some(e => e.name === 'Vendor\\Missing\\Thing'), 'the unresolved qualified name stays external');
 });
+
+async function pyProject(files) {
+  const fs = await import('node:fs/promises');
+  const {tempDir} = await import('./helpers.mjs');
+  const root = await tempDir();
+  try {
+    for (const [rel,content] of Object.entries(files)) {
+      await fs.mkdir(path.join(root,path.dirname(rel)),{recursive:true});
+      await fs.writeFile(path.join(root,rel),content);
+    }
+    return await scanProject({path:root});
+  } finally { await fs.rm(root,{recursive:true,force:true}); }
+}
+const pyIds = s => s.engines.filter(e => e.kind === 'project').map(e => e.id);
+test('scan names a Python game library from pyproject.toml with no requirements.txt', async () => {
+  const s = await pyProject({
+    'pyproject.toml': '[project]\nname = "game"\ndependencies = [\n  "pygame-ce>=2.5",\n]\n',
+    'main.py': 'print("hi")\n',
+  });
+  assert.ok(pyIds(s).includes('pygame'), `expected pygame engine, got ${pyIds(s)}`);
+});
+
+test('scan names each Python game library from an import', async () => {
+  const cases = [
+    ['arcade', 'import arcade\n', 'arcade'],
+    ['pyglet', 'import pyglet\n', 'pyglet'],
+    ['panda3d', 'import panda3d\n', 'panda3d'],
+    ['ursina', 'from ursina import *\n', 'ursina'],
+    ['pyxel', 'import pyxel\n', 'pyxel'],
+  ];
+  for (const [name, source, id] of cases) {
+    const s = await pyProject({ 'requirements.txt': '', 'main.py': source });
+    assert.ok(pyIds(s).includes(id), `${name}: expected ${id}, got ${pyIds(s)}`);
+  }
+});
+
+test('scan does not name a library from a longer package that starts with it', async () => {
+  const s = await pyProject({
+    'requirements.txt': 'ursinanetworking==1.0\narcade-tools==2.0\n',
+    'main.py': 'import ursinanetworking\n',
+  });
+  assert.ok(!pyIds(s).includes('ursina'), `ursina must not match ursinanetworking: ${pyIds(s)}`);
+  assert.ok(!pyIds(s).includes('arcade'), `arcade must not match arcade-tools: ${pyIds(s)}`);
+});
+
+test('scan still names Pygame from requirements.txt', async () => {
+  const s = await pyProject({ 'requirements.txt': 'pygame==2.5.2\n', 'main.py': 'print("hi")\n' });
+  assert.ok(pyIds(s).includes('pygame'), `got ${pyIds(s)}`);
+});
+
+test('scan names Pygame once when both pygame and pygame-ce are declared', async () => {
+  const s = await pyProject({
+    'requirements.txt': 'pygame==2.5.2\npygame-ce==2.5.2\n',
+    'main.py': 'print("hi")\n',
+  });
+  const names = s.engines.filter(e => e.name === 'Pygame');
+  assert.equal(names.length, 1, `expected exactly one Pygame engine, got ${names.length}`);
+});
+
+// Regression: only real dependency declarations count. A project *named* after a library, a
+// commented-out import, or a string that happens to mention one must name no engine.
+
+test('scan does not name a library from a project named after it in pyproject.toml', async () => {
+  const s = await pyProject({
+    'pyproject.toml': '[project]\nname = "arcade"\ndescription = "a pygame helper"\ndependencies = []\n',
+    'main.py': 'print("hi")\n',
+  });
+  assert.ok(!pyIds(s).includes('arcade'), `name field must not count: ${pyIds(s)}`);
+  assert.ok(!pyIds(s).includes('pygame'), `description must not count: ${pyIds(s)}`);
+});
+
+test('scan does not name a library from a comment in pyproject.toml', async () => {
+  const s = await pyProject({
+    'pyproject.toml': '[project]\nname = "game"\n# dependencies = ["arcade>=2.6"]\ndependencies = []\n',
+    'main.py': 'print("hi")\n',
+  });
+  assert.ok(!pyIds(s).includes('arcade'), `commented dependency must not count: ${pyIds(s)}`);
+});
+
+test('scan does not name a library from a commented import', async () => {
+  const s = await pyProject({
+    'requirements.txt': '',
+    'main.py': '# import pygame\n# from arcade import Window\nprint("hi")\n',
+  });
+  assert.ok(!pyIds(s).includes('pygame'), `commented import must not count: ${pyIds(s)}`);
+  assert.ok(!pyIds(s).includes('arcade'), `commented from-import must not count: ${pyIds(s)}`);
+});
+
+test('scan does not name a library from a comment in requirements.txt', async () => {
+  const s = await pyProject({
+    'requirements.txt': '# pygame==2.5.2\nrequests==2.31.0\n',
+    'main.py': 'print("hi")\n',
+  });
+  assert.ok(!pyIds(s).includes('pygame'), `commented requirement must not count: ${pyIds(s)}`);
+});
+
+test('scan keeps the import as evidence when nothing declares the dependency', async () => {
+  const s = await pyProject({
+    'requirements.txt': '',
+    'main.py': 'from ursina import Ursina\n',
+  });
+  const e = s.engines.find((x) => x.id === 'ursina');
+  assert.ok(e, `expected an ursina engine, got ${pyIds(s)}`);
+  assert.ok(e.evidence.some((v) => v.includes('ursina')), `evidence should name the import, got ${JSON.stringify(e.evidence)}`);
+});
+
+test('scan reads a multi-line dependencies array and optional groups', async () => {
+  const s = await pyProject({
+    'pyproject.toml': [
+      '[project]',
+      'name = "game"',
+      'dependencies = [',
+      '  "numpy>=1.26",',
+      '  "pyglet>=2.0",',
+      ']',
+      '',
+      '[project.optional-dependencies]',
+      'dev = ["pytest"]',
+      'art = ["pyxel"]',
+      '',
+    ].join('\n'),
+    'main.py': 'print("hi")\n',
+  });
+  assert.ok(pyIds(s).includes('pyglet'), `multi-line dependencies: ${pyIds(s)}`);
+  assert.ok(pyIds(s).includes('pyxel'), `optional group: ${pyIds(s)}`);
+});
+
+test('Python dependency declarations ignore inline comments and retain source paths and extras', async () => {
+  const fs = await import('node:fs/promises');
+  const { tempDir } = await import('./helpers.mjs');
+  const root = await tempDir();
+  await fs.writeFile(path.join(root, 'pyproject.toml'), '[project]\nname = "demo"\ndependencies = ["pygame[extra]>=2", # "arcade"\n "pyglet>=2"]\n');
+  await fs.writeFile(path.join(root, 'main.py'), 'import pyxel\n');
+  const result = await scanProject({ path: root });
+  const find = id => result.engines.find(e => e.id === id);
+  assert.ok(find('pygame').evidence.includes('pyproject.toml: pygame'));
+  assert.ok(find('pyglet').evidence.includes('pyproject.toml: pyglet'));
+  assert.ok(find('pyxel').evidence.includes('main.py: import pyxel'));
+  assert.equal(find('arcade'), undefined);
+});
