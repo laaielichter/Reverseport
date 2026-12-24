@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { build, buildBinary, parseBinary } from "plist";
 import { expect, it } from "vitest";
@@ -13,9 +13,12 @@ const scenarios = [
   "integer-collision",
   "integer-real-collision",
   "opaque-xml",
-  "supplemental-binary-table",
+  "binary-real",
 ] as const;
-const fixture = async (scenario: (typeof scenarios)[number]) => {
+const fixture = async (
+  scenario: (typeof scenarios)[number],
+  corruptOffsetTable = false,
+) => {
   const root = await createTestTempDirectory("rea-integer-ambiguity-");
   const fields =
     scenario === "integer-collision"
@@ -34,7 +37,7 @@ const fixture = async (scenario: (typeof scenarios)[number]) => {
     $top: { root: { CF$UID: 1 } },
   };
   let bytes: Buffer;
-  if (scenario === "supplemental-binary-table") {
+  if (scenario === "binary-real") {
     bytes = Buffer.from(
       buildBinary({
         ...source,
@@ -42,17 +45,19 @@ const fixture = async (scenario: (typeof scenarios)[number]) => {
         $objects: ["$null", { real: 9007199254740992 }],
       }),
     );
-    const trailer = bytes.length - 32;
-    // Add one unreachable offset entry backed by the first trailer byte. The
-    // locked primary decoder accepts it; supplemental pre-trailer capacity does not.
-    bytes.writeBigUInt64BE(
-      bytes.readBigUInt64BE(trailer + 8) + 1n,
-      trailer + 8,
-    );
-    const original = parseBinary(bytes);
-    expect(original).toMatchObject({
+    expect(parseBinary(bytes)).toMatchObject({
       $objects: ["$null", { real: 9007199254740992 }],
     });
+    if (corruptOffsetTable) {
+      const trailer = bytes.length - 32;
+      // An extra offset would consume the first byte of the trailer. The
+      // hardened decoder must reject it even if the offset is unreachable.
+      bytes.writeBigUInt64BE(
+        bytes.readBigUInt64BE(trailer + 8) + 1n,
+        trailer + 8,
+      );
+      expect(() => parseBinary(bytes)).toThrow(/bad trailer/iu);
+    }
   } else {
     let xml = build(source)
       .replace(
@@ -160,5 +165,42 @@ cliTest.for(scenarios)(
       scenario,
       item.digest,
     );
+  },
+);
+
+it("filesystem rejects a binary offset table that overlaps the trailer", async () => {
+  const item = await fixture("binary-real", true);
+  await expect(
+    inspectBundleKeyedArchive({
+      bundlePath: item.root,
+      targetSha256: item.digest,
+      parameters: { path: "archive.plist", limit: 100 },
+    }),
+  ).rejects.toThrow(/invalid binary plist: bad (?:offset|trailer)/iu);
+  expect(
+    createHash("sha256")
+      .update(await readFile(item.path))
+      .digest("hex"),
+  ).toBe(item.digest);
+});
+
+cliTest(
+  "built CLI rejects a binary offset table that overlaps the trailer",
+  async ({ cli }) => {
+    const item = await fixture("binary-real", true);
+    const output = await cli.run({
+      arguments: ["inspect-keyed-archive", item.path, "--json"],
+      environment: { REA_LOG_LEVEL: "silent", REA_ANALYSIS_PROVIDER: "auto" },
+    });
+    expect(output.exitCode).toBe(1);
+    expect(output.json).toMatchObject({
+      message:
+        "Artifact is invalid or has changed. Get a fresh copy and try again.",
+    });
+    expect(
+      createHash("sha256")
+        .update(await readFile(item.path))
+        .digest("hex"),
+    ).toBe(item.digest);
   },
 );

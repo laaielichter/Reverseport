@@ -399,7 +399,7 @@ it("keeps reachable date uncertainty when another object is malformed", () => {
   );
 });
 
-it("retains reachable date source facts when an unreachable offset is invalid", () => {
+it("retains scanned date facts but rejects an invalid unreachable offset", () => {
   const bytes = binaryWithReachableAndUnreachableDate();
   bytes[22] = 0xff;
   const metadata = scanBinaryPlistScalars(bytes);
@@ -407,11 +407,9 @@ it("retains reachable date source facts when an unreachable offset is invalid", 
 
   expect(metadata.dates).toHaveLength(1);
   expect(metadata.dates[0]?.secondsSince2001).toBe(0.1005);
-  if (!parsed.ok) throw parsed.error;
-  expect(parsed.value.value).toEqual([{ $plist_type: "date", iso8601: null }]);
-  expect(parsed.value.limitations).toContainEqual(
-    expect.stringMatching(/metadata.*could not.*observed.*precision/iu),
-  );
+  if (parsed.ok)
+    throw new Error("Expected invalid binary offset to be rejected");
+  expect(parsed.error.message).toMatch(/bad offset/iu);
 });
 
 it("does not rewrite shared bytes when a reachable date overlaps another object", () => {
