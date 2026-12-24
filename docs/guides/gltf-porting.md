@@ -20,33 +20,33 @@ An absent side means added or removed. Large facts include a SHA-256 digest and 
 
 ## Ten comparison sections
 
-| Section | What to review |
-| --- | --- |
-| hierarchy | Default scene, root membership, children, mesh and camera links |
-| pose | Local matrix or translation, rotation and scale with defaults |
-| geometry | Per-primitive topology, indices, named attributes and accessor descriptions |
-| materials | Primitive assignments, core metallic/roughness factors, alpha and culling |
-| textures | Core texture slots, UV set, sampler settings and image URI digests or view links |
-| rigs | Skin assignments, ordered joints, skeleton root and inverse bind accessor shape |
-| morphs | Primitive target attributes, target names and default weights |
-| clips | Channel destinations, interpolation, input/output shapes and time bounds |
-| cameras | Projection, field of view, aspect, magnification and clipping planes |
-| extensions | Changes to required and used extension sets |
+| Section    | What to review                                                                   |
+| ---------- | -------------------------------------------------------------------------------- |
+| hierarchy  | Default scene, root membership, children, mesh and camera links                  |
+| pose       | Local matrix or translation, rotation and scale with defaults                    |
+| geometry   | Per-primitive topology, indices, named attributes and accessor descriptions      |
+| materials  | Primitive assignments, core metallic/roughness factors, alpha and culling        |
+| textures   | Core texture slots, UV set, sampler settings and image URI digests or view links |
+| rigs       | Skin assignments, ordered joints, skeleton root and inverse bind accessor shape  |
+| morphs     | Primitive target attributes, target names and default weights                    |
+| clips      | Channel destinations, interpolation, input/output shapes and time bounds         |
+| cameras    | Projection, field of view, aspect, magnification and clipping planes             |
+| extensions | Changes to required and used extension sets                                      |
 
 ## Ten companion tools
 
-| Tool | Decision it supports |
-| --- | --- |
-| re_gltf_inventory | Locate resource IDs and review unnamed or duplicate identities |
-| re_gltf_links | Locate missing core references by owner and field |
-| re_gltf_closure | Follow dependencies from an ID, including shortest-path predecessor and distance |
-| re_gltf_impact | Follow reverse links to find consumers to retest |
-| re_gltf_orphans | Review resources unreachable from scenes and animations, never delete automatically |
-| port_gltf_budget | Check declared nodes, primitives, vertices, triangles, bufferBytes or channels |
-| port_gltf_support | Block missing required extensions and review optional fallbacks separately |
-| re_gltf_bindings | Locate duplicate or unresolved node/path bindings within a clip |
-| re_gltf_timing | Derive sampler durations from declared bounds and flag unavailable values |
-| re_gltf_layout | Check dense scalar/vector byte spans against declared views, including stride |
+| Tool              | Decision it supports                                                                |
+| ----------------- | ----------------------------------------------------------------------------------- |
+| re_gltf_inventory | Locate resource IDs and review unnamed or duplicate identities                      |
+| re_gltf_links     | Locate missing core references by owner and field                                   |
+| re_gltf_closure   | Follow dependencies from an ID, including shortest-path predecessor and distance    |
+| re_gltf_impact    | Follow reverse links to find consumers to retest                                    |
+| re_gltf_orphans   | Review resources unreachable from scenes and animations, never delete automatically |
+| port_gltf_budget  | Check declared nodes, primitives, vertices, triangles, bufferBytes or channels      |
+| port_gltf_support | Block missing required extensions and review optional fallbacks separately          |
+| re_gltf_bindings  | Locate duplicate or unresolved node/path bindings within a clip                     |
+| re_gltf_timing    | Derive sampler durations from declared bounds and flag unavailable values           |
+| re_gltf_layout    | Check dense scalar/vector byte spans against declared views, including stride       |
 
 ## Evidence and limits
 
@@ -70,10 +70,10 @@ or frame rate. Validate inputs separately and confirm results with engine captur
 ReversePort `re_scan` and `re_rules` were run on two public three-file samples. Keywords were used for
 navigation, followed by source review. No competitor implementation was bundled or executed.
 
-| Sample | What the reviewed code covers | Paired test in ReversePort |
-| --- | --- | --- |
-| [Khronos Validator](https://github.com/KhronosGroup/glTF-Validator) — ISSUES.md, lib/src/base/animation.dart and skin.dart | Within-file checks such as duplicate animation targets | Move a channel to a different existing node without creating a duplicate |
-| [glTF Transform](https://github.com/donmccurdy/glTF-Transform) — README.md, packages/functions/src/inspect.ts and resample.ts | Inspection includes channel counts and duration. Resampling changes keys | Change an interior timestamp while retaining count and declared range |
+| Sample                                                                                                                        | What the reviewed code covers                                            | Paired test in ReversePort                                               |
+| ----------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------ |
+| [Khronos Validator](https://github.com/KhronosGroup/glTF-Validator) — ISSUES.md, lib/src/base/animation.dart and skin.dart    | Within-file checks such as duplicate animation targets                   | Move a channel to a different existing node without creating a duplicate |
+| [glTF Transform](https://github.com/donmccurdy/glTF-Transform) — README.md, packages/functions/src/inspect.ts and resample.ts | Inspection includes channel counts and duration. Resampling changes keys | Change an interior timestamp while retaining count and declared range    |
 
 These cases measure selected changes across exports. They provide no overall ranking or speed comparison.
 The [glTF specification](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html) defines strides and
