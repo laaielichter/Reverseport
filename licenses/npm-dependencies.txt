@@ -3685,11 +3685,11 @@ playwright-core@1.64.1 | runtime | Apache-2.0
   Package: https://www.npmjs.com/package/playwright-core/v/1.64.1
   Archive: https://registry.npmjs.org/playwright-core/-/playwright-core-1.64.1.tgz
   Integrity: sha512-BC4s8y6SEVA6Q1rSxZTto8hI1KUI3xXlHGZgvGqP4IqPdI/a6FX9H29IDNz7vKo9l21b6LfYosScPL6M3xxyDQ==
-plist@5.0.0 | runtime | MIT
+plist@5.0.1 | runtime | MIT
   Lockfile path: node_modules/plist
-  Package: https://www.npmjs.com/package/plist/v/5.0.0
-  Archive: https://registry.npmjs.org/plist/-/plist-5.0.0.tgz
-  Integrity: sha512-20N+g1DvMm/DFRbsvER7tT4wDryq0WunK7VMkDaiJcKNapAnUMkTsAnacFYf8n420F4Hf6/hefgmJRkMb1M0fg==
+  Package: https://www.npmjs.com/package/plist/v/5.0.1
+  Archive: https://registry.npmjs.org/plist/-/plist-5.0.1.tgz
+  Integrity: sha512-glEmKqNrWpLJAf7VSUxAUTCQ1eh3R4lm6uOYyiSx/eLSlzh+X/Zw59cJCB5IXVTb7AAr3QKNHo1RF+ZK58MdtA==
 possible-typed-array-names@1.1.0 | runtime | MIT
   Lockfile path: node_modules/possible-typed-array-names
   Package: https://www.npmjs.com/package/possible-typed-array-names/v/1.1.0

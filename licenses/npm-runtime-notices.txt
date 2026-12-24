@@ -1,7 +1,7 @@
 REA third-party npm runtime copyright, license and NOTICE texts
 Collected from integrity-verified locked npm archives. Release-specific supplements and upstream notice gaps are identified in their entries.
 External engines are separately obtained; see THIRD_PARTY_NOTICES.md.
-Runtime dependency fingerprint (SHA-256): 9255093f0f56f643cd1f1a427cbd88b384af40bfec08ee3c0e6f8f4ab89cd7d9
+Runtime dependency fingerprint (SHA-256): 270cf83ac4009da488b50ac92c84c689d5dcb52e95729d84cd094b6864bc4052
 
 ===== @babel/helper-string-parser@8.0.6 =====
 Declared license: MIT
@@ -9614,10 +9614,10 @@ used by default, but certain options use it (e.g., the optional closure compiler
 flag will run closure compiler from third_party/).
 
 
-===== plist@5.0.0 =====
+===== plist@5.0.1 =====
 Declared license: MIT
-Archive: https://registry.npmjs.org/plist/-/plist-5.0.0.tgz
-Integrity: sha512-20N+g1DvMm/DFRbsvER7tT4wDryq0WunK7VMkDaiJcKNapAnUMkTsAnacFYf8n420F4Hf6/hefgmJRkMb1M0fg==
+Archive: https://registry.npmjs.org/plist/-/plist-5.0.1.tgz
+Integrity: sha512-glEmKqNrWpLJAf7VSUxAUTCQ1eh3R4lm6uOYyiSx/eLSlzh+X/Zw59cJCB5IXVTb7AAr3QKNHo1RF+ZK58MdtA==
 Scope: npm runtime dependency, including optional platform packages.
 
 --- package/LICENSE ---
