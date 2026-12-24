@@ -474,6 +474,8 @@ own MCP server, and both install from the ReversePort marketplace:
 Add the marketplace first with `/plugin marketplace add laaielichter/reverseport`. Other agents: see each project's
 README.
 
+[HalluciForge](https://github.com/laaielichter/HalluciForge) is a related MIT project in development for turning speculative ideas into testable hypotheses. A future optional workflow could combine its hypothesis generation with ReversePort's evidence and reconstruction; no runtime integration is currently claimed.
+
 ## Responsible use
 
 Only analyse or port software you own or are allowed to analyse. ReversePort is for interoperability, preservation,

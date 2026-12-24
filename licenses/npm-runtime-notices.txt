@@ -1,7 +1,7 @@
 REA third-party npm runtime copyright, license and NOTICE texts
 Collected from integrity-verified locked npm archives. Release-specific supplements and upstream notice gaps are identified in their entries.
 External engines are separately obtained; see THIRD_PARTY_NOTICES.md.
-Runtime dependency fingerprint (SHA-256): cb75c85dad8e9e236f07fff8668ccd606ef57b8b869af491893026338b4c6b57
+Runtime dependency fingerprint (SHA-256): 9255093f0f56f643cd1f1a427cbd88b384af40bfec08ee3c0e6f8f4ab89cd7d9
 
 ===== @babel/helper-string-parser@8.0.6 =====
 Declared license: MIT
@@ -10211,10 +10211,10 @@ MIT License, as follows:
     WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
-===== semver@7.8.5 =====
+===== semver@7.8.6 =====
 Declared license: ISC
-Archive: https://registry.npmjs.org/semver/-/semver-7.8.5.tgz
-Integrity: sha512-Y7/KDsb8LjooZpwaqGyulO6DQlksgCncchHGk+sZIY4SBvUocMBEFH5Ur1fI4dV+Jvl0w6cjvucaIi40puRioA==
+Archive: https://registry.npmjs.org/semver/-/semver-7.8.6.tgz
+Integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==
 Scope: npm runtime dependency, including optional platform packages.
 
 --- package/LICENSE ---
