@@ -1,5 +1,31 @@
 # Changelog
 
+## [1.40.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.39.0...reverseport-1.40.0) (2026-12-25)
+
+
+### Features
+
+* **cli:** print a command's own options for --help and -h ([#248](https://github.com/laaielichter/Reverseport/issues/248)) ([9c46064](https://github.com/laaielichter/Reverseport/commit/9c46064fee5b55d122d464459ce0fafaa5b27263))
+* **knowledge:** map Unity audio, animation, time, transform and resources to Unreal ([#249](https://github.com/laaielichter/Reverseport/issues/249)) ([1abc7be](https://github.com/laaielichter/Reverseport/commit/1abc7be29525dfe685910ddefe5aac7737dc182b))
+* **port:** integrate Python discovery, command help and scoped Unity hints ([#261](https://github.com/laaielichter/Reverseport/issues/261)) ([70e1101](https://github.com/laaielichter/Reverseport/commit/70e110122f312a56708b8df21f2f90928815d7fc))
+* **scan:** name Python game libraries from pyproject.toml and imports ([#227](https://github.com/laaielichter/Reverseport/issues/227)) ([fe0e945](https://github.com/laaielichter/Reverseport/commit/fe0e94590908ad139299ad69f86d052a42d65285))
+
+
+### Bug Fixes
+
+* **deps:** patch both Vite copies in place, no cross-major jump ([#255](https://github.com/laaielichter/Reverseport/issues/255)) ([41a3804](https://github.com/laaielichter/Reverseport/commit/41a38040907ec44842f3e52ccf95bba9e1608e0b))
+* **deps:** reconcile Vite, parse5, domutils and release-please updates ([#263](https://github.com/laaielichter/Reverseport/issues/263)) ([daaa2af](https://github.com/laaielichter/Reverseport/commit/daaa2afb29312bc19cc1bdd2cae5131856aa03c5))
+
+
+### Documentation
+
+* **site:** highlight the published ReversePort 1.39 release ([#269](https://github.com/laaielichter/Reverseport/issues/269)) ([a62054f](https://github.com/laaielichter/Reverseport/commit/a62054f6ccd12f6114e435b6532505c9005dedb5))
+
+
+### Continuous Integration
+
+* keep release proposals correct and restart jobs that never got a runner ([#270](https://github.com/laaielichter/Reverseport/issues/270)) ([c3137e1](https://github.com/laaielichter/Reverseport/commit/c3137e1ba452258def2cf5ca23b8daec5a9e0a95))
+
 ## [1.39.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.38.0...reverseport-1.39.0) (2026-12-25)
 
 
