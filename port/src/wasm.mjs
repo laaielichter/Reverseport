@@ -18,6 +18,8 @@ class Bad extends Error {
 
 const hex2 = n => n.toString(16).toUpperCase().padStart(2, '0');
 const utf8 = new TextDecoder('utf-8', { fatal: false });
+// A leading U+FEFF is part of an import or export name.
+const interfaceUtf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const utf8Strict = new TextDecoder('utf-8', { fatal: true });
 
 class Reader {
@@ -89,12 +91,13 @@ class Reader {
     return out;
   }
   /** A name is a vec(byte) holding UTF-8. */
-  name() { return utf8.decode(this.bytes(this.u32())); }
+  name() { return (this.interfaceOnly ? interfaceUtf8 : utf8).decode(this.bytes(this.u32())); }
   /** A vec count; every item needs at least `minBytes`, so a count beyond the data left is a lie. */
   count(minBytes = 1) {
     const at = this.pos;
     const n = this.u32();
     if (n * minBytes > this.left) throw new Bad(`count ${n} does not fit the ${this.left} bytes left`, at);
+    if (this.interfaceOnly && n > 100000) throw new RPError('TOO_LARGE', 'Split this module into smaller interfaces.');
     return n;
   }
 }
@@ -293,7 +296,7 @@ function limits(r) {
 }
 function tableType(r) { const elem = valType(r); return { elem, ...limits(r) }; }
 
-function readModule(buf) {
+function readModule(buf, interfaceOnly = false) {
   if (buf.length < 8 || buf.readUInt32LE(0) !== 0x6d736100) throw new RPError('BAD_FORMAT', 'Not a WebAssembly binary: the file does not start with "\\0asm". For .wat text or other binaries use re_probe or re_binary.');
   const version = buf.readUInt32LE(4);
   if (version !== 1) throw new RPError('BAD_FORMAT', `WebAssembly version field is 0x${version.toString(16)}; this tool reads core modules (version 1) only, not components or other layers.`);
@@ -312,16 +315,31 @@ function readModule(buf) {
     let end = start + size;
     if (end > buf.length) { mod.warnings.push(`section ${SECTION_NAMES[id] ?? id} at offset ${headAt} claims ${size} bytes but only ${buf.length - start} are left (file truncated)`); end = buf.length; }
     const r = new Reader(buf, start, end);
+    r.interfaceOnly = interfaceOnly;
     const section = { id, name: SECTION_NAMES[id] ?? `unknown(${id})`, offset: start, size: end - start };
     mod.sections.push(section);
-    try { readSection(mod, id, r, section); } catch (e) {
+    try {
+      if (!interfaceOnly || (id >= 1 && id <= 8) || id === 13) {
+        readSection(mod, id, r, section);
+        if (interfaceOnly && r.left) throw new Bad('unsupported interface encoding', r.pos);
+      }
+    } catch (e) {
       if (!(e instanceof Bad)) throw e;
       mod.warnings.push(`${section.name} section: ${e.message}`);
     }
     top.pos = end;
     if (mod.sections.length > 100000) { mod.warnings.push('more than 100000 sections; stopped'); break; }
   }
-  if (mod.funcTypes.length !== mod.bodies.length) mod.warnings.push(`function section declares ${mod.funcTypes.length} functions but the code section holds ${mod.bodies.length} bodies`);
+  if (!interfaceOnly && mod.funcTypes.length !== mod.bodies.length) mod.warnings.push(`function section declares ${mod.funcTypes.length} functions but the code section holds ${mod.bodies.length} bodies`);
+  return mod;
+}
+
+// Validate bytes without instantiating the module or invoking its start function.
+// The local linker needs complete interfaces. re_wasm keeps its partial recovery.
+export function readWasmInterface(buf) {
+  if (!WebAssembly.validate(buf)) throw new RPError('BAD_FORMAT', 'Invalid core module or unsupported by this Node runtime.');
+  const mod = readModule(buf, true);
+  if (mod.warnings.length) throw new RPError('BAD_FORMAT', 'Incomplete interface: ' + mod.warnings[0]);
   return mod;
 }
 
@@ -444,7 +462,14 @@ function readSection(mod, id, r, section) {
       return;
     }
     case 12: mod.dataCount = r.u32(); return;
-    case 13: mod.tags = r.count(2); return;
+    case 13: {
+      mod.tags = r.count(2);
+      if (r.interfaceOnly) {
+        mod.tagTypes = [];
+        for (let i = 0; i < mod.tags; i++) { r.u8(); mod.tagTypes.push(r.u32()); }
+      }
+      return;
+    }
     default: mod.warnings.push(`unknown section id ${id} at offset ${section.offset} skipped`);
   }
 }

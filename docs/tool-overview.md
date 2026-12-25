@@ -27,8 +27,8 @@ One MCP server (`reverseport mcp`) serves every tool:
 | `re_case`                                                                                                                  | proof case: evidence, claims, unknowns, decisions, tests                                                                                                                                                                                        |
 | `share_feedback`                                                                                                           | optional note for the maintainers; it stays on your computer until you share it                                                                                                                                                                 |
 
-The table shows the main tools; `re_discover` finds the rest. ReversePort has 68 tools of its own. With
-`set_tool_profile` and `run_batch` an agent sees 70 without the deep-analysis engine and 92 with it in the standard
+The table shows the main tools; `re_discover` finds the rest. ReversePort has 101 tools of its own. With
+`set_tool_profile` and `run_batch` an agent sees 103 without the deep-analysis engine and 125 with it in the standard
 profile; the [profile table](connect-any-agent.md) has the numbers for every profile.
 
 Every result passes the [injection shield](injection-shield.md): text in the target that reads like instructions to

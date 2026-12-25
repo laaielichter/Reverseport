@@ -231,3 +231,80 @@ Glue parsing accepts Node-supported WASM source-phase imports, including
 `await import.source("./module.wasm")`. Their string literals retain the same
 coordinates and local candidate associations as ordinary import literals; these
 are static source observations, without module instantiation or execution.
+
+## Check a bundle before loading
+
+A module may validate by itself and still request a memory that another module
+cannot supply. Use the local tools below to check the relationship. They use
+the built-in core reader and Node's validation support. They do not start WABT,
+instantiate supplied modules or execute their start functions. The result is a
+local report with file paths, SHA-256 digests and byte offsets. Use the separate
+Evidence workflow above for retained evidence IDs and same-role comparisons.
+
+Give each local file the namespace that consumers import. Only explicit file
+arguments are opened. An absent provider is external and may be supplied by the
+host. A missing export on a supplied provider is a mismatch.
+
+```sh
+node bin/reverseport.mjs port_wasm_link --args '{"modules":[{"name":"app","file":"app.wasm"},{"name":"env","file":"library.wasm"}]}'
+node bin/reverseport.mjs port_wasm_replace --args '{"modules":[{"name":"app","file":"app.wasm"},{"name":"env","file":"library.wasm"}],"name":"env","candidate":"next.wasm"}'
+```
+
+For example, build the three modules below separately with your own WAT compiler.
+The first requests one to four pages, the second offers two with no declared
+maximum and the third offers two to three pages.
+
+```wat
+(module (import "env" "memory" (memory 1 4)))
+(module (memory (export "memory") 2))
+(module (memory (export "memory") 2 3))
+```
+
+All three validated individually with WABT 1.0.39 in the example check.
+ReversePort reported `maximum` for the first pair and one fixed binding after
+the proposed swap. The provider minimum must meet or exceed the request and a
+requested maximum requires a provider maximum no greater than that limit.
+
+The linker checks exact names, kind, ordered parameter and result types, tag
+payloads, memory and table limits, address width, shared memory, table element
+types, global type and mutability. Repeated imports keep their own offsets.
+Counts describe declared edges only. Startup cycles, host adapters, growth,
+data initialization, runtime behavior and application ABI conventions can
+still affect the outcome.
+
+### Plan and verify a change
+
+In compact MCP use `re_discover` with `{"query":"wasm","limit":50}`. Pass
+the same `modules` array to each tool. Include a returned `sha256` with each
+name and file to reject changed inputs. For pages, follow `nextOffset` as
+`offset` until null. Keep inputs pinned throughout.
+
+- `port_wasm_order` separates independent layers, cycles and blocked dependents.
+- `re_wasm_impact` finds shortest consumer paths from a module `name`.
+- `port_wasm_slice` computes the static dependency set and byte cost for a root `name`.
+- `re_wasm_demand` intersects requirements for one typed host export per name.
+- `port_wasm_budget` checks `limits` for fileBytes, memoryPages, tableEntries and imports. Initial pages count local definitions once, excluding host allocations.
+- `port_wasm_types` returns TypeScript declarations for a module `name`. Concatenate pages for the same module. Review unknown tags and vector signatures.
+- `re_wasm_js` highlights BigInt, vectors, multi-value results and other JS boundary concerns.
+- `port_wasm_replace` previews changes for direct consumers of `name`, including new gaps and cycles. Pin the candidate with `candidateHash`.
+- `re_wasm_origin` follows a module `name` and export `field` through re-exports.
+- `port_wasm_suggest` finds compatible types for missing export names. Names alone cannot prove equivalent behavior. At most five suggestions per occurrence are displayed.
+
+The maximum is 32 named modules, 32 MiB each and 64 MiB total including the
+optional replacement. Use nonempty module names up to 128 UTF-16 units. Interface
+names are limited to 512 units, signatures to 128 values, interface vectors to
+100,000 entries and total import and export occurrences to 20,000. Unknown
+encodings, unsupported runtime features, GC types and components stop analysis.
+Use `re_wasm` for a partial inspection when a complete contract is unavailable.
+
+### Comparison scope
+
+The design review used ReversePort scans and manual source inspection of
+[WABT](https://github.com/WebAssembly/wabt) (objdump and validate),
+[wasm-tools](https://github.com/bytecodealliance/wasm-tools) (dump and validate)
+and [Binaryen](https://github.com/WebAssembly/binaryen) (wasm-opt and
+wasm-metadce), plus their READMEs. The tools address inspection, single-file
+validation, optimization and reachability. This workflow checks declared
+consumer requirements against proposed providers. The reviewed sample does
+not establish overall superiority or speed. See the [core matching rules](https://webassembly.github.io/spec/core/valid/matching.html)
+and [JS interface](https://www.w3.org/TR/wasm-js-api-2/).

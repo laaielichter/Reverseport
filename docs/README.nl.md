@@ -83,7 +83,7 @@ Voor een lange port: [laat een agent in stappen werken](agent-porting.md) (Engel
 
 ## Tools en skills
 
-ReversePort heeft 68 eigen tools. Een agent ziet er 70, of 92 met de engine voor diepe analyse. Negen skills leren de
+ReversePort heeft 101 eigen tools. Een agent ziet er 103, of 125 met de engine voor diepe analyse. Negen skills leren de
 agent welke tool de volgende is. [Alle tools](tool-overview.md) · [Skills](agent-skills.md) ·
 [Commandoregel](getting-started/cli.md) (Engels) ·
 [Changelog](https://github.com/laaielichter/reverseport/blob/main/CHANGELOG.md)
