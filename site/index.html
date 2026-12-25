@@ -297,6 +297,14 @@ body.demo-only .demo-stage .term-body { min-height: 0; height: 676px; }
       <p class="intro">Every change is in the <a href="https://github.com/laaielichter/reverseport/blob/main/CHANGELOG.md">changelog</a>.</p>
       <div class="news">
         <div>
+          <h3>Check ported assets and interfaces</h3>
+          <p class="tag"><a href="https://github.com/laaielichter/Reverseport/releases/tag/reverseport-1.39.0">1.39 · release notes</a></p>
+          <ul>
+            <li>Compare glTF exports, check WebAssembly linking and localized labels, and set separate screenshot budgets for named critical regions.</li>
+            <li>These checks flag differences; they do not prove rendered equivalence, translation quality or runtime behavior.</li>
+          </ul>
+        </div>
+        <div>
           <h3>Same results after a port</h3>
           <p class="tag">1.38</p>
           <ul>
@@ -318,13 +326,6 @@ body.demo-only .demo-stage .term-body { min-height: 0; height: 676px; }
           <ul>
             <li>Zig, Dart and Nim imports and symbols, Rust and Go game libraries, and older RPG Maker projects.</li>
             <li>These readers use patterns, not compilers. <a href="https://github.com/laaielichter/reverseport/blob/main/docs/capabilities.md#source-discovery-without-a-compiler">Details and limits.</a></li>
-          </ul>
-        </div>
-        <div>
-          <h3>What a build holds</h3>
-          <p class="tag">1.29</p>
-          <ul>
-            <li>Source maps, WebAssembly, SQLite, protobuf, Python and Lua bytecode, endpoints, keys and third-party libraries. <a href="#formats">What each reader gives you.</a></li>
           </ul>
         </div>
       </div>
