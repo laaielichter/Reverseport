@@ -8,7 +8,7 @@
     {
       "sha": "086bda3917d60e0ace5b2ff1a5a7cd68ec822940",
       "subject": "feat(recon): discover Zig, Rust, Go, Dart, Nim and legacy RPG Maker projects (#231)",
-      "body": "feat(recon): discover Zig, Rust, Go, Dart, Nim and legacy RPG Maker projects (#231)\n\nCo-authored-by: Roel Veld <rosinusroelveld@gmail.com>",
+      "body": "feat(recon): discover Zig, Rust, Go, Dart, Nim and legacy RPG Maker projects (#231)\n\nCo-authored-by: laaielichter <laaielichter@users.noreply.github.com>",
       "parents": ["a2b78e0e9aaff380e4bacb1b3e622a84c9bd43a7"],
       "authors": [
         {
@@ -20,8 +20,8 @@
           }
         },
         {
-          "name": "Roel Veld",
-          "email": "rosinusroelveld@gmail.com",
+          "name": "laaielichter",
+          "email": "laaielichter@users.noreply.github.com",
           "user": null
         }
       ],
@@ -30,7 +30,7 @@
     {
       "sha": "212ac6f00f153a70775e607e6827df070c5ea7c8",
       "subject": "docs: describe source discovery and legacy game detection (#232)",
-      "body": "docs: describe source discovery and legacy game detection (#232)\n\nCo-authored-by: Roel Veld <rosinusroelveld@gmail.com>",
+      "body": "docs: describe source discovery and legacy game detection (#232)\n\nCo-authored-by: laaielichter <laaielichter@users.noreply.github.com>",
       "parents": ["086bda3917d60e0ace5b2ff1a5a7cd68ec822940"],
       "authors": [
         {
@@ -42,8 +42,8 @@
           }
         },
         {
-          "name": "Roel Veld",
-          "email": "rosinusroelveld@gmail.com",
+          "name": "laaielichter",
+          "email": "laaielichter@users.noreply.github.com",
           "user": null
         }
       ],
@@ -52,7 +52,7 @@
     {
       "sha": "a486e74467a70030cf578166019115fd6470e71f",
       "subject": "test(mcp): give the session workflow time on macOS CI (#233)",
-      "body": "test(mcp): give the session workflow time on macOS CI (#233)\n\nCo-authored-by: Roel Veld <rosinusroelveld@gmail.com>",
+      "body": "test(mcp): give the session workflow time on macOS CI (#233)\n\nCo-authored-by: laaielichter <laaielichter@users.noreply.github.com>",
       "parents": ["212ac6f00f153a70775e607e6827df070c5ea7c8"],
       "authors": [
         {
@@ -64,8 +64,8 @@
           }
         },
         {
-          "name": "Roel Veld",
-          "email": "rosinusroelveld@gmail.com",
+          "name": "laaielichter",
+          "email": "laaielichter@users.noreply.github.com",
           "user": null
         }
       ],
@@ -74,7 +74,7 @@
     {
       "sha": "c0d632be8917634ab030755c28cca89be906acb0",
       "subject": "chore(main): release reverseport 1.35.0 (#230)",
-      "body": "chore(main): release reverseport 1.35.0 (#230)\n\nCo-authored-by: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>\nCo-authored-by: Roel Veld <rosinusroelveld@gmail.com>",
+      "body": "chore(main): release reverseport 1.35.0 (#230)\n\nCo-authored-by: github-actions[bot] <41898282+github-actions[bot]@users.noreply.github.com>\nCo-authored-by: laaielichter <laaielichter@users.noreply.github.com>",
       "parents": ["a486e74467a70030cf578166019115fd6470e71f"],
       "authors": [
         {
@@ -86,8 +86,8 @@
           }
         },
         {
-          "name": "Roel Veld",
-          "email": "rosinusroelveld@gmail.com",
+          "name": "laaielichter",
+          "email": "laaielichter@users.noreply.github.com",
           "user": null
         }
       ],
@@ -96,7 +96,7 @@
     {
       "sha": "b83924f5aaff2465c20f0a7439e5f900b3d13689",
       "subject": "fix(release): validate version markers and restore published baseline (#234)",
-      "body": "fix(release): validate version markers and restore published baseline (#234)\n\nCo-authored-by: Roel Veld <rosinusroelveld@gmail.com>",
+      "body": "fix(release): validate version markers and restore published baseline (#234)\n\nCo-authored-by: laaielichter <laaielichter@users.noreply.github.com>",
       "parents": ["c0d632be8917634ab030755c28cca89be906acb0"],
       "authors": [
         {
@@ -108,8 +108,8 @@
           }
         },
         {
-          "name": "Roel Veld",
-          "email": "rosinusroelveld@gmail.com",
+          "name": "laaielichter",
+          "email": "laaielichter@users.noreply.github.com",
           "user": null
         }
       ],

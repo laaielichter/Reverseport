@@ -25,7 +25,7 @@
     {
       "sha": "1c777d2eff4b1d79bd1181bf60b72557bc7c2b1d",
       "subject": "feat: add agent reconstruction and discovery tools (#237)",
-      "body": "feat: add agent reconstruction and discovery tools (#237)\n\nCo-authored-by: Roel Veld <rosinusroelveld@gmail.com>",
+      "body": "feat: add agent reconstruction and discovery tools (#237)\n\nCo-authored-by: laaielichter <laaielichter@users.noreply.github.com>",
       "parents": ["1d6a494af22de1445908c0ebac0242a4f20f130e"],
       "pullRequests": [237],
       "authors": [
@@ -38,7 +38,7 @@
           }
         },
         {
-          "name": "Roel Veld",
+          "name": "laaielichter",
           "email": "",
           "user": null
         }
