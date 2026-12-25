@@ -56,6 +56,8 @@ port_status {planId, view:"impact", unit}       → downstream units to recheck 
 ```
 
 Refresh views after writes and coordinate agents before taking tasks. Serialize writes to one plan.
+`port_unit` lists `traps`: lines that compile in the target and give other results. Apply the `use` of each one while
+porting, and prove functions with real arithmetic with `port_equiv {action:"inputs"}` and `{action:"compare"}`.
 For runtime checks use `port_trace {action:"compare", a, b, rules:[{property:"hp",mode:"step",tolerance:0}], maxLag:3}`.
 Inspect missing samples and failure windows first. Lag suggests a timing difference, never a corrected pass.
 

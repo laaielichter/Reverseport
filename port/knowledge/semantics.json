@@ -1,0 +1,440 @@
+{
+ "about": "Operations that look the same in two languages or engines and give another result. behaviour holds one word per dialect; two dialects that differ there are a trap. javascript, python and cpp entries are run by port/test/equiv.test.mjs (three.js entries were checked against three 0.188.0). The Godot, Unity and C# entries come from the documentation in source and are not run here.",
+ "traps": [
+  {
+   "id": "int-division",
+   "title": "Division of two integers",
+   "level": "high",
+   "behaviour": {
+    "gdscript": "drops the fraction",
+    "godot-csharp": "drops the fraction",
+    "unity": "drops the fraction",
+    "cpp": "drops the fraction",
+    "javascript": "keeps the fraction",
+    "python": "keeps the fraction"
+   },
+   "fix": {
+    "javascript": "Math.trunc(a / b)",
+    "python": "int(a / b), not a // b: // rounds down for negative numbers",
+    "gdscript": "float(a) / b",
+    "godot-csharp": "(float)a / b",
+    "unity": "(float)a / b",
+    "cpp": "static_cast<float>(a) / b"
+   },
+   "source": [
+    "https://docs.godotengine.org/en/stable/tutorials/scripting/gdscript/gdscript_basics.html"
+   ]
+  },
+  {
+   "id": "floor-division",
+   "title": "Python's // with a negative number",
+   "level": "high",
+   "behaviour": {
+    "python": "rounds down",
+    "gdscript": "drops the fraction",
+    "godot-csharp": "drops the fraction",
+    "unity": "drops the fraction",
+    "cpp": "drops the fraction",
+    "javascript": "has no whole-number division"
+   },
+   "fix": {
+    "javascript": "Math.floor(a / b)",
+    "gdscript": "floori(float(a) / b)",
+    "godot-csharp": "Mathf.FloorToInt((float)a / b)",
+    "unity": "Mathf.FloorToInt((float)a / b)",
+    "cpp": "std::floor(static_cast<double>(a) / b)"
+   },
+   "source": [
+    "https://docs.python.org/3/reference/expressions.html"
+   ]
+  },
+  {
+   "id": "modulo-sign",
+   "title": "Remainder of a negative number",
+   "level": "high",
+   "behaviour": {
+    "gdscript": "takes the sign of the left side",
+    "godot-csharp": "takes the sign of the left side",
+    "unity": "takes the sign of the left side",
+    "cpp": "takes the sign of the left side",
+    "javascript": "takes the sign of the left side",
+    "python": "takes the sign of the right side"
+   },
+   "fix": {
+    "python": "math.fmod(a, b), or int(math.fmod(a, b)) for integers",
+    "gdscript": "posmod(a, b) or fposmod(a, b)",
+    "godot-csharp": "Mathf.PosMod(a, b)",
+    "unity": "((a % b) + b) % b",
+    "javascript": "((a % b) + b) % b",
+    "cpp": "((a % b) + b) % b"
+   },
+   "source": [
+    "https://docs.godotengine.org/en/stable/classes/class_@globalscope.html"
+   ]
+  },
+  {
+   "id": "round-half",
+   "title": "Rounding a number that ends in .5",
+   "level": "high",
+   "behaviour": {
+    "gdscript": "away from zero",
+    "cpp": "away from zero",
+    "godot-csharp": "to the nearest even number",
+    "unity": "to the nearest even number",
+    "python": "to the nearest even number",
+    "javascript": "up"
+   },
+   "fix": {
+    "godot-csharp": {
+     "away from zero": "(float)System.Math.Round(x, System.MidpointRounding.AwayFromZero)",
+     "up": "Mathf.Floor(x + 0.5f)"
+    },
+    "unity": {
+     "away from zero": "(float)System.Math.Round(x, System.MidpointRounding.AwayFromZero)",
+     "up": "Mathf.Floor(x + 0.5f)"
+    },
+    "javascript": {
+     "away from zero": "Math.sign(x) * Math.round(Math.abs(x))",
+     "to the nearest even number": "Math.abs(x % 1) === 0.5 ? 2 * Math.round(x / 2) : Math.round(x)"
+    },
+    "python": {
+     "away from zero": "math.copysign(math.floor(abs(x) + 0.5), x)",
+     "up": "math.floor(x + 0.5)"
+    },
+    "gdscript": {
+     "to the nearest even number": "2.0 * round(x / 2.0) if is_equal_approx(fposmod(x, 1.0), 0.5) else round(x)",
+     "up": "floor(x + 0.5)"
+    },
+    "cpp": {
+     "to the nearest even number": "std::nearbyint(x)",
+     "up": "std::floor(x + 0.5)"
+    }
+   },
+   "source": [
+    "https://docs.unity3d.com/ScriptReference/Mathf.Round.html",
+    "https://learn.microsoft.com/dotnet/api/system.math.round"
+   ]
+  },
+  {
+   "id": "sign-of-zero",
+   "title": "Sign of zero",
+   "level": "high",
+   "behaviour": {
+    "gdscript": "0",
+    "godot-csharp": "0",
+    "javascript": "0",
+    "unity": "1"
+   },
+   "fix": {
+    "unity": "System.Math.Sign(x)",
+    "gdscript": "1.0 if x >= 0.0 else -1.0",
+    "godot-csharp": "x >= 0 ? 1 : -1",
+    "javascript": "x >= 0 ? 1 : -1"
+   },
+   "source": [
+    "https://docs.unity3d.com/ScriptReference/Mathf.Sign.html"
+   ]
+  },
+  {
+   "id": "lerp-range",
+   "title": "Interpolating past the ends",
+   "level": "high",
+   "behaviour": {
+    "gdscript": "goes past the ends",
+    "godot-csharp": "goes past the ends",
+    "javascript": "goes past the ends",
+    "unity": "stops at the ends"
+   },
+   "fix": {
+    "unity": "Mathf.LerpUnclamped(a, b, t)",
+    "gdscript": "lerp(a, b, clamp(t, 0.0, 1.0))",
+    "godot-csharp": "Mathf.Lerp(a, b, Mathf.Clamp(t, 0f, 1f))",
+    "javascript": "MathUtils.lerp(a, b, MathUtils.clamp(t, 0, 1))"
+   },
+   "source": [
+    "https://docs.unity3d.com/ScriptReference/Mathf.Lerp.html"
+   ]
+  },
+  {
+   "id": "inverse-lerp-range",
+   "title": "Inverse interpolation outside the range",
+   "level": "high",
+   "behaviour": {
+    "gdscript": "goes below 0 and above 1",
+    "godot-csharp": "goes below 0 and above 1",
+    "javascript": "goes below 0 and above 1",
+    "unity": "stays between 0 and 1"
+   },
+   "fix": {
+    "unity": "(x - a) / (b - a)",
+    "gdscript": "clamp(inverse_lerp(a, b, x), 0.0, 1.0)",
+    "godot-csharp": "Mathf.Clamp(Mathf.InverseLerp(a, b, x), 0f, 1f)",
+    "javascript": "MathUtils.clamp(MathUtils.inverseLerp(a, b, x), 0, 1)"
+   },
+   "source": [
+    "https://docs.unity3d.com/ScriptReference/Mathf.InverseLerp.html"
+   ]
+  },
+  {
+   "id": "smoothstep-arguments",
+   "title": "Arguments of smoothstep",
+   "level": "high",
+   "behaviour": {
+    "gdscript": "(from, to, x): x lies between from and to, result 0 to 1",
+    "godot-csharp": "(from, to, x): x lies between from and to, result 0 to 1",
+    "unity": "(a, b, t): t lies between 0 and 1, result a to b",
+    "javascript": "(x, min, max): x comes first, result 0 to 1"
+   },
+   "fix": {
+    "unity": "Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(from, to, x))",
+    "javascript": "MathUtils.smoothstep(x, from, to)",
+    "gdscript": "lerp(a, b, smoothstep(0.0, 1.0, t)) for Unity code",
+    "godot-csharp": "Mathf.Lerp(a, b, Mathf.SmoothStep(0f, 1f, t)) for Unity code"
+   },
+   "source": [
+    "https://docs.unity3d.com/ScriptReference/Mathf.SmoothStep.html",
+    "https://docs.godotengine.org/en/stable/classes/class_@globalscope.html"
+   ]
+  },
+  {
+   "id": "random-int-end",
+   "title": "Last value of a random whole number",
+   "level": "high",
+   "behaviour": {
+    "gdscript": "included",
+    "godot-csharp": "included",
+    "python": "included",
+    "javascript": "included",
+    "unity": "left out"
+   },
+   "fix": {
+    "unity": "Random.Range(min, max + 1)",
+    "gdscript": "randi_range(min, max - 1)",
+    "godot-csharp": "GD.RandRange(min, max - 1)",
+    "python": "random.randint(a, b - 1)",
+    "javascript": "MathUtils.randInt(min, max - 1)"
+   },
+   "source": [
+    "https://docs.unity3d.com/ScriptReference/Random.Range.html"
+   ]
+  },
+  {
+   "id": "integer-size",
+   "title": "Large whole numbers",
+   "level": "high",
+   "behaviour": {
+    "gdscript": "64 bits",
+    "godot-csharp": "32 bits for int",
+    "unity": "32 bits for int",
+    "cpp": "32 bits for int",
+    "javascript": "exact to 2^53, 32 bits after <<, | and &",
+    "python": "no limit"
+   },
+   "fix": {
+    "godot-csharp": "use long",
+    "unity": "use long",
+    "cpp": "use int64_t",
+    "javascript": "use BigInt, or Math.imul for a 32-bit product",
+    "python": "mask the result, for example & 0xFFFFFFFF",
+    "gdscript": "wrap to 32 bits yourself where the source relied on overflow"
+   },
+   "source": [
+    "https://docs.godotengine.org/en/stable/classes/class_int.html"
+   ]
+  },
+  {
+   "id": "empty-container",
+   "title": "An empty list or dictionary as a condition",
+   "level": "high",
+   "behaviour": {
+    "gdscript": "counts as false",
+    "python": "counts as false",
+    "javascript": "counts as true"
+   },
+   "fix": {
+    "javascript": "list.length > 0, or Object.keys(dict).length > 0",
+    "gdscript": "test for null instead of emptiness",
+    "python": "test for None instead of emptiness"
+   },
+   "source": [
+    "https://docs.godotengine.org/en/stable/classes/class_array.html"
+   ]
+  },
+  {
+   "id": "container-equality",
+   "title": "Comparing two lists or dictionaries with ==",
+   "level": "high",
+   "behaviour": {
+    "gdscript": "compares the contents",
+    "python": "compares the contents",
+    "cpp": "compares the contents",
+    "javascript": "compares the identity",
+    "godot-csharp": "compares the identity",
+    "unity": "compares the identity"
+   },
+   "fix": {
+    "javascript": "compare length and every item",
+    "godot-csharp": "Enumerable.SequenceEqual(a, b)",
+    "unity": "Enumerable.SequenceEqual(a, b)",
+    "gdscript": "is_same(a, b)",
+    "python": "a is b",
+    "cpp": "compare the addresses"
+   },
+   "source": [
+    "https://docs.godotengine.org/en/stable/classes/class_array.html"
+   ]
+  },
+  {
+   "id": "vector-alias",
+   "title": "Putting a vector in a variable",
+   "level": "high",
+   "behaviour": {
+    "gdscript": "makes a copy",
+    "godot-csharp": "makes a copy",
+    "unity": "makes a copy",
+    "cpp": "makes a copy",
+    "javascript": "points at the same object"
+   },
+   "fix": {
+    "javascript": "const p = mesh.position.clone()",
+    "gdscript": "write the changed value back",
+    "godot-csharp": "write the changed value back",
+    "unity": "write the changed value back",
+    "cpp": "write the changed value back, or take a reference"
+   },
+   "source": [
+    "https://docs.godotengine.org/en/stable/classes/class_vector3.html"
+   ]
+  },
+  {
+   "id": "or-returns",
+   "title": "Value of a or b",
+   "level": "high",
+   "behaviour": {
+    "javascript": "one of the two values",
+    "python": "one of the two values",
+    "gdscript": "true or false",
+    "godot-csharp": "true or false",
+    "unity": "true or false",
+    "cpp": "true or false"
+   },
+   "fix": {
+    "gdscript": "a if a else b",
+    "godot-csharp": "a ?? b, or a test and ?:",
+    "unity": "a test and ?: (?? skips Unity's own null check)",
+    "cpp": "a ? a : b",
+    "javascript": "Boolean(a || b)",
+    "python": "bool(a or b)"
+   },
+   "source": [
+    "https://docs.godotengine.org/en/stable/tutorials/scripting/gdscript/gdscript_basics.html"
+   ]
+  },
+  {
+   "id": "lambda-capture",
+   "title": "Changing an outer variable inside a lambda",
+   "level": "high",
+   "behaviour": {
+    "javascript": "changes the outer variable",
+    "godot-csharp": "changes the outer variable",
+    "unity": "changes the outer variable",
+    "gdscript": "changes a copy"
+   },
+   "fix": {
+    "gdscript": "keep the value in a member variable, an Array or a Dictionary",
+    "javascript": "copy the variable before the lambda",
+    "godot-csharp": "copy the variable before the lambda",
+    "unity": "copy the variable before the lambda"
+   },
+   "source": [
+    "https://docs.godotengine.org/en/stable/tutorials/scripting/gdscript/gdscript_basics.html"
+   ]
+  },
+  {
+   "id": "sort-as-text",
+   "title": "Sorting numbers without a comparer",
+   "level": "high",
+   "behaviour": {
+    "gdscript": "by value",
+    "godot-csharp": "by value",
+    "unity": "by value",
+    "python": "by value",
+    "javascript": "as text: 10 comes before 2"
+   },
+   "fix": {
+    "javascript": "list.sort((a, b) => a - b)",
+    "gdscript": "sort_custom on str(value)",
+    "godot-csharp": "OrderBy(x => x.ToString(), StringComparer.Ordinal)",
+    "unity": "OrderBy(x => x.ToString(), StringComparer.Ordinal)",
+    "python": "sorted(items, key=str)"
+   },
+   "source": [
+    "https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/Array/sort"
+   ]
+  },
+  {
+   "id": "sort-order-of-equals",
+   "title": "Order of equal items after sorting",
+   "level": "low",
+   "behaviour": {
+    "javascript": "stays the same",
+    "python": "stays the same",
+    "gdscript": "can change",
+    "godot-csharp": "can change",
+    "unity": "can change",
+    "cpp": "can change"
+   },
+   "fix": {
+    "gdscript": "compare the original index when two items are equal",
+    "godot-csharp": "LINQ OrderBy instead of List.Sort",
+    "unity": "LINQ OrderBy instead of List.Sort",
+    "cpp": "std::stable_sort"
+   },
+   "source": [
+    "https://docs.godotengine.org/en/stable/classes/class_array.html",
+    "https://learn.microsoft.com/dotnet/api/system.collections.generic.list-1.sort"
+   ]
+  },
+  {
+   "id": "substring-arguments",
+   "title": "Second argument of substring",
+   "level": "high",
+   "behaviour": {
+    "gdscript": "a length",
+    "godot-csharp": "a length",
+    "unity": "a length",
+    "cpp": "a length",
+    "javascript": "an end position"
+   },
+   "fix": {
+    "javascript": "text.slice(from, from + length)",
+    "gdscript": "text.substr(start, end - start)",
+    "godot-csharp": "text.Substring(start, end - start)",
+    "unity": "text.Substring(start, end - start)",
+    "cpp": "text.substr(start, end - start)"
+   },
+   "source": [
+    "https://developer.mozilla.org/docs/Web/JavaScript/Reference/Global_Objects/String/substring"
+   ]
+  },
+  {
+   "id": "number-to-text",
+   "title": "Writing a decimal number as text",
+   "level": "low",
+   "behaviour": {
+    "gdscript": "always a point",
+    "javascript": "always a point",
+    "python": "always a point",
+    "godot-csharp": "a comma or a point, by the language of the computer",
+    "unity": "a comma or a point, by the language of the computer"
+   },
+   "fix": {
+    "godot-csharp": "x.ToString(System.Globalization.CultureInfo.InvariantCulture)",
+    "unity": "x.ToString(System.Globalization.CultureInfo.InvariantCulture)"
+   },
+   "source": [
+    "https://learn.microsoft.com/dotnet/api/system.single.tostring"
+   ]
+  }
+ ]
+}

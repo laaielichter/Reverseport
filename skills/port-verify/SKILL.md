@@ -37,6 +37,20 @@ Godot output: also `re_apicheck {path: <output folder>, engine: "godot@4.x"}`. E
 (replace with the given Godot 4 name), every `unknown-*` an invented or misspelled API (use the suggestion or the
 real API), `too-new` a class the target version does not have yet.
 
+three.js output: `re_apicheck {path: <output folder>}` reads the installed three.js release. Fix every `removed-*` with
+its replacement and every `unknown-*` with a real name.
+
+Functions with arithmetic, rounding, randomness or sorting: prove them with `port_equiv`.
+
+```text
+port_equiv {path: <source file>, to}                                  → lines that differ silently, with what to write
+port_equiv {action:"inputs", path, function, to, target: <port file>} → the same inputs for both sides, two runners
+  run both runners yourself (ReversePort never does)
+port_equiv {action:"compare", id}                                     → smallest failing input and the likely cause
+```
+
+`same_for_these_inputs` is a test result for one function, not proof for the whole port. Say it that way.
+
 ## Hand-over (short and factual)
 
 - Where the output is and how to open/run it in the target engine.
