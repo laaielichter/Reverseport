@@ -44,4 +44,7 @@ test('closure: a folder means its files; a typo gets a suggestion and is never s
   const d = (await graphTool({ path: root, closure: 'model/inspct.js' })).closure;
   assert.equal(d.selfContained, false);
   assert.equal(d.missing[0].didYouMean, 'model/inspect.js');
+  const e = (await graphTool({ path: root, closure: ['model', 'nope.js'] })).closure;
+  assert.equal(e.selfContained, false);
+  assert.match(e.verdict, /^unknown: 1 starting file/);
 });

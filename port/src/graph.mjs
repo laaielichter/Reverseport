@@ -417,10 +417,12 @@ export function closureOf(g, starts) {
   return {
     starts: found.length > 12 ? [...found.slice(0, 12), `+${found.length - 12} more`] : found,
     files: seen.size, lines: total,
-    selfContained: found.length > 0 && out.length === 0,
+    // Never claim it when a start was not found or the project was only partly read.
+    selfContained: found.length > 0 && out.length === 0 && !missing.length && !g.truncated,
     outside: out,
     ...(missing.length ? { missing } : {}),
     verdict: !found.length ? 'none of the starting files are in the graph'
+      : out.length === 0 && (missing.length || g.truncated) ? `unknown: ${missing.length ? `${missing.length} starting file(s) not found` : 'the project was only partly read'}; no outside files seen so far`
       : out.length === 0 ? `self-contained: ${seen.size} file(s), ${total} lines, all under ${[...areas].join(', ')}; it can move as a whole`
         : `needs ${out.reduce((a, o) => a + o.files.length, 0)} file(s) outside ${[...areas].join(', ')} (${out.map(o => `${o.folder} ${o.lines} lines`).join(', ')}): cut that coupling or bring those files along`,
   };
