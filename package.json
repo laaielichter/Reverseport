@@ -1,7 +1,7 @@
 {
   "name": "reverseport",
   "mcpName": "io.github.laaielichter/reverseport",
-  "version": "1.37.0",
+  "version": "1.39.0",
   "description": "Reverse engineer anything. Port it anywhere. MCP server, CLI and skills for AI coding agents: read Godot, Unity, Unreal, Ren'Py and GameMaker builds, Android and iOS packages, .NET and native binaries (in depth through your own Ghidra, IDA or Hopper), work out unknown file formats from samples, list what a build holds (source maps, endpoints, components, WebAssembly, SQLite), compare builds, keep proof for every claim, and port games between Godot, Unity, Unreal, three.js and languages with parity checks.",
   "license": "MIT",
   "repository": {
@@ -439,7 +439,7 @@
     "parse5": "8.0.1",
     "pino": "10.4.0",
     "playwright-core": "1.64.1",
-    "plist": "5.0.0",
+    "plist": "5.0.1",
     "saxes": "6.0.0",
     "semver": "7.8.6",
     "smol-toml": "1.9.0",
@@ -457,8 +457,9 @@
     "typed-rest-client": {
       "qs": "6.16.2"
     },
+    "vite": "8.3.8",
     "vitepress": {
-      "vite": "6.4.5"
+      "vite": "6.4.6"
     }
   },
   "devDependencies": {

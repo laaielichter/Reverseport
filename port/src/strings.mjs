@@ -4,6 +4,7 @@
 // (.text = "…"), RPG Maker MV/MZ (Show Text 401, choices 102, names), Ren'Py (say and menu statements) and
 // web/JSON i18n files. Every string gets a stable id: file + node path/line + property.
 // Output: a catalog (JSON) and optionally .po or CSV. `apply` writes translations into a COPY of the project.
+import { indexCatalog, messageChecks } from './catalog.mjs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { RPError, requireDir, walk, limit, toPosix } from './util.mjs';
@@ -137,14 +138,16 @@ function fromRenpy(file, text) {
 
 function fromJsonI18n(file, text) {
   const out = [];
-  let data;
-  try { data = JSON.parse(text); } catch { return out; }
-  const visit = (v, p) => {
-    if (typeof v === 'string') { if (!skip(v)) out.push(entry(file, p, 'value', v, 'i18n-json', null)); }
-    else if (Array.isArray(v)) v.forEach((x, i) => visit(x, `${p}[${i}]`));
-    else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) visit(x, p ? `${p}.${k}` : k);
-  };
-  visit(data, '');
+  let catalog;
+  try { catalog = indexCatalog(text); } catch (e) {
+    if (e.code === 'BAD_FORMAT' && e.message.startsWith('Expected valid')) return out;
+    throw e;
+  }
+  for (const {path,label,text:value,ambiguous} of catalog.items.values()) if (!skip(value)) {
+    const row = entry(file,label,'value',value,'i18n-json',null);
+    if (ambiguous) row.id = JSON.stringify([file,path]);
+    out.push({...row,pointer:path});
+  }
   return out;
 }
 
@@ -282,13 +285,15 @@ export async function applyTranslations(root, translations, out, entries) {
     const es = byFile.get(f.rel);
     if (!es) { await fs.copyFile(f.abs, dest); copied++; continue; }
     let text = await fs.readFile(f.abs, 'utf8');
+    const catalog = es.some(e=>e.kind === 'i18n-json') ? indexCatalog(text) : null;
+    const edits = [];
     const lines = text.split('\n');
     let n = 0;
     for (const e of es) {
       const t = translations.get(e.id) ?? translations.get(e.text);
       if (!t || t === e.text) continue;
       const srcPh = e.placeholders.join(','), dstPh = [...t.matchAll(/%[sdif]|\{[^}]+\}|%\d+\$[sd]/g)].map(m => m[0]).join(',');
-      if (srcPh !== dstPh) { problems.push({ id: e.id, problem: `placeholders differ: "${srcPh}" vs "${dstPh}"` }); continue; }
+      if (e.kind === 'i18n-json' ? messageChecks(e.text,t).some(c=>['placeholders','unsupported-braces'].includes(c)) : srcPh !== dstPh) { problems.push({ id: e.id, problem: `placeholders differ: "${srcPh}" vs "${dstPh}"` }); continue; }
       if (t.length > Math.max(40, e.text.length * 2.5)) problems.push({ id: e.id, problem: `translation is ${t.length} chars for a ${e.text.length}-char source; check the layout` });
       if (e.line && e.kind !== 'rpgmaker-event') {
         const idx = e.line - 1;
@@ -302,6 +307,11 @@ export async function applyTranslations(root, translations, out, entries) {
         }) : before.includes(`"${esc(e.text)}"`) ? before.replace(`"${esc(e.text)}"`, `"${esc(t)}"`) : before.replace(e.text, t);
         if (after === before) { problems.push({ id: e.id, problem: 'source text not found at its line (file changed since extraction?)' }); continue; }
         lines[idx] = after; n++;
+      } else if (e.kind === 'i18n-json') {
+        const old = catalog.items.get(e.pointer);
+        if (!old || old.text !== e.text) { problems.push({id:e.id,problem:'message changed at JSON Pointer'}); continue; }
+        edits.push({start:old.start,end:old.end,replacement:JSON.stringify(t)});
+        n++;
       } else if (f.rel.endsWith('.json')) {
         // JSON-based (RPG Maker, i18n): replace the exact string value.
         const json = JSON.stringify(e.text).slice(1, -1), rep = JSON.stringify(t).slice(1, -1);
@@ -309,10 +319,18 @@ export async function applyTranslations(root, translations, out, entries) {
         if (!joined.includes(`"${json}"`)) { problems.push({ id: e.id, problem: 'source text not found' }); continue; }
         const replaced = joined.replace(`"${json}"`, `"${rep}"`);
         lines.length = 0; lines.push(...replaced.split('\n')); n++;
-      } else problems.push({ id: e.id, problem: 'cannot write this kind back yet' });
+      } else { problems.push({ id: e.id, problem: 'cannot write this kind back yet' }); continue; }
       applied.push(e.id);
     }
-    text = lines.join('\n');
+    if (edits.length) {
+      let cursor=0;
+      const parts=[];
+      for (const edit of edits.sort((a,b)=>a.start-b.start)) {
+        parts.push(text.slice(cursor,edit.start),edit.replacement);
+        cursor=edit.end;
+      }
+      text=parts.join('')+text.slice(cursor);
+    } else text = lines.join('\n');
     await fs.writeFile(dest, text);
     changed += n ? 1 : 0;
     if (!n) copied++;

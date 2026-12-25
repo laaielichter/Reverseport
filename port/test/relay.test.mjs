@@ -236,6 +236,20 @@ test('relay: the plugin skills are prompts, with or without the engine', async (
   } finally { e.close(); }
 });
 
+test('relay: compact MCP checks a named WebAssembly bundle without the engine', async () => {
+  const fs = await import('node:fs/promises');
+  const file = path.join(home,'empty.wasm');
+  await fs.writeFile(file,Buffer.from([0,97,115,109,1,0,0,0]));
+  const s = session({REVERSEPORT_ENGINE:'off',REVERSEPORT_PROFILE:'compact'});
+  try {
+    await s.call(1,'initialize',init);
+    const found = await s.call(2,'tools/call',{name:'re_discover',arguments:{query:'wasm',limit:50}});
+    assert.ok(found.result.structuredContent.items.some(t=>t.name==='port_wasm_link'));
+    const r = await s.call(3,'tools/call',{name:'port_wasm_order',arguments:{modules:[{name:'core',file}]}});
+    assert.deepEqual(r.result.structuredContent.layers,[['core']]);
+  } finally { s.close(); }
+});
+
 test('relay: compact agents discover, check and export local contracts with the engine off', async () => {
   const s = session({ REVERSEPORT_ENGINE: 'off', REVERSEPORT_PROFILE: 'compact' });
   try {
@@ -270,5 +284,19 @@ test('relay: local reconstruction workflows run through MCP with no provider', a
     assert.equal(checked.result.structuredContent.valid,true);
     const schemas=await s.call(5,'tools/call',{name:'re_contract',arguments:{names:['re_capture','re_openapi','re_portability'],format:'responses'}});
     assert.ok(schemas.result.structuredContent.definitions.every(d=>d.strict));
+  } finally { s.close(); }
+});
+
+test('compact MCP discovers and runs glTF comparisons without a provider', async () => {
+  const fs = await import('node:fs/promises');
+  const file = path.join(home,'scene.gltf');
+  await fs.writeFile(file,JSON.stringify({asset:{version:'2.0'},nodes:[{name:'Root'}]}));
+  const s = session({REVERSEPORT_ENGINE:'off',REVERSEPORT_PROFILE:'compact'});
+  try {
+    await s.call(1,'initialize',init);
+    const found = await s.call(2,'tools/call',{name:'re_discover',arguments:{query:'gltf',limit:100}});
+    assert.ok(found.result.structuredContent.items.some(t=>t.name==='port_gltf_diff'));
+    const r = await s.call(3,'tools/call',{name:'port_gltf_diff',arguments:{file,target:file}});
+    assert.equal(r.result.structuredContent.changes.total,0);
   } finally { s.close(); }
 });

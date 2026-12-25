@@ -1,4 +1,6 @@
 // The tool surface shared by every door (MCP, HTTP/OpenAPI, CLI): one schema list, one dispatcher.
+import { inspectCatalog } from './catalog.mjs';
+import { inspectGltf, operations as gltfOps, sections as gltfSections } from './gltf.mjs';
 import { readFileSync } from 'node:fs';
 import { RPError, damaged } from './util.mjs';
 import { scanProject } from './scan.mjs';
@@ -19,10 +21,12 @@ import { DRAFT_TARGETS } from './draft.mjs';
 import { lookupTool, SOURCES } from './lookup.mjs';
 import { blueprintTool, ARCHETYPE_IDS } from './blueprint.mjs';
 import { caseTool, ACTIONS as CASE_ACTIONS, INTENTS, KINDS, CONFIDENCE, PHASES, APPROVALS } from './proofcase.mjs';
+import { equivTool, DIALECTS } from './equiv.mjs';
 import { annotationsFor, closest, formatTools, shareFeedback, FORMATS, errorPayload } from './agent.mjs';
 import { refsTool } from './refs.mjs';
 import { stringsTool } from './strings.mjs';
 import { apicheckTool, GODOT_VERSIONS } from './apicheck.mjs';
+import { THREE_FIRST, THREE_LATEST } from './threecheck.mjs';
 import { upgradeTool } from './upgrade.mjs';
 import { saveTool } from './save.mjs';
 import { portShaderTool } from './shader.mjs';
@@ -35,6 +39,7 @@ import { unrealTool } from './unreal.mjs';
 import { sourcemapTool } from './sourcemap.mjs';
 import { secretsTool, KINDS as SECRET_FINDING_KINDS } from './secrets.mjs';
 import { rulesTool } from './rules.mjs';
+import { inspectLink } from './wasm-link.mjs';
 import { wasmTool } from './wasm.mjs';
 import { wireTool } from './wire.mjs';
 import { sqliteTool } from './sqlite.mjs';
@@ -56,6 +61,13 @@ export const VERSION = JSON.parse(readFileSync(new URL('../../package.json', imp
 
 const str = (description, extra = {}) => ({ type: 'string', description, ...extra });
 const int = (description, extra = {}) => ({ type: 'integer', description, ...extra });
+// Coordinates and acceptance budgets must never be rounded or clamped into a different check.
+const strictNumbers = new WeakSet();
+const strictInt = (description, extra = {}) => {
+  const schema = int(description, extra);
+  strictNumbers.add(schema);
+  return schema;
+};
 const num = description => ({ type: 'number', description });
 const bool = description => ({ type: 'boolean', description });
 const vec = (n, description) => ({ type: 'array', items: { type: 'number' }, minItems: n, maxItems: n, description });
@@ -71,8 +83,53 @@ const expectedHash = str('SHA-256 pinned by a previous preview.');
 const maxRepairAttempts = int('Maximum candidate fixes to check (default 3).', { minimum: 1, maximum: 10 });
 const pair = { source: str('Source folder.'), to: str('Target engine or language.') };
 const tracePair = { baseline: str('Original trace JSON.'), candidate: str('Port trace JSON.'), expectedHash, tolerance: num('Continuous tolerance, default 0.01.') };
-const screenshots = { a: str('Original PNG.'), b: str('Port PNG.'), tolerance: int('Maximum channel difference.', { minimum: 0, maximum: 255 }), allowedPixels: int('Allowed changed pixels.', { minimum: 0 }) };
+const localCatalog = str('Local JSON message catalog up to 4 MiB.');
+const pointer = str('Exact JSON Pointer, e.g. /menu/start.');
+const catalogPair = {file:localCatalog,target:localCatalog};
+const catalogPage = {offset:int('Skip results.',{minimum:0}),limit:int('Page size.',{minimum:1,maximum:50})};
+const localization = [
+  ['port_locale_audit','Audit localization JSON by exact path for key, type, message, formatting and layout changes. Complex brace syntax requires review.',catalogPair],
+  ['re_locale_coverage','Group localization coverage by parent path, separating identical, absent and changed text.',catalogPair],
+  ['re_locale_variants','Locate repeated source messages with divergent translations for contextual review.',catalogPair],
+  ['re_locale_stale','Find populated translations whose source changed since the previous source catalog.',{...catalogPair,previous:localCatalog}],
+  ['port_locale_plurals','Check i18next v4 suffix families against the target locale using Intl.PluralRules.',{...catalogPair,locale:str('Target locale, e.g. ar.')},true,{ordinal:bool('Check ordinal suffixes instead of cardinal.')}],
+  ['port_locale_pseudo','Preview text expansion while preserving recognized placeholders and tags. Null means unresolved syntax.',{file:localCatalog}],
+  ['port_locale_budget','Measure message length against individual grapheme budgets. Pixel fit needs a rendered capture.',{file:localCatalog,budgets:{type:'array',minItems:1,maxItems:200,items:obj({path:pointer,max:int('Graphemes allowed.',{minimum:0})},['path','max'])}}],
+  ['port_locale_patch','Preview an atomic JSON Patch for existing strings with digest and per-value tests. Any review finding blocks all operations. No writes.',{file:localCatalog,expectedHash,edits:{type:'array',minItems:1,maxItems:16,items:obj({path:pointer,value:str('Proposed message.')},['path','value'])}},false],
+  ['port_locale_fallback','Resolve missing and blank translations against an explicit ordered catalog chain. Reports the zero-based sources index.',{...catalogPair,fallbacks:{type:'array',minItems:1,maxItems:4,items:localCatalog}}],
+  ['port_locale_tasks','Plan balanced translation review queues with every issue for a path assigned to one worker. No jobs started.',{...catalogPair,workers:int('Number of queues.',{minimum:1,maximum:32})}],
+  ['port_locale_gate','Summarize all localization audit findings for CI as block, review or clear. Does not certify translation quality.',catalogPair,false],
+].map(([name,description,props,paged=true,optional={}])=>[name,description,{...props,...optional,...(paged?catalogPage:{})},Object.keys(props),args=>inspectCatalog(name,args)]);
+
+const wasmModuleName = str('Exact namespace assigned to a supplied core module.');
+const wasmModules = {type:'array',minItems:1,maxItems:32,description:'Named local .wasm files, 32 MiB each and 64 MiB total. Optional SHA-256 pins.',
+  items:obj({name:wasmModuleName,file:str('Local binary file.'),sha256:str('Expected lowercase SHA-256.')},['name','file'])};
+const wasmPage = {offset:int('Skip results.',{minimum:0}),limit:int('Page size.',{minimum:1,maximum:50})};
+const wasmLimits = obj(Object.fromEntries(['memoryPages','tableEntries','fileBytes','imports'].map(k=>
+  [k,int('Maximum '+k,{minimum:0,maximum:Number.MAX_SAFE_INTEGER})])),[],'One or more declared budgets.');
+const wasmWorkflows = [
+  ['port_wasm_link','Check WebAssembly imports against supplied exports by exact namespace, name, kind, signatures, limits and mutability. External providers remain unresolved. No instantiation.',{all:bool('Include matched imports.')},[]],
+  ['port_wasm_order','Plan WebAssembly loading layers and distinguish cyclic groups from blocked dependents.',{},[],false],
+  ['re_wasm_impact','Trace shortest transitive consumer paths from one WebAssembly module to prioritize retesting.',{name:wasmModuleName},['name']],
+  ['port_wasm_slice','Find the static WebAssembly bundle for a given root, its byte cost and external requirements.',{name:wasmModuleName},['name']],
+  ['re_wasm_demand','Intersect external WebAssembly import requirements and locate conflicting typed host demands.',{},[]],
+  ['port_wasm_budget','Check WebAssembly initial memory pages, table entries, imports and file sizes, counting local definitions once.',{limits:wasmLimits},['limits'],false],
+  ['port_wasm_types','Generate paged TypeScript declarations for one WebAssembly export surface without writing files.',{name:wasmModuleName},['name']],
+  ['re_wasm_js','Flag JavaScript boundary constraints on WebAssembly exports and external imports, including BigInt, vectors and shared memory.',{},[]],
+  ['port_wasm_replace','Preview a WebAssembly module swap and isolate newly broken or repaired consumer bindings, candidate gaps and cycles.',{name:wasmModuleName,candidate:str('Replacement .wasm file.'),candidateHash:str('Expected candidate SHA-256.')},['name','candidate']],
+  ['re_wasm_origin','Trace a WebAssembly re-export chain to its definition or first unresolved binding.',{name:wasmModuleName,field:str('Export name.')},['name','field']],
+  ['port_wasm_suggest','Suggest type-compatible replacements for missing WebAssembly export names and preserve ambiguity. No automatic rewrites.',{},[]],
+].map(([name,description,props,required,paged=true])=>[name,description,{modules:wasmModules,...props,...(paged ? wasmPage : {})},
+  ['modules',...required],args=>inspectLink(name,args)]);
+
+const screenshots = { a: str('Original PNG.'), b: str('Port PNG.'), tolerance: int('Maximum channel difference.', { minimum: 0, maximum: 255 }), allowedPixels: int('Allowed changed pixels in the whole image.', { minimum: 0 }),
+  regions: { type: 'array', minItems: 1, maxItems: 16, description: 'Optional critical rectangles in original PNG pixel coordinates. Global and every region budget must pass; no pixels are masked.',
+    items: obj({ name: str('Unique region name (1 to 80 characters).'), x: strictInt('Left pixel.', { minimum: 0 }), y: strictInt('Top pixel.', { minimum: 0 }),
+      width: strictInt('Region width.', { minimum: 1 }), height: strictInt('Region height.', { minimum: 1 }),
+      allowedPixels: strictInt('Allowed changed pixels inside this region (default 0).', { minimum: 0 }) }, ['name', 'x', 'y', 'width', 'height']) } };
 const workflowTools = [
+  ...localization,
+  ...wasmWorkflows,
   ['port_simulate', 'Estimate manual work, conversions, collisions and cycles before creating a port.', pair, ['source', 'to'], simulate],
   ['port_context', 'Read focused source excerpts, dependencies, memory, API hints and learned examples without starting a unit.',
     { planId, unit, focus: str('Prioritize lines containing this literal.'), budget: int('Source character budget.', { minimum: 100, maximum: 30000 }) }, ['planId', 'unit'], context],
@@ -84,7 +141,7 @@ const workflowTools = [
     { planId, unit, agent, action: str('Default create.', { enum: ['create', 'restore'] }), id: str('Snapshot hash to restore.'), apply }, ['planId', 'unit'], checkpoint],
   ['port_learn', 'Search shared examples for this engine pair. Record checks snippets against a completed port with static verification and caller test evidence. Suggestions only.',
     { planId, unit, action: str('Default search.', { enum: ['search', 'record'] }), before: str('Source snippet.'), after: str('Ported snippet.'), evidence: str('Caller supplied test result.') }, ['planId'], learn],
-  ['port_visual', 'Compare RGB/RGBA 8-bit noninterlaced PNG screenshots. Return changed pixels, bounds and worst 64px tiles.', screenshots, ['a', 'b'], visual],
+  ['port_visual', 'Compare RGB/RGBA 8-bit noninterlaced PNG screenshots. Return changed pixels, bounds, worst 64px tiles and optional critical region verdicts.', screenshots, ['a', 'b'], visual],
   ['port_testgen', 'Generate a pinned behavior regression from a baseline. Include planId and unit for a source inventory and logger. Give candidate to run.',
     { ...tracePair, planId, unit }, ['baseline'], testgen],
   ['port_repair', 'Preview or apply a checkpointed syntax repair. JS scripts and JSON are parsed locally. Other languages require external diagnostics and a new build. Applied edits stay partial.',
@@ -94,6 +151,27 @@ const workflowTools = [
     { ...pair, planId, agent, apply, limit: int('Max automated steps, default 10.', { minimum: 1, maximum: 50 }), autoRepair: bool('Apply locally checked repairs and pause.'), maxRepairAttempts,
       trace: obj(tracePair, ['baseline', 'candidate']), screenshots: obj(screenshots, ['a', 'b']) }, [], autopilot],
 ];
+
+const gltfDescriptions = {
+  port_gltf_diff: 'Compare ten glTF metadata sections across exports. Match unique names by resource kind and report uncertain index fallback. Optionally hash referenced dense GLB streams. Runtime parity remains unverified.',
+  ...Object.fromEntries(Object.entries(gltfOps).map(([name,[description]])=>[name,description])),
+};
+const gltfId = str('Resource ID from re_gltf_inventory, e.g. nodes/0.');
+const gltfInputs = {
+  port_gltf_diff: { target:str('Second local glTF or GLB file.') },
+  re_gltf_closure:{ id:gltfId }, re_gltf_impact:{ id:gltfId },
+  port_gltf_support:{ supported:{ type:'array', maxItems:512, items:str('Supported extension name.') } },
+  port_gltf_budget:{ limits:obj(Object.fromEntries(['nodes','primitives','vertices','triangles','bufferBytes','channels']
+    .map(k=>[k,int('Maximum '+k,{minimum:0,maximum:Number.MAX_SAFE_INTEGER})])), [], 'One or more declared resource limits.') },
+};
+const gltfTools = Object.entries(gltfDescriptions).map(([name,description])=>{
+  const inputs = gltfInputs[name] ?? {};
+  return { name, title:name.replaceAll('_',' '), description, brief:description.split('.')[0]+'.',
+    inputSchema:obj({file:str('Local .gltf or .glb file, up to 16 MiB.'),...inputs,
+      ...(name === 'port_gltf_diff' ? {payload:bool('Hash referenced dense scalar/vector GLB streams. Fails if unavailable.'),section:str('Section to compare.',{enum:['all',...gltfSections]})} : {}),
+      ...(name === 'port_gltf_budget' ? {} : {offset:int('Skip results.',{minimum:0}),limit:int('Page size.',{minimum:1,maximum:100})})
+    },['file',...Object.keys(inputs)]) };
+});
 
 export const tools = [
   // ------------------------------------------------------------ reverse engineering
@@ -136,9 +214,9 @@ export const tools = [
   { name: 're_strings', brief: 'Extract user-facing text for translation (Godot, Unity, RPG Maker, Ren\'Py, i18n JSON) and write translations back into a copy.', title: 'Extract and apply translatable text',
     description: 'Localisation: extracts user-facing text with stable ids from Godot scenes/resources and GDScript (text, tooltips, tr()), Unity YAML (m_Text, TextMeshPro) and C#, RPG Maker MV/MZ data (Show Text, choices, database names, terms), Ren\'Py scripts (say, menu), web code and i18n JSON files. Writes a catalog plus .pot (gettext) and/or CSV with file:line references and placeholder hints. action:"apply" takes a translated .po/.csv/.json and writes a translated COPY of the project into out, checking placeholders and flagging strings that grew a lot. The source is never modified.',
     inputSchema: obj({ path: str('Project folder.'), action: str('extract (default) or apply.', { enum: ['extract', 'apply'] }), format: str('extract: json (default), po, csv or all.', { enum: ['json', 'po', 'csv', 'all'] }), out: str('extract: folder for the catalog/.pot/.csv (default workspace/strings). apply: new or empty folder for the translated copy.'), translations: str('apply: translated .po, .csv (id|source + translation columns) or .json ({id|source: translation}).'), lang: str('Language code for the output (e.g. nl).'), match: str('Only files whose path contains this.'), limit: int('Entries to return inline (default 500; the files hold all).', { minimum: 1, maximum: 20000 }) }, ['path']) },
-  { name: 're_apicheck', brief: 'Does this GDScript/C# use APIs that exist in the Godot version it targets? Flags Godot 3 names in Godot 4 code (with replacements), invented members and too-new classes.', title: 'Check code against a real engine API',
-    description: 'Checks GDScript (and class names in C#, names in shaders) against name-only snapshots of the real Godot API (' + GODOT_VERSIONS.map(v => 'godot@' + v).join(', ') + ') plus the official 3→4 rename table. Reports: renamed-class/function/member/pattern (Godot 3 names in Godot 4 code with the Godot 4 replacement: KinematicBody2D, instance(), yield, deg2rad, string connect, export/onready without @), unknown-class/method/member (not in that version: a model-invented or misspelled API, with the closest real name), too-new (exists only in a newer version, or Godot 4 names in a Godot 3 project). Members are checked only where the receiver type is known (extends, typed vars, Class.new(), singletons, parameters with type hints); untyped receivers are skipped, not guessed. The Godot version comes from engine, else from project.godot, else the newest snapshot. Run it on every file an agent wrote before opening Godot.',
-    inputSchema: obj({ path: str('A .gd/.cs/.gdshader file or a project folder.'), content: str('Code to check instead of path.'), engine: str('Target: godot@4.7, godot@4.3, godot@3 (or just 4 / 3). Default: project.godot, else newest.'), limit: int('Max files in the result (default 300).', { minimum: 1, maximum: 5000 }) }, []) },
+  { name: 're_apicheck', brief: 'Does this code use APIs that exist in the version it targets? Godot (GDScript/C#) and three.js (JS/TS): removed or renamed names with the replacement, invented members, too-new names.', title: 'Check code against a real engine API',
+    description: 'Checks code against name tables of the real API. Godot (' + GODOT_VERSIONS.map(v => 'godot@' + v).join(', ') + '): Godot 3 names in Godot 4 code with the replacement (renamed-*), names that never existed (unknown-*, with the closest real one), and too-new. three.js (r' + THREE_FIRST + ' to r' + THREE_LATEST + '), for JavaScript, TypeScript, Vue, Svelte and HTML: removed-export/member/addon with the replacement (Geometry, outputEncoding), unknown-export/member/addon/parameter (wrong import path, misspelled material option), too-new, webgpu-only. Members are checked only where the type is known (extends, typed variables, new X(), typed parameters); the rest is skipped, not guessed. The version comes from engine, else project.godot or the installed three / package.json, else the newest table. Run it on every file an agent wrote.',
+    inputSchema: obj({ path: str('A source file or a project folder.'), content: str('Code to check instead of path.'), engine: str('Target: godot@4.7, godot@4.3, godot@3 (or 4 / 3), three@0.160 or three@r160, or just three. Default: from the project, else newest.'), limit: int('Max files in the result (default 300).', { minimum: 1, maximum: 5000 }) }, []) },
   { name: 'port_upgrade', brief: 'Godot 3 → Godot 4: converted copy of a whole project (renames, annotations, await, signals, scenes, project.godot, shaders) plus the list of what still needs a human.', title: 'Upgrade a Godot 3 project to Godot 4',
     description: 'Converts a Godot 3.x project to Godot 4 as a COPY (the source is never modified): the official rename table for classes, builtin types, functions, properties, signals, enums, colors, theme overrides, project settings and shader names; export/onready/tool → @annotations with typed hints; yield → await; instance → instantiate; string connect/disconnect/emit_signal → signal.connect(callable)/emit; Pool*Array → Packed*Array; OS time functions → Time; .shader → .gdshader (references updated); scenes to format 3 with renamed node types and properties; project.godot to config_version 5 with the input map keys. What cannot be converted mechanically is listed with file and line and how to do it: setget, funcref, move_and_slide with arguments, var velocity in CharacterBody scripts, Tween nodes, binds, RPC keywords, networking, SCREEN_TEXTURE, window functions. action:"check" only reports. Follow with re_apicheck on the copy and open it in Godot 4.',
     inputSchema: obj({ path: str('Godot 3 project folder (has project.godot with config_version=4).'), action: str('check (default): report what would change. apply: write the converted copy.', { enum: ['check', 'apply'] }), out: str('apply: new or empty folder for the copy (default: workspace/upgrades/<name>-godot4).'), limit: int('Max items per list (default 300).', { minimum: 10, maximum: 5000 }) }, ['path']) },
@@ -215,7 +293,7 @@ export const tools = [
     description: `Plans a port of a project to another engine or language and creates the output project (scaffold). Every source file becomes a unit with a target path, action (translate, convert-scene, copy, rebuild), dependencies, API-usage count and risk, ordered dependencies-first. Engines: ${engines.join(', ')}; or a language (typescript, python, csharp, cpp, rust, go…). The source is never modified; output must be a new or empty folder.`,
     inputSchema: obj({ source: str('Source project folder.'), to: str(`Target: ${engines.join(', ')} or a language.`), output: str('Output folder (default: workspace/ports/<id>/output).'), name: str('Project name for the target.'), include: str('Regex: only source paths matching.'), exclude: str('Regex: skip source paths matching.'), unrealVersion: str('EngineAssociation for Unreal targets (default 5.5).') }, ['source', 'to']) },
   { name: 'port_unit', brief: 'Next unit to port: its source, API hints with line numbers and the exact next call.', title: 'Get the next unit to port',
-    description: 'Returns one unit with everything needed to port it: source text, symbols, the engine APIs it uses with their mapped equivalents and line numbers (apiHints), conventions, target path and naming rules, dependencies with the symbols of their already-ported targets, and a checklist. Marks it in_progress.',
+    description: 'Returns one unit with everything needed to port it: source text, symbols, the engine APIs it uses with their mapped equivalents and line numbers (apiHints), lines that silently behave differently in the target (traps), conventions, target path and naming rules, dependencies with the symbols of their already-ported targets, and a checklist. Marks it in_progress.',
     inputSchema: obj({ agent, planId, unit, full: bool('Repeat the conventions and checklist even after the first finished unit (they are shortened after that).') }, ['planId']) },
   { name: 'port_write', brief: 'Write a ported unit (content, files or copy:true); reports leftovers and the next call.', title: 'Write a ported unit',
     description: 'Writes the ported file(s) for a unit into the output project (never outside it) and records progress. Returns leftovers (source-engine APIs still present), PORT/TODO markers, source functions/signals missing in the port, and the next unit. copy:true copies an asset unchanged. Give exactly one of content, files or copy. status partial/skipped with notes when something cannot be ported yet.',
@@ -237,6 +315,9 @@ export const tools = [
     inputSchema: obj({ action: str('harness (default) or compare.', { enum: ['harness', 'compare'] }), engine: str('harness: godot, unity, threejs or unreal.', { enum: ['godot', 'unity', 'threejs', 'unreal'] }), node: str('harness: node path to watch (default the harness\'s target).'), properties: { type: 'array', items: { type: 'string' }, description: 'harness: properties to log (default ["position"]; velocity, rotation, custom fields).' }, ticks: int('harness: ticks to record (default 300).', { minimum: 10, maximum: 100000 }), out: str('harness: write the logger to this file.'), a: str('compare: trace JSON from the original.'), b: str('compare: trace JSON from the port.'), tolerance: num('compare: allowed error per sample (default 0.01).'), rules: { type: 'array', maxItems: 128, description: 'Override tolerance or use step sampling for discrete properties. Rules require coverage.', items: obj({ property: str('Property name.'), tolerance: { ...num('Allowed error.'), minimum: 0 }, mode: str('Interpolation.', { enum: ['linear', 'step'] }) }, ['property']) },
       maxLag: int('Search +/- this many comparison ticks for timing offsets. Diagnostic only.', { minimum: 0, maximum: 60 }),
       axisMap: { type: 'array', items: { type: 'string' }, description: 'compare: reorder/negate 3D vectors in b\'s vector components, e.g. ["0","2","-1"] maps b=[x,y,z] to [x,z,-y].' } }, []) },
+  { name: 'port_equiv', brief: 'Does a ported function give the same results? Finds code that silently behaves differently in the target language, makes test inputs and runners for both sides, and explains the differences.', title: 'Prove that a function still behaves the same',
+    description: 'For code that compiles after a port and still gives other results. action:"traps" (default) {path or content, to} lists lines whose operation differs in the target: whole-number division, remainder of negatives, rounding of .5, Mathf.Lerp and Mathf.Sign in Unity, random ranges, vectors that become references in JavaScript, empty lists as conditions, a || b, sort without a comparer and more, each with the replacement. action:"inputs" {path, function, to, target} reads one function, takes values from both sides of its constants and the edges of its types, and writes the same cases into a runner for the original and one for the port (GDScript, Unity C#, Godot C#, JavaScript, Python). You run them; ReversePort never does. action:"compare" {id} reads both result files and returns the smallest failing input, a rule that separates failing from passing inputs, and likely causes with the fix. For motion and state over time use port_trace.',
+    inputSchema: obj({ action: str('traps (default), inputs or compare.', { enum: ['traps', 'inputs', 'compare'] }), path: str('traps: source file or folder. inputs: the original source file.'), content: str('traps: source text instead of path; give from as well.'), from: str(`Language of the original (default: from the file). ${DIALECTS.join(', ')}.`), to: str(`Language or engine of the port: ${DIALECTS.join(', ')}; godot, threejs and unreal also work.`), function: str('inputs: name of the function in the original.'), target: str('inputs: the ported source file, if it exists already.'), targetFunction: str('inputs: name of the function in the port, when it changed.'), params: { type: 'object', description: `inputs: kind or values per parameter when the types are not declared, for example {"speed":"float","mode":["a","b"]}. Kinds: int, float, bool, string, vec2, vec3.` }, seed: int('inputs: another seed gives other mixtures (default 1).', { minimum: 1, maximum: 2147483647 }), limit: int('traps: lines per trap (default 5). inputs: cases (default 200). compare: failing examples (default 5).', { minimum: 1, maximum: 2000 }), id: str('compare: the id from inputs.'), a: str('compare: results of the original (default: the file from inputs).'), b: str('compare: results of the port (default: the file from inputs).'), tolerance: num('compare: allowed absolute difference (default 0.000001).'), relative: num('compare: allowed difference as a share of the value (default 0.000001).') }, []) },
   { name: 'port_rpgmaker', brief: 'RPG Maker MV/MZ project → runnable Godot 4 project: maps drawn from the tilesets, events with an interpreter for the common commands, database autoload, list of what is left.', title: 'Port an RPG Maker MV/MZ game to Godot',
     description: 'Ports an RPG Maker MV/MZ project (data/*.json, img/, audio/; also www/ of a deployed game) to a new Godot 4 project: every map becomes a scene whose layers are drawn from the original tileset images (B–E and A5 exact, autotiles with their interior piece), every event a node that loads its pages and runs them with an interpreter for the common commands (Show Text, Choices, Conditional Branch, Loops, Switches, Variables, Self Switches, Common Events, Transfer, Wait, BGM/SE), the database and game state an autoload (RpgDb), and a start scene with a minimal message box. Returns a census of every event command with which ones run; PORT-NOTES.md lists the rest (movement, menus, battles, plugins). Encrypted images/audio are copied, never decrypted.',
     inputSchema: obj({ path: str('RPG Maker MV/MZ project folder (or the www/ folder of a deployed game).'), out: str('New or empty folder for the Godot project (default workspace/ports/<name>-godot).'), limit: int('Max maps listed (default 300).', { minimum: 1, maximum: 10000 }) }, ['path']) },
@@ -264,6 +345,7 @@ export const tools = [
   { name: 're_portability', brief: 'Find case/Unicode name collisions, Windows-invalid names, long paths and broken/external symlinks before a port.', title: 'Check project path portability',
     description: 'Read-only project inventory with five checks: case-insensitive collisions, NFC Unicode collisions, Windows reserved/invalid file names, relative UTF-16 path/component lengths, and symbolic-link targets (inside, outside, broken, cycle or unreadable). Never follows directory links or rewrites source. Reports ignored caches, unreadable directories and traversal truncation. Case folding and destination path length remain platform-dependent. Enumerates at most 20000 entries by default and 64 directory levels; raise maxEntries explicitly for larger projects.',
     inputSchema: obj({ path: str('Project folder.'), section: str('Section (default all).', { enum: ['all', ...PORTABILITY_SECTIONS] }), maxPath: int('Relative path UTF-16 threshold (default 240; destination prefix is extra).', { minimum: 1, maximum: 32767 }), maxEntries: int('Maximum examined entries (default 20000).', { minimum: 1, maximum: 100000 }), offset: int('Skip section results.', { minimum: 0 }), limit: int('Results per section (default 20).', { minimum: 1, maximum: 200 }) }, ['path']) },
+  ...gltfTools,
   { name: 're_discover', brief: 'Find local tools without loading every schema.', title: 'Find ReversePort tools',
     description: 'Search ReversePort local tool names and descriptions. Returns compact descriptions, required inputs and read-only hints with offset pagination. Scope is local tools only; use engine_tools for deep-analysis tools. Catalog presence does not establish provider or file readiness.',
     inputSchema: obj({ query: str('Words to find (all must match).'), readOnly: bool('Only tools with this read-only hint.'), offset: int('Skip matches (default 0).', { minimum: 0 }), limit: int('Page size (default 10).', { minimum: 1, maximum: 100 }) }) },
@@ -302,10 +384,11 @@ const handlers = {
     });
     return { scope: 'local', executed: false, valid: results.every(r => r.valid), results };
   },
+  ...Object.fromEntries(gltfTools.map(({name})=>[name,args=>inspectGltf(name,args)])),
   re_contract: ({ names, format = 'mcp' }) => ({ scope: 'local', format, definitions: formatTools(names.map(findTool), format) }),
   re_scan: scanProject, re_graph: graphTool, re_symbols: symbolsTool, re_scene: a => readScene(a.file), re_binary: inspectBinary,
   re_archive: archiveTool, re_probe: probe, re_struct: structTool, re_unreal: unrealTool, re_extract: carve, re_compare: compare, re_crosscheck: crosscheckTool, re_refs: refsTool, re_strings: stringsTool, re_apicheck: apicheckTool, re_decode: decodeTool, re_il2cpp: il2cppTool, port_upgrade: upgradeTool, re_save: saveTool, port_shader: portShaderTool, port_trace: portTraceTool, port_rpgmaker: portRpgMakerTool, re_report: report, re_lookup: lookupTool, re_blueprint: blueprintTool,
-  port_map: portMapTool, port_convert: convert, port_plan: planPort, port_unit: portUnit, port_write: portWrite, port_draft: portDraft, port_scene: portScene,
+  port_map: portMapTool, port_convert: convert, port_equiv: equivTool, port_plan: planPort, port_unit: portUnit, port_write: portWrite, port_draft: portDraft, port_scene: portScene,
   re_sourcemap: sourcemapTool, re_secrets: secretsTool, re_rules: rulesTool, re_sqlite: sqliteTool, re_python: pythonTool, re_lua: luaTool, re_gosym: gosymTool, re_classes: classesTool, re_addressables: addressablesTool, re_sbom: sbomTool, port_material: portMaterialTool,
   // `write: true` without `out` asks for the default workspace folder; the modules take that as `out: true`.
   re_wasm: ({ write, ...a }) => wasmTool({ ...a, out: a.out ?? (write ? true : undefined) }),
@@ -385,7 +468,7 @@ function coerce(schema, value, adjusted = null, at = '') {
     for (const [k, v] of Object.entries(value)) { if (v === null && !(schema.required ?? []).includes(k) && !allowsNull(schema.properties?.[k])) continue; out[k] = schema.properties?.[k] ? coerce(schema.properties[k], v, adjusted, at ? `${at}.${k}` : k) : v; }
     return out;
   }
-  if ((schema?.type === 'integer' || schema?.type === 'number') && adjusted && typeof value !== 'boolean') {
+  if ((schema?.type === 'integer' || schema?.type === 'number') && adjusted && !strictNumbers.has(schema) && typeof value !== 'boolean') {
     let n = typeof value === 'string' && value.trim() !== '' && Number.isFinite(Number(value)) ? Number(value) : value;
     if (typeof n === 'number' && Number.isFinite(n)) {
       if (schema.type === 'integer' && !Number.isInteger(n)) { n = Math.round(n); adjusted[at] = `rounded to ${n}`; }

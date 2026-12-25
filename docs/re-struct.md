@@ -64,7 +64,7 @@ The result, trimmed to the key fields:
       "offset": 24,
       "type": "u4le length + text",
       "role": "string",
-      "values": ["Roel", "Alexandra", "Bo", "Player One"]
+      "values": ["Noor", "Alexandra", "Bo", "Player One"]
     },
     {
       "offset": [32, 37, 30, 38],

@@ -2,7 +2,7 @@ REA npm dependency inventory
 Prepared from the root package-lock.json; refresh this inventory when locked dependencies change.
 License identifiers are upstream lockfile declarations, not a legal assessment.
 Runtime includes transitive and optional platform packages; development includes build, test and website tooling.
-Locked package entries: 957; runtime: 182.
+Locked package entries: 962; runtime: 182.
 Full runtime copyright/license/NOTICE texts: npm-runtime-notices.txt.
 
 @algolia/abtesting@1.25.0 | development | MIT
@@ -750,11 +750,11 @@ commander@13.1.0 | runtime | MIT
   Package: https://www.npmjs.com/package/@napi-rs/lzma-linux-x64-gnu/v/1.5.1
   Archive: https://registry.npmjs.org/@napi-rs/lzma-linux-x64-gnu/-/lzma-linux-x64-gnu-1.5.1.tgz
   Integrity: sha512-oTXEIha4SsuXdTA4Iyskj0kpdx2yVXdhd75c2v3xGrHFfVMsbhTPZU/nMPL4sWKo4pBHm3aucLaqGlF696dTyQ==
-@napi-rs/wasm-runtime@1.2.5 | development, optional | MIT
+@napi-rs/wasm-runtime@1.2.6 | development, optional | MIT
   Lockfile path: node_modules/@napi-rs/wasm-runtime
-  Package: https://www.npmjs.com/package/@napi-rs/wasm-runtime/v/1.2.5
-  Archive: https://registry.npmjs.org/@napi-rs/wasm-runtime/-/wasm-runtime-1.2.5.tgz
-  Integrity: sha512-HshSvXzmBxNzqejd3k/KemgQ3hdREUYFRRrgxOZ+gPljDIsO2SDZrVZMd4Z/HsxudQbE62OVyVFE8z9BCurfjA==
+  Package: https://www.npmjs.com/package/@napi-rs/wasm-runtime/v/1.2.6
+  Archive: https://registry.npmjs.org/@napi-rs/wasm-runtime/-/wasm-runtime-1.2.6.tgz
+  Integrity: sha512-mRyDmEw9/fCDXCGfL1sbgIw/GUK0PVxRW4YwgPN61F3LQ+fSyoBFarJVzgGyhF6kRzEQZ0FejDqm4WLXSeqQmw==
 @octokit/auth-token@4.0.0 | development | MIT
   Lockfile path: node_modules/@octokit/auth-token
   Package: https://www.npmjs.com/package/@octokit/auth-token/v/4.0.0
@@ -1300,6 +1300,26 @@ commander@13.1.0 | runtime | MIT
   Package: https://www.npmjs.com/package/@rolldown/binding-openharmony-arm64/v/1.2.12
   Archive: https://registry.npmjs.org/@rolldown/binding-openharmony-arm64/-/binding-openharmony-arm64-1.2.12.tgz
   Integrity: sha512-xtX61xg4LKPkPWilZU1ynKClz5Gj4bf74LML4r3eVLWumKnGjoEr1OSHQhMdbBDoYTi+yjrujvpZe2pUnqCrrA==
+@rolldown/binding-wasm32-wasi@1.2.19 | development, optional | MIT
+  Lockfile path: node_modules/@rolldown/binding-wasm32-wasi
+  Package: https://www.npmjs.com/package/@rolldown/binding-wasm32-wasi/v/1.2.19
+  Archive: https://registry.npmjs.org/@rolldown/binding-wasm32-wasi/-/binding-wasm32-wasi-1.2.19.tgz
+  Integrity: sha512-7EH+skOsl5qpWnK0vzamgJFhOv1cwxQpsxm8tI883K9fur5c27p8q87fzEO6BbBPabA2/+s/zR63/pLc137iOg==
+@emnapi/core@2.0.0-beta.2 | development, optional | MIT
+  Lockfile path: node_modules/@rolldown/binding-wasm32-wasi/node_modules/@emnapi/core
+  Package: https://www.npmjs.com/package/@emnapi/core/v/2.0.0-beta.2
+  Archive: https://registry.npmjs.org/@emnapi/core/-/core-2.0.0-beta.2.tgz
+  Integrity: sha512-MzCVoWtcg4Pm2B3je5mMvYMvj3MmBKw+fU7vbsJc9/iT8ip6/eYIHo/Dsm/mr+wsHB6SEyJDuxB09Yy6r/8+4A==
+@emnapi/runtime@2.0.0-beta.2 | development, optional | MIT
+  Lockfile path: node_modules/@rolldown/binding-wasm32-wasi/node_modules/@emnapi/runtime
+  Package: https://www.npmjs.com/package/@emnapi/runtime/v/2.0.0-beta.2
+  Archive: https://registry.npmjs.org/@emnapi/runtime/-/runtime-2.0.0-beta.2.tgz
+  Integrity: sha512-JcrSPzPvZuNZvJqPTF9Fw25LbOJ8avzFVlaf2grmH4Cku0oGP47tRgqPZadcfj3YoZMHkFVnCYFbQM8I+i5QEw==
+@emnapi/wasi-threads@2.2.0 | development, optional | MIT
+  Lockfile path: node_modules/@rolldown/binding-wasm32-wasi/node_modules/@emnapi/wasi-threads
+  Package: https://www.npmjs.com/package/@emnapi/wasi-threads/v/2.2.0
+  Archive: https://registry.npmjs.org/@emnapi/wasi-threads/-/wasi-threads-2.2.0.tgz
+  Integrity: sha512-JP7OYH38Q7+pyTAe14raZHLQIK7BDKbdwji+Xi3pcd/6QkJYQH3SX4wu6EplGrGJWRepoNzedfm0G3B9Z4e9Rw==
 @rolldown/binding-win32-arm64-msvc@1.2.12 | development, optional | MIT
   Lockfile path: node_modules/@rolldown/binding-win32-arm64-msvc
   Package: https://www.npmjs.com/package/@rolldown/binding-win32-arm64-msvc/v/1.2.12
@@ -3685,11 +3705,11 @@ playwright-core@1.64.1 | runtime | Apache-2.0
   Package: https://www.npmjs.com/package/playwright-core/v/1.64.1
   Archive: https://registry.npmjs.org/playwright-core/-/playwright-core-1.64.1.tgz
   Integrity: sha512-BC4s8y6SEVA6Q1rSxZTto8hI1KUI3xXlHGZgvGqP4IqPdI/a6FX9H29IDNz7vKo9l21b6LfYosScPL6M3xxyDQ==
-plist@5.0.0 | runtime | MIT
+plist@5.0.1 | runtime | MIT
   Lockfile path: node_modules/plist
-  Package: https://www.npmjs.com/package/plist/v/5.0.0
-  Archive: https://registry.npmjs.org/plist/-/plist-5.0.0.tgz
-  Integrity: sha512-20N+g1DvMm/DFRbsvER7tT4wDryq0WunK7VMkDaiJcKNapAnUMkTsAnacFYf8n420F4Hf6/hefgmJRkMb1M0fg==
+  Package: https://www.npmjs.com/package/plist/v/5.0.1
+  Archive: https://registry.npmjs.org/plist/-/plist-5.0.1.tgz
+  Integrity: sha512-glEmKqNrWpLJAf7VSUxAUTCQ1eh3R4lm6uOYyiSx/eLSlzh+X/Zw59cJCB5IXVTb7AAr3QKNHo1RF+ZK58MdtA==
 possible-typed-array-names@1.1.0 | runtime | MIT
   Lockfile path: node_modules/possible-typed-array-names
   Package: https://www.npmjs.com/package/possible-typed-array-names/v/1.1.0
@@ -4055,11 +4075,11 @@ source-map@0.7.6 | development | BSD-3-Clause
   Package: https://www.npmjs.com/package/source-map/v/0.7.6
   Archive: https://registry.npmjs.org/source-map/-/source-map-0.7.6.tgz
   Integrity: sha512-i5uvt8C3ikiWeNZSVZNWcfZPItFQOsYTUAOkcUPGd8DqDy1uOUikjt5dG+uRlwyvR108Fb9DOd4GvXfT0N2/uQ==
-source-map-js@1.2.2 | development | BSD-3-Clause
+source-map-js@1.3.0 | development | BSD-3-Clause
   Lockfile path: node_modules/source-map-js
-  Package: https://www.npmjs.com/package/source-map-js/v/1.2.2
-  Archive: https://registry.npmjs.org/source-map-js/-/source-map-js-1.2.2.tgz
-  Integrity: sha512-KGj/8Y43x35aZVDtt+J4mK1hoLGHULMYfSkODJNQjNDC3oW1PqPoxMwo0pLUsWM/UEGzON/NxeHywEfNXNP3Vw==
+  Package: https://www.npmjs.com/package/source-map-js/v/1.3.0
+  Archive: https://registry.npmjs.org/source-map-js/-/source-map-js-1.3.0.tgz
+  Integrity: sha512-pdUVfIWcK0kCgK831ibqkZDcL7I9zljjOu0TQFnA+fiQ6y1CYqYB7RkTOHHO45FGMg5P/Mvk/+4ToQ7gAYAL5Q==
 space-separated-tokens@2.0.2 | development | MIT
   Lockfile path: node_modules/space-separated-tokens
   Package: https://www.npmjs.com/package/space-separated-tokens/v/2.0.2
@@ -4400,96 +4420,101 @@ vfile-message@4.0.3 | development | MIT
   Package: https://www.npmjs.com/package/vfile-message/v/4.0.3
   Archive: https://registry.npmjs.org/vfile-message/-/vfile-message-4.0.3.tgz
   Integrity: sha512-QTHzsGd1EhbZs4AsQ20JX1rC3cOlt/IWJruk893DfLRr57lcnOeMaWG4K0JrRta4mIJZKth2Au3mM3u03/JWKw==
-vite@8.3.5 | development | MIT
+vite@8.3.8 | development | MIT
   Lockfile path: node_modules/vite
-  Package: https://www.npmjs.com/package/vite/v/8.3.5
-  Archive: https://registry.npmjs.org/vite/-/vite-8.3.5.tgz
-  Integrity: sha512-z1YpjieJ9g0ebTmQpLBv/oq9E3F9EIlOe+7LahW8SrE3LTiG3udBRUXQOlYXP9b+IC2q2phHeVxj9xGlw34OEQ==
-@oxc-project/types@0.155.0 | development | MIT
+  Package: https://www.npmjs.com/package/vite/v/8.3.8
+  Archive: https://registry.npmjs.org/vite/-/vite-8.3.8.tgz
+  Integrity: sha512-LzOn3h9rG/0vhLdXrV4yJ4QFA9eEoqCl+Yx+kGJd7aB9w6nfNgVHKSYwLPZUHrz4ZGa+t+kXjV9itvcHDLQouA==
+@oxc-project/types@0.156.0 | development | MIT
   Lockfile path: node_modules/vite/node_modules/@oxc-project/types
-  Package: https://www.npmjs.com/package/@oxc-project/types/v/0.155.0
-  Archive: https://registry.npmjs.org/@oxc-project/types/-/types-0.155.0.tgz
-  Integrity: sha512-SeE8JPwW1xs1tHeNycjUtUBdhorRa8o4jlvjwk49R7/Z291i+4DQa7JJIgOm/TaYQZx+QrPQbVJ/9c8dMIZN8Q==
-@rolldown/binding-android-arm-eabi@1.2.15 | development, optional | MIT
+  Package: https://www.npmjs.com/package/@oxc-project/types/v/0.156.0
+  Archive: https://registry.npmjs.org/@oxc-project/types/-/types-0.156.0.tgz
+  Integrity: sha512-1Duyg48TdJNdyhEB8Xn1L36bT9Pv6GUtlKjHxOys8xkaF/rQq3XJE+bAurSK/AgIz5mGFsb77cn9Pb20+WCScw==
+@rolldown/binding-android-arm-eabi@1.2.19 | development, optional | MIT
   Lockfile path: node_modules/vite/node_modules/@rolldown/binding-android-arm-eabi
-  Package: https://www.npmjs.com/package/@rolldown/binding-android-arm-eabi/v/1.2.15
-  Archive: https://registry.npmjs.org/@rolldown/binding-android-arm-eabi/-/binding-android-arm-eabi-1.2.15.tgz
-  Integrity: sha512-aLcgK9gIJ3YRvrrtfSBbRa27F5WrpiTaPulnFpsHPxpUHgFlSgnU4854MHwoRGEBhfRJDWCS2WQ7lIjskE9Olw==
-@rolldown/binding-android-arm64@1.2.15 | development, optional | MIT
+  Package: https://www.npmjs.com/package/@rolldown/binding-android-arm-eabi/v/1.2.19
+  Archive: https://registry.npmjs.org/@rolldown/binding-android-arm-eabi/-/binding-android-arm-eabi-1.2.19.tgz
+  Integrity: sha512-e+Ebe0WT+9tbXmNKPIiC8YrWAHYwug3m6i4p3rZGGulfZri1jtI4HslT+OZnFf/OIHowWF71DTlHwXBP2SiA7A==
+@rolldown/binding-android-arm64@1.2.19 | development, optional | MIT
   Lockfile path: node_modules/vite/node_modules/@rolldown/binding-android-arm64
-  Package: https://www.npmjs.com/package/@rolldown/binding-android-arm64/v/1.2.15
-  Archive: https://registry.npmjs.org/@rolldown/binding-android-arm64/-/binding-android-arm64-1.2.15.tgz
-  Integrity: sha512-xD7DdZCrbThKuxNg7ooQmvp07ys4J/pnSEMTG3/OdOWl6daC67m/Q4fL78sRHMxTH/N4fGUbYhcPM0MF5WFHkg==
-@rolldown/binding-darwin-arm64@1.2.15 | development, optional | MIT
+  Package: https://www.npmjs.com/package/@rolldown/binding-android-arm64/v/1.2.19
+  Archive: https://registry.npmjs.org/@rolldown/binding-android-arm64/-/binding-android-arm64-1.2.19.tgz
+  Integrity: sha512-hOombrTJ+szt2ciEzS7oCA78lMPBgF5UMQWCJIyNfnrI7GLl8HYoFqCnpL2gcPOaXMqryGCU5ExdQKyDDcC+yA==
+@rolldown/binding-darwin-arm64@1.2.19 | development, optional | MIT
   Lockfile path: node_modules/vite/node_modules/@rolldown/binding-darwin-arm64
-  Package: https://www.npmjs.com/package/@rolldown/binding-darwin-arm64/v/1.2.15
-  Archive: https://registry.npmjs.org/@rolldown/binding-darwin-arm64/-/binding-darwin-arm64-1.2.15.tgz
-  Integrity: sha512-m2WuQ6r0B4OTYxyPpNLtXaMRbRDUbG8YQV2Q3KTdSSK8Th6KHCnC8jVCJt8bvYeSB5WivkkNbc85mKadaSdOxA==
-@rolldown/binding-darwin-x64@1.2.15 | development, optional | MIT
+  Package: https://www.npmjs.com/package/@rolldown/binding-darwin-arm64/v/1.2.19
+  Archive: https://registry.npmjs.org/@rolldown/binding-darwin-arm64/-/binding-darwin-arm64-1.2.19.tgz
+  Integrity: sha512-XoMA2pwCKGTQzUjPgtRwkedH4WmXhdIPKT6l6oOxd1PUbNodGI6DcBekgN7EC//+x3pfBYX/qL1gNmZAqivw5g==
+@rolldown/binding-darwin-x64@1.2.19 | development, optional | MIT
   Lockfile path: node_modules/vite/node_modules/@rolldown/binding-darwin-x64
-  Package: https://www.npmjs.com/package/@rolldown/binding-darwin-x64/v/1.2.15
-  Archive: https://registry.npmjs.org/@rolldown/binding-darwin-x64/-/binding-darwin-x64-1.2.15.tgz
-  Integrity: sha512-5RtnsHM36nodM9WbMy+zip0LGS/G+y5wro5RHrpOlr4ac24+1zSi9kiV2MP1myZeZ/ifEHfulQcWjnAXzc2C2A==
-@rolldown/binding-freebsd-x64@1.2.15 | development, optional | MIT
+  Package: https://www.npmjs.com/package/@rolldown/binding-darwin-x64/v/1.2.19
+  Archive: https://registry.npmjs.org/@rolldown/binding-darwin-x64/-/binding-darwin-x64-1.2.19.tgz
+  Integrity: sha512-zo8EsSSwMZCY/e+fRnGaX02YGgvJD0yvhNi/9hpGPA2MJ9ZF8dPCw75UGfpI6OpQ/myR/dIYmogRvqiZD0TrXg==
+@rolldown/binding-freebsd-x64@1.2.19 | development, optional | MIT
   Lockfile path: node_modules/vite/node_modules/@rolldown/binding-freebsd-x64
-  Package: https://www.npmjs.com/package/@rolldown/binding-freebsd-x64/v/1.2.15
-  Archive: https://registry.npmjs.org/@rolldown/binding-freebsd-x64/-/binding-freebsd-x64-1.2.15.tgz
-  Integrity: sha512-g3l09pyFqhu+135JKkbkwiKGQmwU5hUMUPJ4VdBADvuqR8d33L6H578rh8m7rtxbdp+VmX/+nzI7nvhSZlzpUQ==
-@rolldown/binding-linux-arm-gnueabihf@1.2.15 | development, optional | MIT
+  Package: https://www.npmjs.com/package/@rolldown/binding-freebsd-x64/v/1.2.19
+  Archive: https://registry.npmjs.org/@rolldown/binding-freebsd-x64/-/binding-freebsd-x64-1.2.19.tgz
+  Integrity: sha512-O8ISAOfI1nj7AuBPd30FSF47z7f7lzlk5poQVGgiikvQuGEBFYvW8ki+UEnT+YJPnNGjQzn304klt4O9FUE7mA==
+@rolldown/binding-linux-arm-gnueabihf@1.2.19 | development, optional | MIT
   Lockfile path: node_modules/vite/node_modules/@rolldown/binding-linux-arm-gnueabihf
-  Package: https://www.npmjs.com/package/@rolldown/binding-linux-arm-gnueabihf/v/1.2.15
-  Archive: https://registry.npmjs.org/@rolldown/binding-linux-arm-gnueabihf/-/binding-linux-arm-gnueabihf-1.2.15.tgz
-  Integrity: sha512-nIe3VugI97nGQtspPxDqA4sXMUpeiocKIP/CqpY/u/vgbT+alX+cVxu1C/oVBPKg4feNTmYovE91v4DgXvXNwQ==
-@rolldown/binding-linux-arm64-gnu@1.2.15 | development, optional | MIT
+  Package: https://www.npmjs.com/package/@rolldown/binding-linux-arm-gnueabihf/v/1.2.19
+  Archive: https://registry.npmjs.org/@rolldown/binding-linux-arm-gnueabihf/-/binding-linux-arm-gnueabihf-1.2.19.tgz
+  Integrity: sha512-/lYCba5NO0yq4S0jGMH8QTBtkvQxoXjoQWzF5BcWp9MjB9jxVRD1GQDNofkVjcOj30DWyhLIN/4Oe60JKzaONw==
+@rolldown/binding-linux-arm64-gnu@1.2.19 | development, optional | MIT
   Lockfile path: node_modules/vite/node_modules/@rolldown/binding-linux-arm64-gnu
-  Package: https://www.npmjs.com/package/@rolldown/binding-linux-arm64-gnu/v/1.2.15
-  Archive: https://registry.npmjs.org/@rolldown/binding-linux-arm64-gnu/-/binding-linux-arm64-gnu-1.2.15.tgz
-  Integrity: sha512-iTBjXx+B5QSvgI89lJfmqh4wTh8NabR1YZIIN3hNx4zSG0EVfVqkOvLulNpG4251pbd6/IAmZ/LefVk1Y4rPhw==
-@rolldown/binding-linux-arm64-musl@1.2.15 | development, optional | MIT
+  Package: https://www.npmjs.com/package/@rolldown/binding-linux-arm64-gnu/v/1.2.19
+  Archive: https://registry.npmjs.org/@rolldown/binding-linux-arm64-gnu/-/binding-linux-arm64-gnu-1.2.19.tgz
+  Integrity: sha512-pm/apFMBnSbFb3O6nG5pHO1iqHhZrjGDFEjSm+ot9J17XXPvH9L90y5h+jgfHCE+Qdlsvy8qKEcU4VKxgjD+vA==
+@rolldown/binding-linux-arm64-musl@1.2.19 | development, optional | MIT
   Lockfile path: node_modules/vite/node_modules/@rolldown/binding-linux-arm64-musl
-  Package: https://www.npmjs.com/package/@rolldown/binding-linux-arm64-musl/v/1.2.15
-  Archive: https://registry.npmjs.org/@rolldown/binding-linux-arm64-musl/-/binding-linux-arm64-musl-1.2.15.tgz
-  Integrity: sha512-uN26XOnVR7rqQupG3V9oAG2EGGatWjcJHOeDOHUFCh4TBWmP2tHTFoVN13aYbwfm0aHqJAEmcwhAu6sooIjfqQ==
-@rolldown/binding-linux-ppc64-gnu@1.2.15 | development, optional | MIT
+  Package: https://www.npmjs.com/package/@rolldown/binding-linux-arm64-musl/v/1.2.19
+  Archive: https://registry.npmjs.org/@rolldown/binding-linux-arm64-musl/-/binding-linux-arm64-musl-1.2.19.tgz
+  Integrity: sha512-K1SmQp3FFichn8oqrNIwvFoZ5wcvjC7goBzpaMNvLf9FZc+QB/QvLmnpJZgAAGHiD980tP8FZZnXk2K94rvlxg==
+@rolldown/binding-linux-ppc64-gnu@1.2.19 | development, optional | MIT
   Lockfile path: node_modules/vite/node_modules/@rolldown/binding-linux-ppc64-gnu
-  Package: https://www.npmjs.com/package/@rolldown/binding-linux-ppc64-gnu/v/1.2.15
-  Archive: https://registry.npmjs.org/@rolldown/binding-linux-ppc64-gnu/-/binding-linux-ppc64-gnu-1.2.15.tgz
-  Integrity: sha512-9nWkcdd+H+XhaA3fQIwpHnKIrfx/PQ6rO0pivr78Og07tXlUlctBBJoEYLPfhTmCR/QxEVdn6uPjHV5SymPhdw==
-@rolldown/binding-linux-s390x-gnu@1.2.15 | development, optional | MIT
+  Package: https://www.npmjs.com/package/@rolldown/binding-linux-ppc64-gnu/v/1.2.19
+  Archive: https://registry.npmjs.org/@rolldown/binding-linux-ppc64-gnu/-/binding-linux-ppc64-gnu-1.2.19.tgz
+  Integrity: sha512-I0xwD57jP/3A7+5UPZin2w8Y7XHEmEM5zqpYZOcQ45MlNW6tUJUziymV3yRr7rL4vwyfEcRsRksC4a7Kc08p5Q==
+@rolldown/binding-linux-s390x-gnu@1.2.19 | development, optional | MIT
   Lockfile path: node_modules/vite/node_modules/@rolldown/binding-linux-s390x-gnu
-  Package: https://www.npmjs.com/package/@rolldown/binding-linux-s390x-gnu/v/1.2.15
-  Archive: https://registry.npmjs.org/@rolldown/binding-linux-s390x-gnu/-/binding-linux-s390x-gnu-1.2.15.tgz
-  Integrity: sha512-Ggh0ciFjLwIusLSLz7LZYEaGdxOAUJXI+Qu5JCbhPJJHEt8vP+IjRATTJheiJsdzzTYgUiHUiw3X1Ea3ZpMBdA==
-@rolldown/binding-linux-x64-gnu@1.2.15 | development, optional | MIT
+  Package: https://www.npmjs.com/package/@rolldown/binding-linux-s390x-gnu/v/1.2.19
+  Archive: https://registry.npmjs.org/@rolldown/binding-linux-s390x-gnu/-/binding-linux-s390x-gnu-1.2.19.tgz
+  Integrity: sha512-BrtEHT24SNXj9HiXqy+s/kXiSiQGt6EKCPUlRirAoIioVxKGnbXBUEkbZASAei7iZJB0/Ynm+0JP00Ipx7AnSw==
+@rolldown/binding-linux-x64-gnu@1.2.19 | development, optional | MIT
   Lockfile path: node_modules/vite/node_modules/@rolldown/binding-linux-x64-gnu
-  Package: https://www.npmjs.com/package/@rolldown/binding-linux-x64-gnu/v/1.2.15
-  Archive: https://registry.npmjs.org/@rolldown/binding-linux-x64-gnu/-/binding-linux-x64-gnu-1.2.15.tgz
-  Integrity: sha512-FHg60rS6DBePAYZ9X9F67x+JObFdmgn6tupA1C/a3B+CufFmTD4mX+e8M75tCiAO3foR/6xwVBI0KQiI7sn/rw==
-@rolldown/binding-linux-x64-musl@1.2.15 | development, optional | MIT
+  Package: https://www.npmjs.com/package/@rolldown/binding-linux-x64-gnu/v/1.2.19
+  Archive: https://registry.npmjs.org/@rolldown/binding-linux-x64-gnu/-/binding-linux-x64-gnu-1.2.19.tgz
+  Integrity: sha512-rm75/9DkHKeU2WnA8w4X94WGYgLlDCFCfkQC+4bguVJmC/jvDRv2B+2wLOYhyE0fVuv7//Ckk39OoOufyCu76Q==
+@rolldown/binding-linux-x64-musl@1.2.19 | development, optional | MIT
   Lockfile path: node_modules/vite/node_modules/@rolldown/binding-linux-x64-musl
-  Package: https://www.npmjs.com/package/@rolldown/binding-linux-x64-musl/v/1.2.15
-  Archive: https://registry.npmjs.org/@rolldown/binding-linux-x64-musl/-/binding-linux-x64-musl-1.2.15.tgz
-  Integrity: sha512-/cvV/7v5VGz/moiz0XKRj2dE8DzsKyhIu1KpOvJGPjRywg3yscON889UGvAe8zfiJLHup7VLjBduoGWi3HusWQ==
-@rolldown/binding-openharmony-arm64@1.2.15 | development, optional | MIT
+  Package: https://www.npmjs.com/package/@rolldown/binding-linux-x64-musl/v/1.2.19
+  Archive: https://registry.npmjs.org/@rolldown/binding-linux-x64-musl/-/binding-linux-x64-musl-1.2.19.tgz
+  Integrity: sha512-irh/4+iYFM4GAzpluDErgjz89bj6NDtqqMAG/6O1LG38Ed3NpyebzCpcVNkFW8uhy+/3/BocUvnXDR33CXWe9A==
+@rolldown/binding-openharmony-arm64@1.2.19 | development, optional | MIT
   Lockfile path: node_modules/vite/node_modules/@rolldown/binding-openharmony-arm64
-  Package: https://www.npmjs.com/package/@rolldown/binding-openharmony-arm64/v/1.2.15
-  Archive: https://registry.npmjs.org/@rolldown/binding-openharmony-arm64/-/binding-openharmony-arm64-1.2.15.tgz
-  Integrity: sha512-MyzC5Hrv/sm+Z7TSGKP/j8001RO2xQm1zOpCNVL4j0cY/VhBZviludA2YFQ7i4lH6ZAXxQm0lcMdBzM+99mE7w==
-@rolldown/binding-win32-arm64-msvc@1.2.15 | development, optional | MIT
+  Package: https://www.npmjs.com/package/@rolldown/binding-openharmony-arm64/v/1.2.19
+  Archive: https://registry.npmjs.org/@rolldown/binding-openharmony-arm64/-/binding-openharmony-arm64-1.2.19.tgz
+  Integrity: sha512-+KWTWNoPt+CfSq94CiceWu3yPE+QzkaG+phPyz9G60tmZLwfQkcA4AeksafzvJAw4pvg1mcd5a1TkUqVv0s4JA==
+@rolldown/binding-win32-arm64-msvc@1.2.19 | development, optional | MIT
   Lockfile path: node_modules/vite/node_modules/@rolldown/binding-win32-arm64-msvc
-  Package: https://www.npmjs.com/package/@rolldown/binding-win32-arm64-msvc/v/1.2.15
-  Archive: https://registry.npmjs.org/@rolldown/binding-win32-arm64-msvc/-/binding-win32-arm64-msvc-1.2.15.tgz
-  Integrity: sha512-+PgYiS+AH5omy6L45ZLxybasauJaj3M8buoT83D+nzPmCayXlxUV9hydhciCKVyIg0B/v0BtXPDE1uGqNwCPpg==
-@rolldown/binding-win32-x64-msvc@1.2.15 | development, optional | MIT
+  Package: https://www.npmjs.com/package/@rolldown/binding-win32-arm64-msvc/v/1.2.19
+  Archive: https://registry.npmjs.org/@rolldown/binding-win32-arm64-msvc/-/binding-win32-arm64-msvc-1.2.19.tgz
+  Integrity: sha512-3Q1Yg1Q7tEvBWoZf5rFvG/GKZQPgwfru+p4wBajDfJFBs0SHCpL++dfTjW9gyAKd1T7ZpIYvdaUax7Pa/IhFVQ==
+@rolldown/binding-win32-x64-msvc@1.2.19 | development, optional | MIT
   Lockfile path: node_modules/vite/node_modules/@rolldown/binding-win32-x64-msvc
-  Package: https://www.npmjs.com/package/@rolldown/binding-win32-x64-msvc/v/1.2.15
-  Archive: https://registry.npmjs.org/@rolldown/binding-win32-x64-msvc/-/binding-win32-x64-msvc-1.2.15.tgz
-  Integrity: sha512-HFZd2QNQYn1JbIi+Hpd7H+r/lkWxcfIu28nirZ6eCn2LafuvmExMlb/P96Sfx5tf7pPArw39IdhmCF8vmV+NhQ==
-rolldown@1.2.15 | development | MIT
+  Package: https://www.npmjs.com/package/@rolldown/binding-win32-x64-msvc/v/1.2.19
+  Archive: https://registry.npmjs.org/@rolldown/binding-win32-x64-msvc/-/binding-win32-x64-msvc-1.2.19.tgz
+  Integrity: sha512-y/sqRRc6d7hECzOFc5n3LSeqctmIp9mMjY1Kq4s14uLPd/LZ4z7i1zrW6fMtp2mPeuQIC4e6ULMcwQzMomqQag==
+postcss@8.5.35 | development | MIT
+  Lockfile path: node_modules/vite/node_modules/postcss
+  Package: https://www.npmjs.com/package/postcss/v/8.5.35
+  Archive: https://registry.npmjs.org/postcss/-/postcss-8.5.35.tgz
+  Integrity: sha512-BcO2AITrmcLMT9E6ePMePF2b8zIO3bDQrwcojnCZFncJ0V5cdITS09TOST7mj1wm/lCCMPmwkYUX3kY5zdLifA==
+rolldown@1.2.19 | development | MIT
   Lockfile path: node_modules/vite/node_modules/rolldown
-  Package: https://www.npmjs.com/package/rolldown/v/1.2.15
-  Archive: https://registry.npmjs.org/rolldown/-/rolldown-1.2.15.tgz
-  Integrity: sha512-6odND+fel5zVw3I4Yc2e69gvguDnX0CAAGiNDZSq4ik5WUcaLrkD2GLuog0XcODbor31hZ5ayEMgVDno+KPV5g==
+  Package: https://www.npmjs.com/package/rolldown/v/1.2.19
+  Archive: https://registry.npmjs.org/rolldown/-/rolldown-1.2.19.tgz
+  Integrity: sha512-QIiV1J9d0pzN4jeeTH4sjPy0AZ6cAy2cG0ExeoE1+U8Rvj+hR3gYkokx0YbeUNGlZqiQJJ2utcETe0oKXwzsuA==
 vitepress@1.6.4 | development | MIT
   Lockfile path: node_modules/vitepress
   Package: https://www.npmjs.com/package/vitepress/v/1.6.4
@@ -4635,11 +4660,11 @@ esbuild@0.25.12 | development | MIT
   Package: https://www.npmjs.com/package/esbuild/v/0.25.12
   Archive: https://registry.npmjs.org/esbuild/-/esbuild-0.25.12.tgz
   Integrity: sha512-bbPBYYrtZbkt6Os6FiTLCTFxvq4tt3JKall1vRwshA3fdVztsLAatFaZobhkBC8/BrPetoa0oksYoKXoG4ryJg==
-vite@6.4.5 | development | MIT
+vite@6.4.6 | development | MIT
   Lockfile path: node_modules/vitepress/node_modules/vite
-  Package: https://www.npmjs.com/package/vite/v/6.4.5
-  Archive: https://registry.npmjs.org/vite/-/vite-6.4.5.tgz
-  Integrity: sha512-4enwjFfi4IwtEh0w+jPzpLVOFQiPHmmzPxcHXQOyEur47o6u0jE573DmGpjA+7irXoMLYRZD5ZaFUEneS3abPg==
+  Package: https://www.npmjs.com/package/vite/v/6.4.6
+  Archive: https://registry.npmjs.org/vite/-/vite-6.4.6.tgz
+  Integrity: sha512-RtsraAwEG68idOA6iUOoIpOlcSKROnf815aIq9qHTSrDNpLoBrBa12suyfcEd8qn0xwOVQI1Yhm1GbmTjF600A==
 vitest@5.0.3 | development | MIT
   Lockfile path: node_modules/vitest
   Package: https://www.npmjs.com/package/vitest/v/5.0.3

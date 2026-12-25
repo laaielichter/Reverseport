@@ -29,7 +29,7 @@ async function write(dir, files) {
 
 test('re_struct: magic, length, checksum, time, text, a record count and the columns of the records', async () => {
   const dir = await tempDir();
-  await write(dir, { 'a.sav': save('Roel', 3, 1700000000), 'b.sav': save('Alexandra', 10, 1710000123), 'c.sav': save('Bo', 1, 1722222222), 'd.sav': save('Player One', 25, 1733333333), 'notes.txt': Buffer.from('not a sample') });
+  await write(dir, { 'a.sav': save('Noor', 3, 1700000000), 'b.sav': save('Alexandra', 10, 1710000123), 'c.sav': save('Bo', 1, 1722222222), 'd.sav': save('Player One', 25, 1733333333), 'notes.txt': Buffer.from('not a sample') });
   const r = await callTool('re_struct', { path: dir, match: '*.sav' });
   assert.equal(r.samples.length, 4);
   const [magic, length, checksum, time, name, count] = r.fields;
@@ -41,7 +41,7 @@ test('re_struct: magic, length, checksum, time, text, a record count and the col
   assert.match(checksum.note, /CRC-32 of the bytes after this field/);
   assert.deepEqual([time.offset, time.role], [20, 'time']);
   assert.equal(name.role, 'string');
-  assert.deepEqual(name.values, ['Roel', 'Alexandra', 'Bo', 'Player One']);
+  assert.deepEqual(name.values, ['Noor', 'Alexandra', 'Bo', 'Player One']);
   // After a text of different lengths every sample has its own offset.
   assert.deepEqual(count.offset, [32, 37, 30, 38]);
   assert.deepEqual([count.role, count.stride, count.values], ['count', 12, [3, 10, 1, 25]]);
