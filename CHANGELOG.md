@@ -1,5 +1,20 @@
 # Changelog
 
+## [1.38.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.37.0...reverseport-1.38.0) (2026-12-25)
+
+
+### Features
+
+* **graph:** follow PHP require/include/use imports ([#243](https://github.com/laaielichter/Reverseport/issues/243)) ([496f71c](https://github.com/laaielichter/Reverseport/commit/496f71c7a9ec7da5c0173762217bc03ec0547c5d))
+* **port:** test ported functions for equal results and check three.js code against its release ([#265](https://github.com/laaielichter/Reverseport/issues/265)) ([96c4e2b](https://github.com/laaielichter/Reverseport/commit/96c4e2b81d2cd653d8c69017b31286de493ab77e))
+* **scan:** recognize Cocos Creator, GDevelop and Haxe engines ([#136](https://github.com/laaielichter/Reverseport/issues/136)) ([#150](https://github.com/laaielichter/Reverseport/issues/150)) ([d7db775](https://github.com/laaielichter/Reverseport/commit/d7db7758ef710faeee8ab200e65de7cda8124bc3))
+
+
+### Documentation
+
+* clarify agent-first positioning and worktree handoffs ([#253](https://github.com/laaielichter/Reverseport/issues/253)) ([9d4ef6d](https://github.com/laaielichter/Reverseport/commit/9d4ef6db08688abb4f4cf038ad610e9e6c72d85c))
+* shorter README, a guide for longer ports and an updated website ([#266](https://github.com/laaielichter/Reverseport/issues/266)) ([bb1cccf](https://github.com/laaielichter/Reverseport/commit/bb1cccf5225c54a7bf0bfc6b88ea84040b78bb06))
+
 ## [1.37.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.36.0...reverseport-1.37.0) (2026-12-13)
 
 
