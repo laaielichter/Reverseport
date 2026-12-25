@@ -139,6 +139,10 @@ A port that compiles can still be wrong. These tools check it:
   [this run](https://github.com/laaielichter/Reverseport/blob/main/docs/port-equivalence.md), 153 of 200 results differed; with the suggested changes all 200 matched.
 - **Real API names?** `re_apicheck` finds removed and invented names in Godot code and in
   [three.js code](https://github.com/laaielichter/Reverseport/blob/main/docs/threejs-api-check.md) (r105 to r188), with the replacement.
+- **Same models, texts and modules?** `port_gltf_diff` compares two 3D exports ([guide](https://github.com/laaielichter/Reverseport/blob/main/docs/guides/gltf-porting.md)),
+  `port_locale_audit` compares translation files ([guide](https://github.com/laaielichter/Reverseport/blob/main/docs/guides/port/localization.md)) and `port_wasm_link`
+  finds WebAssembly imports that do not fit
+  ([guide](https://github.com/laaielichter/Reverseport/blob/main/docs/guides/wasm/wasm-artifacts.md#check-a-bundle-before-loading)).
 - **Same movement?** `port_trace` compares both games tick by tick, `port_visual` compares screenshots.
 - **Anything missing?** `port_verify` finds leftovers, missing functions and empty bodies.
 
@@ -147,7 +151,7 @@ one plan. [Let an agent run a port](https://github.com/laaielichter/Reverseport/
 
 ## Tools and skills
 
-ReversePort has 68 tools of its own. An agent sees 70 tools, or 92 with the deep-analysis engine; a smaller list is one
+ReversePort has 101 tools of its own. An agent sees 103 tools, or 125 with the deep-analysis engine; a smaller list is one
 setting away. Nine skills teach the agent which tool comes next.
 [Tool overview](https://github.com/laaielichter/Reverseport/blob/main/docs/tool-overview.md) · [Skills](https://github.com/laaielichter/Reverseport/blob/main/docs/agent-skills.md) · [Command line](https://github.com/laaielichter/Reverseport/blob/main/docs/getting-started/cli.md)
 

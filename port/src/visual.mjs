@@ -53,8 +53,25 @@ async function screenshot(file) {
   return { file: abs, w, h, channels, stride, pixels };
 }
 
-export async function visual({ a, b, tolerance = 0, allowedPixels = 0 }) {
+function prepareRegions(regions, width, height) {
+  if (regions === undefined) return [];
+  const invalid = message => { throw new RPError('INVALID_ARGUMENT', message); };
+  if (!Array.isArray(regions) || !regions.length || regions.length > 16) invalid('Give 1 to 16 visual regions.');
+  const names = new Set();
+  return regions.map(r => {
+    if (!r || typeof r !== 'object' || Array.isArray(r)) invalid('Each visual region must be an object.');
+    const { name, x, y, width: w, height: h, allowedPixels = 0 } = r;
+    if (typeof name !== 'string' || !name.trim() || name.length > 80 || names.has(name)) invalid('Visual region names must be unique nonempty strings of at most 80 characters.');
+    if (![x, y, w, h, allowedPixels].every(Number.isSafeInteger) || x < 0 || y < 0 || w < 1 || h < 1 ||
+        x > width - w || y > height - h || allowedPixels < 0 || allowedPixels > w * h) invalid('Invalid bounds or pixel allowance for visual region: ' + name);
+    names.add(name);
+    return { name, x, y, width: w, height: h, allowedPixels, changed: 0 };
+  });
+}
+
+export async function visual({ a, b, tolerance = 0, allowedPixels = 0, regions }) {
   const A = await screenshot(a), B = await screenshot(b);
+  const checks = prepareRegions(regions, A.w, A.h);
   const info = { a: A.file, b: B.file, width: A.w, height: A.h, tolerance, allowedPixels };
   if (A.w !== B.w || A.h !== B.h) return { ...info, passed: false, reason: 'dimensions differ', bWidth: B.w, bHeight: B.h };
   let changed = 0, peak = 0, total = 0, left = A.w, top = A.h, right = 0, bottom = 0;
@@ -71,6 +88,9 @@ export async function visual({ a, b, tolerance = 0, allowedPixels = 0 }) {
     peak = Math.max(peak, delta);
     if (delta <= tolerance) continue;
     changed++;
+    for (const r of checks) {
+      if (x >= r.x && x < r.x + r.width && y >= r.y && y < r.y + r.height) r.changed++;
+    }
     left = Math.min(left, x); top = Math.min(top, y);
     right = Math.max(right, x); bottom = Math.max(bottom, y);
     const key = (y >> 6) * A.w + (x >> 6);
@@ -78,6 +98,9 @@ export async function visual({ a, b, tolerance = 0, allowedPixels = 0 }) {
   }
   const hotspots = [...tiles].sort((a, b) => b[1] - a[1]).slice(0, 12)
     .map(([key, count]) => ({ x: (key % A.w) * 64, y: Math.floor(key / A.w) * 64, count }));
-  return { ...info, passed: changed <= allowedPixels, changed, fraction: changed / (A.w * A.h),
+  const regionResults = checks.map(r => ({ ...r, examinedPixels: r.width * r.height,
+    fraction: r.changed / (r.width * r.height), passed: r.changed <= r.allowedPixels }));
+  return { ...info, passed: changed <= allowedPixels && regionResults.every(r => r.passed),
+    ...(regions === undefined ? {} : { regions: regionResults }), changed, fraction: changed / (A.w * A.h),
     peak, meanMaxDelta: total / (A.w * A.h), bounds: changed ? { left, top, right, bottom } : null, hotspots };
 }
