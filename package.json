@@ -457,8 +457,9 @@
     "typed-rest-client": {
       "qs": "6.16.2"
     },
+    "vite": "8.3.8",
     "vitepress": {
-      "vite": "6.4.5"
+      "vite": "6.4.6"
     }
   },
   "devDependencies": {
