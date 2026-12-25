@@ -29,7 +29,11 @@ concurrency:
 jobs:
   release-proposal:
     name: Update release proposal
-    if: github.event_name == 'push'
+    # A release commit has nothing to propose, and its tag does not exist yet: the job below makes it at the same
+    # moment. Without that tag release-please reads the whole history and proposes a wrong, older version.
+    if: >-
+      github.event_name == 'push' &&
+      !startsWith(github.event.head_commit.message, 'chore(main): release reverseport ')
     runs-on: ubuntu-latest
     permissions:
       contents: write

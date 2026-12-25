@@ -93,7 +93,10 @@ it("keeps main pushes proposal-only and gates merged-release automation", async 
     branches: ["main"],
   });
   const proposal = workflow.jobs["release-proposal"];
-  expect(proposal.if).toBe("github.event_name == 'push'");
+  // The tag of a release commit does not exist yet, so a proposal there would read the whole history.
+  expect(proposal.if).toBe(
+    "github.event_name == 'push' && !startsWith(github.event.head_commit.message, 'chore(main): release reverseport ')",
+  );
   const action = proposal.steps.find((step) =>
     step.uses?.startsWith("googleapis/release-please-action@"),
   );
