@@ -11,7 +11,7 @@ const execute = promisify(execFile);
 const require = createRequire(import.meta.url);
 const project = fileURLToPath(new URL("../../", import.meta.url));
 const patch = fileURLToPath(
-  new URL("../../patches/release-please+17.3.0.patch", import.meta.url),
+  new URL("../../patches/release-please+17.13.1.patch", import.meta.url),
 );
 
 export async function applyReleasePleasePatch(
@@ -20,9 +20,9 @@ export async function applyReleasePleasePatch(
   const metadata = JSON.parse(
     await readFile(`${directory}/package.json`, "utf8"),
   );
-  if (metadata.version !== "17.3.0") {
+  if (metadata.version !== "17.13.1") {
     throw new Error(
-      "The release proposal patch requires release-please 17.3.0",
+      "The release proposal patch requires release-please 17.13.1",
     );
   }
   // A Windows checkout with core.autocrlf=true gives the patch CRLF line

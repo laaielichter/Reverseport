@@ -1,7 +1,7 @@
 REA third-party npm runtime copyright, license and NOTICE texts
 Collected from integrity-verified locked npm archives. Release-specific supplements and upstream notice gaps are identified in their entries.
 External engines are separately obtained; see THIRD_PARTY_NOTICES.md.
-Runtime dependency fingerprint (SHA-256): 270cf83ac4009da488b50ac92c84c689d5dcb52e95729d84cd094b6864bc4052
+Runtime dependency fingerprint (SHA-256): 829a684797b7423b640e330682d53844352b6a11a2ac568b89810dc633f15897
 
 ===== @babel/helper-string-parser@8.0.6 =====
 Declared license: MIT
@@ -6979,10 +6979,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 
-===== parse5@8.0.1 =====
+===== parse5@8.1.1 =====
 Declared license: MIT
-Archive: https://registry.npmjs.org/parse5/-/parse5-8.0.1.tgz
-Integrity: sha512-z1e/HMG90obSGeidlli3hj7cbocou0/wa5HacvI3ASx34PecNjNQeaHNo5WIZpWofN9kgkqV1q5YvXe3F0FoPw==
+Archive: https://registry.npmjs.org/parse5/-/parse5-8.1.1.tgz
+Integrity: sha512-EcR/6WDcU7b2N3vQSxKALCk9lXGtUMQxXio008OEMBE0kavu/7JLfBEeFPzi43nMqVDSbEn3QCK+BMCc9zO//w==
 Scope: npm runtime dependency, including optional platform packages.
 
 --- package/LICENSE ---
@@ -7008,10 +7008,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 
-===== entities@8.1.0 =====
+===== entities@9.0.0 =====
 Declared license: BSD-2-Clause
-Archive: https://registry.npmjs.org/entities/-/entities-8.1.0.tgz
-Integrity: sha512-kxL7msIffSuh9aaFAMD7rxAIuTRMAHMeBtgHW2yUdWw732ZNh4MehkF2gdjvtdmikkaIP9bFDDJOPlsvm7avrA==
+Archive: https://registry.npmjs.org/entities/-/entities-9.0.0.tgz
+Integrity: sha512-oJFNDJg3kTPwAD1cNn2+WmUq4wFoo09npc3Ydf1D7ED4smRiWrsKnaLxykrTWgyGEcusc87P5dxlAleol9kpkg==
 Scope: npm runtime dependency, including optional platform packages.
 
 --- package/LICENSE ---
