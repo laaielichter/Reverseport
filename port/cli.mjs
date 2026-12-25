@@ -20,17 +20,26 @@ import { RPError } from './src/util.mjs';
 export const ALIASES = {
   capture: 're_capture', har: 're_capture', openapi: 're_openapi', portability: 're_portability',
   scan: 're_scan', graph: 're_graph', symbols: 're_symbols', scene: 're_scene', binary: 're_binary', bin: 're_binary', archive: 're_archive', pck: 're_archive',
-  probe: 're_probe', struct: 're_struct', unreal: 're_unreal', uasset: 're_unreal', format: 're_struct', extract: 're_extract', carve: 're_extract', crosscheck: 're_crosscheck', compare: 're_compare', diff: 're_compare', 'compare-builds': 're_compare', refs: 're_refs', guids: 're_refs', strings: 're_strings', i18n: 're_strings', l10n: 're_strings', apicheck: 're_apicheck', decode: 're_decode', il2cpp: 're_il2cpp', gdc: 're_decode', api: 're_apicheck', upgrade: 'port_upgrade', 'godot3to4': 'port_upgrade', save: 're_save', savefile: 're_save', shader: 'port_shader', trace: 'port_trace', rpgmaker: 'port_rpgmaker', rpgm: 'port_rpgmaker', report: 're_report',
+  probe: 're_probe', struct: 're_struct', unreal: 're_unreal', uasset: 're_unreal', format: 're_struct', extract: 're_extract', carve: 're_extract', crosscheck: 're_crosscheck', compare: 're_compare', diff: 're_compare', 'compare-builds': 're_compare', refs: 're_refs', guids: 're_refs', strings: 're_strings', i18n: 're_strings', l10n: 're_strings', apicheck: 're_apicheck', equiv: 'port_equiv', traps: 'port_equiv', decode: 're_decode', il2cpp: 're_il2cpp', gdc: 're_decode', api: 're_apicheck', upgrade: 'port_upgrade', 'godot3to4': 'port_upgrade', save: 're_save', savefile: 're_save', shader: 'port_shader', trace: 'port_trace', rpgmaker: 'port_rpgmaker', rpgm: 'port_rpgmaker', report: 're_report',
   sourcemap: 're_sourcemap', sourcemaps: 're_sourcemap', secrets: 're_secrets', rules: 're_rules', yara: 're_rules', wasm: 're_wasm', wire: 're_wire', protobuf: 're_wire', sqlite: 're_sqlite', python: 're_python', pyinstaller: 're_python', pyc: 're_python', lua: 're_lua', luac: 're_lua', gosym: 're_gosym', classes: 're_classes', rtti: 're_classes', demangle: 're_classes', addressables: 're_addressables', sbom: 're_sbom', investigate: 're_investigate', investigation: 're_investigate', material: 'port_material', materials: 'port_material',
   lookup: 're_lookup', recon: 're_lookup', web: 're_lookup', blueprint: 're_blueprint', rebuild: 're_blueprint',
   map: 'port_map', convert: 'port_convert', plan: 'port_plan', unit: 'port_unit', write: 'port_write', draft: 'port_draft', 'port-scene': 'port_scene', 'copy-assets': 'port_copy_assets', status: 'port_status', verify: 'port_verify', case: 're_case', proof: 're_case',
 };
-const POSITIONAL = { re_capture: ['file'], re_openapi: ['file'], re_portability: ['path'], re_scan: ['path'], re_graph: ['path'], re_symbols: ['path'], re_scene: ['file'], re_binary: ['file'], re_archive: ['file'], re_probe: ['file'], re_struct: ['path', 'match'], re_unreal: ['file'], re_extract: ['file'], re_compare: ['a', 'b'], re_refs: ['path'], re_strings: ['path'], re_apicheck: ['path'], re_decode: ['path'], re_il2cpp: ['file'], re_sourcemap: ['path'], re_secrets: ['path'], re_rules: ['path'], re_wasm: ['file'], re_wire: ['file'], re_sqlite: ['file', 'table'], re_python: ['file'], re_lua: ['file'], re_gosym: ['file'], re_classes: ['file'], re_addressables: ['path'], re_sbom: ['path'], re_investigate: ['path'], port_material: ['path', 'out'], port_upgrade: ['path'], re_save: ['file', 'compare'], port_shader: ['file', 'to'], port_trace: ['action', 'engine'], port_rpgmaker: ['path', 'out'], re_report: ['path'], re_lookup: ['query'], re_blueprint: ['name'], port_map: ['from', 'to'], port_convert: ['from', 'to'], port_plan: ['source'], port_unit: ['planId', 'unit'], port_write: ['planId', 'unit'], port_draft: ['planId', 'unit'], port_scene: ['planId', 'unit'], port_copy_assets: ['planId'], port_status: ['planId'], port_verify: ['planId'], re_case: ['action', 'caseId'] };
+const POSITIONAL = { re_capture: ['file'], re_openapi: ['file'], re_portability: ['path'], re_scan: ['path'], re_graph: ['path'], re_symbols: ['path'], re_scene: ['file'], re_binary: ['file'], re_archive: ['file'], re_probe: ['file'], re_struct: ['path', 'match'], re_unreal: ['file'], re_extract: ['file'], re_compare: ['a', 'b'], re_refs: ['path'], re_strings: ['path'], re_apicheck: ['path'], re_decode: ['path'], re_il2cpp: ['file'], re_sourcemap: ['path'], re_secrets: ['path'], re_rules: ['path'], re_wasm: ['file'], re_wire: ['file'], re_sqlite: ['file', 'table'], re_python: ['file'], re_lua: ['file'], re_gosym: ['file'], re_classes: ['file'], re_addressables: ['path'], re_sbom: ['path'], re_investigate: ['path'], port_material: ['path', 'out'], port_upgrade: ['path'], re_save: ['file', 'compare'], port_shader: ['file', 'to'], port_trace: ['action', 'engine'], port_equiv: ['path'], port_rpgmaker: ['path', 'out'], re_report: ['path'], re_lookup: ['query'], re_blueprint: ['name'], port_map: ['from', 'to'], port_convert: ['from', 'to'], port_plan: ['source'], port_unit: ['planId', 'unit'], port_write: ['planId', 'unit'], port_draft: ['planId', 'unit'], port_scene: ['planId', 'unit'], port_copy_assets: ['planId'], port_status: ['planId'], port_verify: ['planId'], re_case: ['action', 'caseId'] };
 
 /** List arguments whose items can contain commas, so a plain value stays one item. */
 const KEEP_COMMAS = new Set(['insteadOf']);
 
-export function parseArgs(name, argv) {
+/**
+ * Parse the flags of one tool.
+ *
+ * `helpOnly` is a scan mode used before the tool runs: it walks the same tokens
+ * and stops at the first `--help`/`-h` that stands on its own, without coercing
+ * values or parsing JSON. A `-h` that is the value of a flag (`--match -h`) is
+ * consumed by that flag and is not help; `takesNext` decides exactly as it does
+ * in a normal parse. Returns `{ help: true }` when help was found, otherwise null.
+ */
+export function parseArgs(name, argv, { helpOnly = false } = {}) {
   const tool = tools.find(t => t.name === name);
   const props = tool.inputSchema.properties ?? {};
   const args = {};
@@ -63,9 +72,12 @@ export function parseArgs(name, argv) {
   };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
+    // Help is only help when it is a token of its own: `--match -h` keeps `-h` as the match value.
+    if (helpOnly && (a === '--help' || a === '-h')) return { help: true };
     if (a.startsWith('--')) {
       let [key, val] = a.slice(2).split(/=(.*)/s, 2);
       if (val === undefined && takesNext(key, argv[i + 1])) val = argv[++i];
+      if (helpOnly) continue; // scanning for help only: no coercion, no JSON, no side effects
       if (key === 'json' || key === 'args') {
         if (val === undefined || !/^\s*\{/.test(val)) { if (val !== undefined) pos.push(val); continue; } // bare --json: output is JSON anyway
         try { Object.assign(args, JSON.parse(val)); } catch { throw new RPError('INVALID_ARGUMENT', `--${key} expects a JSON object, e.g. --args '{"path":"./Game"}'.`); }
@@ -78,6 +90,7 @@ export function parseArgs(name, argv) {
       else args[camel] = Array.isArray(v) && Array.isArray(args[camel]) ? [...args[camel], ...v] : v; // a repeated list flag adds to the list
     } else pos.push(a);
   }
+  if (helpOnly) return null;
   (POSITIONAL[name] ?? []).forEach((k, i) => { if (pos[i] !== undefined && args[k] === undefined) args[k] = pos[i]; });
   if (name === 'port_convert' && pos.length > 2) for (const p of pos.slice(2)) { const [k, v] = p.split('='); if (v) { try { args[k] = JSON.parse(v); } catch { throw new RPError('INVALID_ARGUMENT', `${k}= expects JSON, e.g. position=[1,2,3].`); } } }
   return args;
@@ -116,7 +129,7 @@ Reverse engineering
   crosscheck --request sources.json   compare retained function evidence from independent providers
   refs <path>                Unity GUID audit: dangling references, duplicate/missing .meta files
   strings <path>             extract user-facing text for translation, apply it back
-  apicheck <path>            check GDScript/C# against the real Godot API for its target version
+  apicheck <path>            check GDScript/C# against the real Godot API, JS/TS against three.js (--engine three@0.160)
   decode <path>              Godot export back to editable files: .gdc → .gd, binary scenes → text
   il2cpp <file>              Unity IL2CPP metadata: classes, methods, strings, C# skeleton
   save <file> [compare]      analyse a save file: fields, roles, checksums, diff two saves
@@ -161,6 +174,7 @@ Porting
   verify <planId>            parity, leftovers, markers
   upgrade <path>             Godot 3 → Godot 4: converted copy of a whole project
   shader <file> <to>         port a shader to another engine (first draft, PORT: markers)
+  equiv <path> --to <target> code that behaves differently in the target; --action inputs|compare tests one function
   trace <action> <engine>    per-tick trace logger + comparer to prove behaviour parity
   rpgmaker <path> [out]      RPG Maker MV/MZ project → runnable Godot 4 project
   material <path> [out]      Unity .mat materials → Godot StandardMaterial3D .tres (--write false: report only)
@@ -183,6 +197,51 @@ Other
   mcp                        MCP server on stdio (these tools + the deep-analysis engine)
   port doctor                check Node and the workspace (${workspaceRoot()}); disk use, with agentdisk when installed
 `;
+}
+
+/**
+ * `reverseport <command> --help`: the usage line, the tool's title, and one line per argument
+ * with its type, allowed values, whether it is required, and its description. Everything here
+ * comes from the tool's own `inputSchema` and `POSITIONAL`, so it cannot drift from the schema.
+ */
+export function toolHelp(tool, alias) {
+  const schema = tool.inputSchema ?? {};
+  const props = schema.properties ?? {};
+  const required = new Set(schema.required ?? []);
+  const positional = POSITIONAL[tool.name] ?? [];
+  const flags = Object.keys(props).filter(k => !positional.includes(k));
+  // The command the user typed, so `reverseport archive --help` does not answer with another name.
+  const usage = [`reverseport ${alias ?? tool.name}`, ...positional.map(p => `<${p}>`), flags.length ? '[--key value]' : '']
+    .filter(Boolean).join(' ');
+
+  const label = (key, shown) => `  ${shown.padEnd(width)}`;
+  const rows = [
+    ...positional.map(p => ({ key: p, shown: p })),
+    ...flags.map(f => ({ key: f, shown: `--${f.replace(/[A-Z]/g, m => `-${m.toLowerCase()}`)}` })),
+  ];
+  // Two spaces of gutter, and never less than 18, so long flags stay apart from their type.
+  const width = Math.max(18, ...rows.map(r => r.shown.length + 2));
+
+  const describe = ({ key, shown }) => {
+    const s = props[key] ?? {};
+    const bits = [s.type ?? 'any'];
+    if (Array.isArray(s.enum)) bits.push(`one of: ${s.enum.join(', ')}`);
+    const desc = String(s.description ?? '').replace(/\s+/g, ' ').trim();
+    const when = required.has(key) ? ' (required)' : '';
+    return `${label(key, shown)}${bits.join(', ')}${when}${desc ? ` ${desc}` : ''}`.trimEnd();
+  };
+
+  const out = [usage, ''];
+  if (tool.title) out.push(`  ${tool.title}`);
+  if (positional.length) {
+    out.push('', 'Arguments:');
+    for (const p of positional) out.push(describe({ key: p, shown: p }));
+  }
+  if (flags.length) {
+    out.push('', 'Options:');
+    for (const f of flags) out.push(describe({ key: f, shown: `--${f.replace(/[A-Z]/g, m => `-${m.toLowerCase()}`)}` }));
+  }
+  return `${out.join('\n')}\n`;
 }
 
 export async function main(argv = process.argv.slice(2)) {
@@ -255,6 +314,18 @@ export async function main(argv = process.argv.slice(2)) {
     const near = closest(cmd, [...Object.keys(ALIASES), ...tools.map(t => t.name), 'run_batch'], 2);
     return printError(new RPError('UNKNOWN_TOOL', `Unknown command "${cmd}".${near ? ` Did you mean "${near}"?` : ''} Run: reverseport help`));
   }
+  /* Issue #110: `reverseport <command> --help` and `<command> -h` print the command's own
+   * options and stop. Without this, `parseArgs` reads `--help` as the argument `help: true`,
+   * the schema check rejects it and the CLI exits 2 with INVALID_ARGUMENT; `-h` is worse and
+   * becomes the folder to scan. Checked here, once the tool name is resolved, so every alias
+   * and every tool name works and `scan ./Game --help` prints help without scanning.
+   * The scan reuses `parseArgs`, so a `-h` that belongs to a flag (`--match -h`) stays a
+   * value and the command runs — the tool's own error is the answer, not a help screen. */
+  if (parseArgs(name, rest, { helpOnly: true })) {
+    process.stdout.write(toolHelp(tools.find(t => t.name === name), cmd));
+    return 0;
+  }
+
   try {
     const args = await readRequest(rest);
     Object.assign(args, parseArgs(name, rest));

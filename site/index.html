@@ -236,7 +236,7 @@ body.demo-only .demo-stage .term-body { min-height: 0; height: 676px; }
   .term-body { min-height: 0; font-size: 12px; }
 }
 @media (max-width: 520px) {
-  .wrap { padding: 0 16px; }
+  .wrap { padding-left: 16px; padding-right: 16px; }
   body { font-size: 17px; }
   .top nav { gap: 14px; font-size: 0.9rem; }
   .top nav .hide-sm { display: none; }
@@ -245,6 +245,7 @@ body.demo-only .demo-stage .term-body { min-height: 0; height: 676px; }
 @media (prefers-reduced-motion: reduce) {
   .cursor { animation: none; }
 }
+.start pre + p { margin-top: 20px; }
 </style>
 </head>
 <body>
@@ -268,7 +269,7 @@ body.demo-only .demo-stage .term-body { min-height: 0; height: 676px; }
   <div class="wrap hero">
     <div>
       <h1><span>Reverse engineer anything.</span> <span class="second">Port it anywhere.</span></h1>
-      <p class="lede">An MCP server, CLI and Claude Code plugin that lets your coding agent take apart apps, games, binaries and websites — Godot, Unity, Unreal, Ren'Py and GameMaker builds, Android and iOS packages, .NET and native code — then rebuild them or port them to Godot, Unity, Unreal, three.js or another language. It works out unknown file formats from a few samples, lists what a build holds besides its engine (source maps, endpoints and keys, libraries, WebAssembly, SQLite, Python and Lua bytecode) and flags text in a target that is aimed at your agent. It runs on your machine and only reads the target.</p>
+      <p class="lede">Let your coding agent find out how a game, app or file format works, compare builds, and port games between Godot, Unity, Unreal and three.js. ReversePort runs on your machine and only reads what you give it.</p>
       <div class="install">
         <code id="cmd">npx reverseport setup</code>
         <button type="button" id="copy" aria-live="polite">Copy</button>
@@ -293,74 +294,37 @@ body.demo-only .demo-stage .term-body { min-height: 0; height: 676px; }
   <section id="new">
     <div class="wrap">
       <h2>What's new</h2>
-      <p class="intro">ReversePort ships often. This is the newest work and the releases before it; every change is in the <a href="https://github.com/laaielichter/reverseport/blob/main/CHANGELOG.md">changelog</a>.</p>
+      <p class="intro">Every change is in the <a href="https://github.com/laaielichter/reverseport/blob/main/CHANGELOG.md">changelog</a>.</p>
       <div class="news">
         <div>
+          <h3>Same results after a port</h3>
+          <p class="tag">1.38</p>
+          <ul>
+            <li><code>port_equiv</code> finds lines that compile in the new language and give other results. <a href="#equivalence">See a real run.</a></li>
+            <li><code>re_apicheck</code> now also checks three.js code, r105 to r188, for removed and invented names.</li>
+          </ul>
+        </div>
+        <div>
           <h3>Port a project in stages</h3>
-          <p class="tag"><a href="https://github.com/laaielichter/Reverseport/releases/tag/reverseport-1.36.0">1.36.0 · release notes</a></p>
+          <p class="tag">1.36</p>
           <ul>
-            <li>Compare targets with <code>port_simulate</code>. Start <code>port_autopilot</code> in preview mode, then apply a limited number of steps.</li>
-            <li>Agents can reserve tasks, save decisions and restore checkpoints. Drafts pause for review.</li>
-            <li>Check gameplay timing and screenshots before opening the build in your engine. <a href="#agent-port">Explore the ten tools</a>.</li>
+            <li><code>port_simulate</code> compares targets before you start; <code>port_autopilot</code> works in small steps.</li>
+            <li>Agents can share a plan, save decisions and restore checkpoints. <a href="#agent-port">See the workflow.</a></li>
           </ul>
         </div>
         <div>
-          <h3>Source project discovery</h3>
-          <p class="tag"><a href="https://github.com/laaielichter/Reverseport/releases/tag/reverseport-1.35.0">1.35.0 · release notes</a></p>
+          <h3>More source projects</h3>
+          <p class="tag">1.35</p>
           <ul>
-            <li><strong>See dependencies:</strong> Zig, Dart and Nim source imports and symbols help map a project before a port.</li>
-            <li><strong>Recognize projects:</strong> Rust and Go game libraries and older RPG Maker projects and archives are identified from their files.</li>
-            <li>These readers use patterns, not compilers; some imports need manual review. <a href="https://github.com/laaielichter/Reverseport/blob/main/docs/capabilities.md#source-discovery-without-a-compiler">Details and limits</a>. Check your installed release for availability.</li>
+            <li>Zig, Dart and Nim imports and symbols, Rust and Go game libraries, and older RPG Maker projects.</li>
+            <li>These readers use patterns, not compilers. <a href="https://github.com/laaielichter/reverseport/blob/main/docs/capabilities.md#source-discovery-without-a-compiler">Details and limits.</a></li>
           </ul>
         </div>
         <div>
-          <h3>CrossCheck</h3>
-          <p class="tag">independent function evidence</p>
+          <h3>What a build holds</h3>
+          <p class="tag">1.29</p>
           <ul>
-            <li><strong>Compare providers:</strong> <code>re_crosscheck</code> reports differences, identity conflicts and missing evidence instead of assuming decompilers agree. <a href="#crosscheck">See how it works.</a></li>
-          </ul>
-        </div>
-        <div>
-          <h3>New in 1.29</h3>
-          <p class="tag">thirteen tools for what a build holds</p>
-          <ul>
-            <li><strong>Web bundles:</strong> <code>re_sourcemap</code> writes the original source tree back from source maps; <code>re_wasm</code> reads WebAssembly modules.</li>
-            <li><strong>Endpoints, rules, components:</strong> <code>re_secrets</code> lists URLs, hosts, keys and tokens with credential values redacted, <code>re_rules</code> matches bundled or your own YARA-like rules, and <code>re_sbom</code> lists libraries with versions and licences, as CycloneDX too.</li>
-            <li><strong>Data:</strong> <code>re_sqlite</code> reads SQLite databases; <code>re_wire</code> decodes protobuf, MessagePack, CBOR and BSON without a schema and recovers <code>.proto</code> files embedded in a binary.</li>
-            <li><strong>Bytecode and names:</strong> <code>re_python</code> (PyInstaller, <code>.pyc</code>), <code>re_lua</code> (Lua and LuaJIT), <code>re_gosym</code> (Go and Rust) and <code>re_classes</code> (C++ RTTI) give names, constants and structure. They are not decompilers.</li>
-            <li><strong>Unity:</strong> <code>re_addressables</code> reads Addressables catalogs, and <code>port_material</code> turns materials into Godot <code>StandardMaterial3D</code> files. <a href="#formats">What each one reads.</a></li>
-          </ul>
-        </div>
-        <div>
-          <h3>Also in 1.29</h3>
-          <p class="tag">skills as prompts, sturdier on damaged input</p>
-          <ul>
-            <li><strong>Skills as MCP prompts:</strong> the server lists the nine workflow skills as prompts, so a client that shows prompts can start one without the plugin.</li>
-            <li><strong>Damaged files:</strong> a header that claims more than the file holds gives a <code>BAD_FORMAT</code> error with a message instead of a crash.</li>
-            <li><strong>Extraction:</strong> an entry with an unsafe name is skipped with the reason and the rest is written; decompression stops at a cap that the error names.</li>
-            <li><strong>Build diffs:</strong> <code>re_compare</code> reports entries it could not verify instead of calling them unchanged.</li>
-            <li><strong>Slow engine:</strong> a deep-analysis engine that is slow to start no longer holds up <code>initialize</code>, and a <code>ping</code> is answered first.</li>
-          </ul>
-        </div>
-        <div>
-          <h3>1.27 and 1.28</h3>
-          <p class="tag">formats from samples, a shield, more engines</p>
-          <ul>
-            <li><strong>Formats from samples:</strong> <code>re_struct</code> works out an unknown binary format from 2 to 32 sample files. <a href="#samples">See below.</a></li>
-            <li><strong>Injection shield:</strong> every tool result is checked for text aimed at the agent. <a href="#shield">See below.</a></li>
-            <li><strong>Executables:</strong> <code>re_binary</code> names packers, protectors, installers and compilers with the evidence, and says what the imports point at.</li>
-            <li><strong>Ren'Py and GameMaker:</strong> <code>re_decode</code> writes <code>.rpyc</code> back as <code>.rpy</code> and GML bytecode back as <code>.gml</code>.</li>
-            <li><strong>Godot imports, Unreal, Android, iOS:</strong> textures and audio back to PNG, WAV, OGG and MP3, also Godot 4.7's WebP textures and QOA sound; <code>.uasset</code> tables; the manifest of an <code>.apk</code>.</li>
-          </ul>
-        </div>
-        <div>
-          <h3>1.23 to 1.26</h3>
-          <p class="tag">a first draft for code, more archives</p>
-          <ul>
-            <li><strong>GDScript to C#:</strong> <code>port_draft</code> parses a script and writes a first draft for Godot C# or Unity, with a marker on every open line.</li>
-            <li><strong>IL2CPP build diffs:</strong> <code>re_compare</code> shows the types that changed between two metadata files.</li>
-            <li><strong>Quake <code>.pak</code> and Doom <code>.wad</code></strong> list and extract; standalone FMOD <code>.fsb</code> banks open.</li>
-            <li><strong>More formats recognised:</strong> SPIR-V and DXBC shaders, <code>.ttc</code> collections, KTX2, PVR, ASTC and QOI textures.</li>
+            <li>Source maps, WebAssembly, SQLite, protobuf, Python and Lua bytecode, endpoints, keys and third-party libraries. <a href="#formats">What each reader gives you.</a></li>
           </ul>
         </div>
       </div>
@@ -414,7 +378,7 @@ body.demo-only .demo-stage .term-body { min-height: 0; height: 676px; }
 <pre><code>reverseport har ./session.har --section endpoints
 reverseport openapi ./api.json --capture ./session.har --section coverage
 reverseport portability ./project --section windows</code></pre>
-        <p class="note">Reads local files without sending requests. Results identify their sources and missing coverage. Captures may contain sensitive URLs; shapes describe observed JSON, not a complete schema. Available in source builds containing these tools; check your installed release.</p>
+        <p class="note">Reads local files without sending requests. Results identify their sources and missing coverage. Captures may contain sensitive URLs; shapes describe observed JSON, not a complete schema.</p>
       </div>
     </div>
   </section>
@@ -431,7 +395,7 @@ reverseport portability ./project --section windows</code></pre>
 12  u4le      length     the size of the file minus 16
 16  u4le      checksum   CRC-32 of the bytes after this field
 20  u4le      time       Unix time in seconds
-24  u4le length + text   "Roel", "Alexandra", "Bo", "Player One"
+24  u4le length + text   "Noor", "Alexandra", "Bo", "Player One"
  …  u4le      count      records of 12 bytes: u4le id, f4le, u4le</code></pre>
         <ul style="margin-top:22px">
           <li><strong>Every field comes with its evidence,</strong> and record tables come with their columns.</li>
@@ -527,7 +491,6 @@ reverseport portability ./project --section windows</code></pre>
           <li><strong>Read-only comparison:</strong> no target execution, decompiler launch or file modification; requires the built REA modules and retained Evidence.</li>
         </ul>
         <pre><code>reverseport crosscheck --request sources.json</code></pre>
-        <p class="tag">Available in source builds containing CrossCheck; check your installed release.</p>
       </div>
     </div>
   </section>
@@ -549,6 +512,28 @@ reverseport portability ./project --section windows</code></pre>
 reverseport case evidence &lt;caseId&gt; --file build-44/Game.pck --locator "build-44" --note "pack"
 reverseport case claim &lt;caseId&gt; --statement "Build 44 adds ui/minimap.gd" --evidence '["E001"]'
 reverseport case check &lt;caseId&gt;</code></pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="equivalence" class="proof">
+    <div class="wrap split">
+      <div>
+        <h2>It compiles. Does it still work the same?</h2>
+        <p class="intro">Whole-number division, the remainder of negative numbers and rounding differ between languages, and no compiler warns about it. <code>port_equiv</code> finds those lines, writes the same test inputs for both sides and names the likely cause.</p>
+        <p class="intro"><a href="https://github.com/laaielichter/reverseport/blob/main/docs/port-equivalence.md">The full run and its limits</a></p>
+      </div>
+      <div>
+<pre><code># Python
+wrapped = (base - 10) % 7
+
+// JavaScript, ported line by line
+const wrapped = (base - 10) % 7;
+
+200 inputs: 47 the same, 153 different
+likely cause: the sign of the remainder (120 of 153)
+write:        ((a % b) + b) % b</code></pre>
+        <p class="note">Shortened from a real run on a small example function. With all suggested changes, the 200 results matched. The inputs are a test, not a proof.</p>
       </div>
     </div>
   </section>
@@ -587,7 +572,7 @@ reverseport case check &lt;caseId&gt;</code></pre>
         <li><span class="name">Test behaviour</span><p><code>port_testgen</code> turns a recorded run into a repeatable comparison. Look for drift, gaps and timing offsets.</p></li>
         <li><span class="name">Inspect pixels</span><p><code>port_visual</code> compares two PNGs and locates changed regions. Confirm the result in the target engine.</p></li>
       </ul>
-      <p class="intro"><a href="https://github.com/laaielichter/Reverseport#port-a-project-with-an-agent">Try the workflow from source</a></p>
+      <p class="intro"><a href="https://github.com/laaielichter/reverseport/blob/main/docs/agent-porting.md">Read the full workflow</a></p>
     </div>
   </section>
 
@@ -596,9 +581,10 @@ reverseport case check &lt;caseId&gt;</code></pre>
       <h2>The problems that make ports go wrong</h2>
       <p class="intro">Each of these came from a real port that broke. ReversePort has a tool for it, so the agent does not have to guess.</p>
       <ul class="cards">
-        <li><span class="name">re_apicheck</span><p><q>Is this GDScript valid for Godot 4.3?</q> Finds Godot 3 names with their replacements, members that do not exist and classes that are too new.</p></li>
+        <li><span class="name">re_apicheck</span><p><q>Is this GDScript valid for Godot 4.3?</q> Finds Godot 3 names with their replacements, members that do not exist and classes that are too new. Also for three.js, r105 to r188.</p></li>
         <li><span class="name">port_upgrade</span><p>Godot 3 to 4 as a converted copy: renames, annotations, <code>await</code>, signals, scenes and <code>project.godot</code>, plus what still needs a human.</p></li>
         <li><span class="name">port_convert {physics}</span><p>Gravity, fixed step, damping, friction and layers mapped, and jump velocity recomputed, so the port falls and jumps the same.</p></li>
+        <li><span class="name">port_equiv</span><p><q>Does this function still give the same results?</q> Finds lines that behave differently in the new language, tests both sides with the same inputs and names the likely cause.</p></li>
         <li><span class="name">port_trace</span><p>Logs both versions tick by tick and points to the first tick where they differ.</p></li>
         <li><span class="name">port_draft</span><p>GDScript to C# for Godot C# or Unity as a parsed first draft: node types read from your scenes, and a marker on every line that still needs a decision.</p></li>
         <li><span class="name">port_shader</span><p>Unity shaders and Shadertoys to Godot: uniforms, intrinsics and built-ins mapped, with markers for the rest.</p></li>
@@ -619,7 +605,7 @@ reverseport case check &lt;caseId&gt;</code></pre>
     <div class="wrap split">
       <div>
         <h2>Works with the agent you already use</h2>
-        <p class="intro">Any vendor and any model size. 75 tools are listed by default instead of more than 200 (53 without the deep-analysis engine; 51 of them are ReversePort's own), so small models stay focused. The rest are one call away, <code>run_batch</code> does several steps in one call, long work runs as a task instead of timing out, and results over 256 KB are saved to a file instead of flooding the context.</p>
+        <p class="intro">Any vendor and any model size. An agent sees 103 tools, or 125 with the deep-analysis engine. A shorter list for small models is one setting away, <code>run_batch</code> does several steps in one call, long work runs as a task instead of timing out, and results over 256 KB are saved to a file instead of flooding the context.</p>
       </div>
       <div>
         <ul class="agents" aria-label="Agents it works with">
