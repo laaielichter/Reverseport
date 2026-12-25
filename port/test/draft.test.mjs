@@ -215,6 +215,16 @@ func f(v: Vector2, other: Node) -> String:
   assert.ok(balanced(c));
 });
 
+test('Unity: inverse_lerp keeps values outside 0 to 1, as Godot does', () => {
+  const c = gd(`
+extends Node
+func f(a: float, b: float, x: float) -> float:
+	return inverse_lerp(a, b + 1.0, x)
+`, { to: 'unity' }).content;
+  assert.match(c, /return \(\(x - a\) \/ \(\(b \+ 1\.0f\) - a\)\);/);
+  assert.doesNotMatch(c, /InverseLerp/);
+});
+
 test('negative literal indexes count from the end except for dictionary keys', () => {
   const source = `
 extends Node

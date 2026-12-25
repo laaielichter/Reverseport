@@ -18,6 +18,7 @@ import { writeTscn, unitySpec, threeModule, unrealSpec, scaffold, sceneFunctionN
 import { dormantFindings, resumePack } from './dormant.mjs';
 import { parityFindings } from './trace.mjs';
 import { draftFile, draftSummary, draftTool, DRAFT_TARGETS } from './draft.mjs';
+import { trapsForUnit } from './equiv.mjs';
 import { readUnityAnimation, clipToTres, controllerToGd, snake as animSnake } from './unity-anim.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -348,6 +349,8 @@ export async function portUnit({ planId, unit, full = false } = {}) {
   const lang = languageOf(u.source);
   if (lang && CODE_LANGUAGES.has(lang)) result.symbols = extractSymbols(text, lang);
   result.apiHints = apiHits(text, plan.from, plan.to);
+  const traps = trapsForUnit(u.source, text, plan.to);
+  if (traps.length) result.traps = traps;
   if (repeat) result.conventions = `Same as the earlier units (port_map {from:"${plan.from}", to:"${plan.to}"}, or port_unit with full:true).`;
   else {
     const map = portMapTool({ from: plan.from, to: plan.to });

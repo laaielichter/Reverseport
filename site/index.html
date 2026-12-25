@@ -596,9 +596,10 @@ reverseport case check &lt;caseId&gt;</code></pre>
       <h2>The problems that make ports go wrong</h2>
       <p class="intro">Each of these came from a real port that broke. ReversePort has a tool for it, so the agent does not have to guess.</p>
       <ul class="cards">
-        <li><span class="name">re_apicheck</span><p><q>Is this GDScript valid for Godot 4.3?</q> Finds Godot 3 names with their replacements, members that do not exist and classes that are too new.</p></li>
+        <li><span class="name">re_apicheck</span><p><q>Is this GDScript valid for Godot 4.3?</q> Finds Godot 3 names with their replacements, members that do not exist and classes that are too new. Also for three.js, r105 to r188.</p></li>
         <li><span class="name">port_upgrade</span><p>Godot 3 to 4 as a converted copy: renames, annotations, <code>await</code>, signals, scenes and <code>project.godot</code>, plus what still needs a human.</p></li>
         <li><span class="name">port_convert {physics}</span><p>Gravity, fixed step, damping, friction and layers mapped, and jump velocity recomputed, so the port falls and jumps the same.</p></li>
+        <li><span class="name">port_equiv</span><p><q>Does this function still give the same results?</q> Finds lines that behave differently in the new language, tests both sides with the same inputs and names the likely cause.</p></li>
         <li><span class="name">port_trace</span><p>Logs both versions tick by tick and points to the first tick where they differ.</p></li>
         <li><span class="name">port_draft</span><p>GDScript to C# for Godot C# or Unity as a parsed first draft: node types read from your scenes, and a marker on every line that still needs a decision.</p></li>
         <li><span class="name">port_shader</span><p>Unity shaders and Shadertoys to Godot: uniforms, intrinsics and built-ins mapped, with markers for the rest.</p></li>
