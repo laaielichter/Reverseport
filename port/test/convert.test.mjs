@@ -71,3 +71,36 @@ test('physics profile: units, jump velocity, layer masks and engine differences'
   const { portMapTool } = await import('../src/knowledge.mjs');
   assert.ok(portMapTool({ from: 'unity', to: 'godot' }).physics.differences.length > 0);
 });
+
+test('Unity -> Unreal map: audio, animation, time, transform and resources hit their own line', async () => {
+  const { apiHits } = await import('../src/knowledge.mjs');
+  // Line numbers are the contract: a hint on the wrong line is worse than no hint.
+  const source = [
+    'void Update() {',                                               // 1
+    '    float dt = Time.deltaTime;',                                // 2  time
+    '    transform.position += Vector3.forward * dt;',               // 3  transform-position
+    '    animator.SetTrigger("Jump");',                            // 4  animation-params
+    '    audioSource.PlayOneShot(clip);',                           // 5  audio-source
+    '    var prefab = Resources.Load<GameObject>("Enemies/Slime");', // 6  resources-load
+    '    child.transform.SetParent(transform);',                     // 7  transform-setparent
+    '}'
+  ].join('\n');
+
+  const hits = apiHits(source, 'unity', 'unreal');
+  const lineOf = id => hits.find(h => h.id === id)?.lines?.[0];
+
+  for (const [id, line, topic] of [
+    ['time', 2, 'time'],
+    ['transform-position', 3, 'transform'],
+    ['animation-params', 4, 'animation'],
+    ['audio-source', 5, 'audio'],
+    ['resources-load', 6, 'resources'],
+    ['transform-setparent', 7, 'transform']
+  ]) {
+    const hit = hits.find(h => h.id === id);
+    assert.ok(hit, `${id} should be found`);
+    assert.equal(lineOf(id), line, `${id} should be found on line ${line}`);
+    assert.equal(hit.topic, topic);
+    assert.ok(hit.from && hit.to, `${id} needs from and to`);
+  }
+});
