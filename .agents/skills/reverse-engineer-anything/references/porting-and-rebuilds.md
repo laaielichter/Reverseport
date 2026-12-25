@@ -139,7 +139,10 @@ Unity → Unreal, or any language.
    `port_trace {action:"compare", a, b}` shows the first divergence per
    property and whether the error grows. Godot targets: also
    `re_apicheck {path: <output>, engine}` so no Godot 3 names or invented
-   members survive.
+   members survive; for three.js output it checks removed names and import
+   paths. Functions with arithmetic: `port_equiv {path, to}` lists lines that
+   give other results in the target; `{action:"inputs"}`, both runners and
+   `{action:"compare", id}` test one function on both sides.
 6. Tell the user how to open the result. Unity: copy `Assets/` in, then Tools ▸
    ReversePort ▸ Build prefabs and scenes from specs. Godot: open the folder.
    three.js: `npm install && npm run dev`. Unreal: Generate project files, build.
