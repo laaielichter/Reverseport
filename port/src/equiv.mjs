@@ -7,7 +7,7 @@
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { RPError, requireFile, sha256, toPosix, walk } from './util.mjs';
 import { stripComments, languageOf } from './symbols.mjs';
 import { workspaceDir } from './workspace.mjs';
@@ -272,6 +272,8 @@ export function makeCases(params, body, { limit = 200, seed = 1, values = {} } =
 
 // Literals keep whole numbers and decimals apart in every language.
 const decimal = n => (Number.isInteger(n) ? n.toFixed(1) : String(n));
+/** A string literal that is right in JavaScript, Python, GDScript and C#. Some line separators end a string in C#. */
+const quoted = (text, d) => JSON.stringify(text).replace(LANGUAGE[d] === 'csharp' ? /[<>\u007f-\uffff]/g : /[<>\u007f-\u009f\u2028\u2029]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
 function literal(value, kind, d) {
   if (kind === 'vec2' || kind === 'vec3') {
     const parts = value.map(v => (d === 'unity' || d === 'godot-csharp' ? `${decimal(v)}f` : decimal(v))).join(', ');
@@ -279,7 +281,7 @@ function literal(value, kind, d) {
     return d === 'gdscript' ? `${name}(${parts})` : LANGUAGE[d] === 'csharp' ? `new ${name}(${parts})` : d === 'javascript' ? `vec(${parts})` : `vec(${parts})`;
   }
   if (typeof value === 'boolean') return d === 'python' ? (value ? 'True' : 'False') : String(value);
-  if (typeof value === 'string') return LANGUAGE[d] === 'csharp' ? JSON.stringify(value).replace(/[\u007f-\uffff]/g, c => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`) : JSON.stringify(value);
+  if (typeof value === 'string') return quoted(value, d);
   if (kind === 'float') return LANGUAGE[d] === 'csharp' ? `${decimal(value)}f` : decimal(value);
   return String(value);
 }
@@ -287,26 +289,26 @@ const valueIn = (value, kind, d) => (Array.isArray(value) && !kind?.startsWith('
 
 function runner(d, { id, fn, params, cases, subject, out }) {
   const row = args => args.map((v, i) => valueIn(v, params[i].kind, d)).join(', ');
-  const head = JSON.stringify({ equiv: id, function: fn, dialect: d });
+  const head = quoted(JSON.stringify({ equiv: id, function: fn, dialect: d }), d);
   if (d === 'javascript') return { file: `run-${d}.mjs`, command: `node run-${d}.mjs`, text: `// Written by port_equiv. Calls ${fn} with ${cases.length} inputs and writes the results as JSON lines.
 import { writeFileSync } from 'node:fs';
-import * as subject from ${JSON.stringify(subject.module)};
+import * as subject from ${quoted(subject.module, d)};
 // For three.js: const vec = (...n) => new THREE[n.length === 2 ? 'Vector2' : 'Vector3'](...n);
 const vec = (...n) => (n.length === 2 ? { x: n[0], y: n[1] } : { x: n[0], y: n[1], z: n[2] });
 const plain = v => (typeof v === 'number' && !Number.isFinite(v) ? String(v) : typeof v === 'bigint' ? Number(v) : Array.isArray(v) ? v.map(plain) : v && typeof v === 'object' ? (typeof v.x === 'number' ? [v.x, v.y, v.z, v.w].filter(n => typeof n === 'number').map(plain) : Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)]))) : v === undefined ? null : v);
 const cases = [
 ${cases.map(c => `  [${row(c)}],`).join('\n')}
 ];
-const lines = [${JSON.stringify(head)}];
+const lines = [${head}];
 for (const [i, args] of cases.entries()) {
   try { lines.push(JSON.stringify({ i, r: plain(await subject.${fn}(...args)) })); } catch (e) { lines.push(JSON.stringify({ i, e: String(e?.message ?? e) })); }
 }
-writeFileSync(${JSON.stringify(out)}, lines.join('\\n') + '\\n');
+writeFileSync(${quoted(out, d)}, lines.join('\\n') + '\\n');
 ` };
   if (d === 'python') return { file: `run_${d}.py`, command: `python3 run_${d}.py`, text: `# Written by port_equiv. Calls ${fn} with ${cases.length} inputs and writes the results as JSON lines.
 import importlib.util, json, math
 
-spec = importlib.util.spec_from_file_location("subject", ${JSON.stringify(subject.module)})
+spec = importlib.util.spec_from_file_location("subject", ${quoted(subject.module, d)})
 subject = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(subject)
 
@@ -332,8 +334,8 @@ def plain(v):
 CASES = [
 ${cases.map(c => `    [${row(c)}],`).join('\n')}
 ]
-with open(${JSON.stringify(out)}, "w", encoding="utf-8") as f:
-    f.write(${JSON.stringify(head)} + "\\n")
+with open(${quoted(out, d)}, "w", encoding="utf-8") as f:
+    f.write(${head} + "\\n")
     for i, args in enumerate(CASES):
         try:
             f.write(json.dumps({"i": i, "r": plain(subject.${fn}(*args))}) + "\\n")
@@ -350,11 +352,11 @@ ${cases.map(c => `\t[${row(c)}],`).join('\n')}
 
 
 func _init() -> void:
-	var subject = load(${JSON.stringify(subject.module)}).new()
-	var out := FileAccess.open(${JSON.stringify(out)}, FileAccess.WRITE)
-	out.store_line(${JSON.stringify(head)})
+	var subject = load(${quoted(subject.module, d)}).new()
+	var out := FileAccess.open(${quoted(out, d)}, FileAccess.WRITE)
+	out.store_line(${head})
 	for i in CASES.size():
-		var result = subject.callv(${JSON.stringify(fn)}, CASES[i])
+		var result = subject.callv(${quoted(fn, d)}, CASES[i])
 		out.store_line(JSON.stringify({"i": i, "r": _plain(result)}, "", true, true))
 	out.close()
 	if subject is Node:
@@ -406,13 +408,13 @@ ${cases.map(c => `        () => ${subject.instance}.${fn}(${row(c)}),`).join('\n
 ${d === 'unity' ? '\n    [UnityEditor.MenuItem("Tools/PortEquiv")]' : ''}
     public static void Run()
     {
-        var lines = new List<string> { ${JSON.stringify(head)} };
+        var lines = new List<string> { ${head} };
         for (int i = 0; i < Cases.Length; i++)
         {
             try { lines.Add("{\\"i\\":" + i + ",\\"r\\":" + Plain(Cases[i]()) + "}"); }
             catch (Exception e) { lines.Add("{\\"i\\":" + i + ",\\"e\\":" + Text(e.GetType().Name + ": " + e.Message) + "}"); }
         }
-        File.WriteAllLines(${JSON.stringify(out)}, lines);
+        File.WriteAllLines(${quoted(out, d)}, lines);
     }
 
     static string Number(double v) => double.IsNaN(v) ? "\\"NaN\\"" : double.IsInfinity(v) ? (v > 0 ? "\\"Infinity\\"" : "\\"-Infinity\\"") : v.ToString("R", CultureInfo.InvariantCulture);
@@ -454,6 +456,8 @@ ${d === 'unity' ? '\n    [UnityEditor.MenuItem("Tools/PortEquiv")]' : ''}
 
 async function inputsAction({ path: file, function: fn, from, to, target, targetFunction, params: given, limit = 200, seed = 1 }) {
   if (!file || !fn) throw new RPError('INVALID_ARGUMENT', 'inputs needs path (the original source file) and function (its name).');
+  // The names go into the runners as code.
+  for (const [key, name] of [['function', fn], ['targetFunction', targetFunction]]) if (name !== undefined && !/^[A-Za-z_$][\w$]*$/.test(name)) throw new RPError('INVALID_ARGUMENT', `${key} must be one plain name, such as get_damage.`);
   const { abs } = await requireFile(file);
   const source = await fsp.readFile(abs, 'utf8');
   const origin = from ? dialect(from, 'from') : dialectOfFile(abs, source);
@@ -478,7 +482,7 @@ async function inputsAction({ path: file, function: fn, from, to, target, target
     const out = path.join(dir, `${role}.jsonl`);
     const moduleDefault = { gdscript: 'res://path/to/script.gd', javascript: './path/to/module.mjs', python: 'path/to/module.py' }[d];
     const cls = where ? path.basename(where).replace(/\..*$/, '') : 'YourClass';
-    const made = runner(d, { id, fn: name, params: read.params, cases, out: toPosix(out), subject: { module: where ? (d === 'gdscript' ? resPath(where) ?? moduleDefault : d === 'javascript' ? new URL(`file://${toPosix(where)}`).href : toPosix(where)) : moduleDefault, instance: role === 'original' && !read.isStatic ? `new ${safeIdentifier(cls)}()` : safeIdentifier(cls) } });
+    const made = runner(d, { id, fn: name, params: read.params, cases, out: toPosix(out), subject: { module: where ? (d === 'gdscript' ? resPath(where) ?? moduleDefault : d === 'javascript' ? pathToFileURL(where).href : toPosix(where)) : moduleDefault, instance: role === 'original' && !read.isStatic ? `new ${safeIdentifier(cls)}()` : safeIdentifier(cls) } });
     if (!made) { runners.push({ role, dialect: d, runner: null, note: `No runner for ${d}. Call ${name} with the inputs in cases.json and write one line {"i":0,"r":<result>} for each.` }); return; }
     const place = path.join(dir, `${role}-${made.file}`);
     await fsp.writeFile(place, made.text);

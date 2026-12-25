@@ -37,6 +37,7 @@ export function threeRelease(value) {
 }
 
 const alive = (life, release) => life === undefined ? null : life === 0 ? true : typeof life === 'number' ? release >= life : release >= life[0] && release <= life[1];
+const literally = text => text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
 const gone = life => (Array.isArray(life) ? life[1] : null);
 const clean = text => text.replace(/^THREE\./, '').replace(/^\./, '').replace(/\(\s*\)$/, '()');
 
@@ -124,8 +125,8 @@ export function checkThree(text, release) {
   const params = new Set();
   for (const m of code.matchAll(/(?:\bfunction\b[^(]*|(?<![\w$.])[\w$]+\s*|=\s*(?:async\s*)?|[(,]\s*)\(([^()]*)\)\s*(?::[^{=;]+)?(?:=>|\{)/g)) for (const p of m[1].split(',')) { const n = /^\s*(?:\.\.\.)?([\w$]+)\s*(?:=|$)/.exec(p); if (n) params.add(n[1]); }
   for (const m of code.matchAll(/(?<![\w$.])([\w$]+)\s*=>/g)) params.add(m[1]);
-  for (const variable of env.keys()) if (!variable.startsWith('this.') && (params.has(variable) || new RegExp(`\\b(?:const|let|var)\\s+${variable.replace(/[$]/g, '\\$')}\\s*(?:=(?!\\s*new\\s)|\\bof\\b|\\bin\\b)`).test(code))) clash.add(variable);
-  for (const variable of env.keys()) if (new RegExp(`(?<![\\w$.])${variable.replace(/[$.]/g, '\\$&')}\\s*=(?![=>]|\\s*new\\s|\\s*null\\b)`).test(code)) clash.add(variable);
+  for (const variable of env.keys()) if (!variable.startsWith('this.') && (params.has(variable) || new RegExp(`\\b(?:const|let|var)\\s+${literally(variable)}\\s*(?:=(?!\\s*new\\s)|\\bof\\b|\\bin\\b)`).test(code))) clash.add(variable);
+  for (const variable of env.keys()) if (new RegExp(`(?<![\\w$.])${literally(variable)}\\s*=(?![=>]|\\s*new\\s|\\s*null\\b)`).test(code)) clash.add(variable);
   const own = new Set([...code.matchAll(/(?<![\w$])(?:this\.)?[\w$]+\.(\w+)\s*(?:=(?!=)|\+=|-=)/g)].map(m => m[1]));
   const member = (cls, name, index, assigned) => {
     const { life, owner } = lifeOf(api, cls, name);

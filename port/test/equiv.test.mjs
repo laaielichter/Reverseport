@@ -211,3 +211,16 @@ test('port_unit shows the traps of the file it hands out', async () => {
   assert.deepEqual(unit.traps.map(t => [t.what, t.lines]), [['Division of two integers', [3]]]);
   assert.match(unit.traps[0].use, /Math\.trunc/);
 });
+
+test('names and paths cannot become code in a runner', { skip: !python }, async () => {
+  const dir = path.join(await tempDir('rp-equiv-odd-'), "it's #1 % \u2028é😀");
+  await fs.mkdir(dir);
+  const a = path.join(dir, 'a.py'), b = path.join(dir, 'b.mjs');
+  await fs.writeFile(a, 'def twice(s: str) -> str:\n    return s + s\n');
+  await fs.writeFile(b, 'export const twice = s => s + s;\n');
+  for (const bad of [{ function: 'twice; import os' }, { function: 'twice', targetFunction: 'twice(1)); process.exit(1); (' }]) await assert.rejects(callTool('port_equiv', { action: 'inputs', path: a, to: 'javascript', target: b, ...bad }), e => e.code === 'INVALID_ARGUMENT' && /plain name/.test(e.message));
+  const made = await callTool('port_equiv', { action: 'inputs', path: a, function: 'twice', to: 'javascript', target: b, params: { s: ['"; x = 1; "', '</script>', '\u2028', '😀é', '\\', "'''"] } });
+  for (const r of made.runners) { const run = r.dialect === 'python' ? spawnSync(python, [r.runner], { encoding: 'utf8' }) : node(r.runner, made.folder); assert.equal(run.status, 0, run.stderr); }
+  const result = await callTool('port_equiv', { action: 'compare', id: made.id });
+  assert.deepEqual([result.verdict, result.compared], ['same_for_these_inputs', 6]);
+});
