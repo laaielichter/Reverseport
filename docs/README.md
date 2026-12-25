@@ -193,6 +193,7 @@ the exact commit messages and references from the release they describe.
 - [PE Authenticode certificate tables](pe-certificates.md)
 - [PE import and delay-load tables](pe-imports.md)
 - [PE TLS callbacks and load configuration](pe-load-config.md)
+- [Let an agent run a port](agent-porting.md)
 - [Port equivalence: the same results after a port](port-equivalence.md)
 - [Python packaged applications](python-packaged-applications.md)
 - [CPython pyc inspection](python-pyc.md)
