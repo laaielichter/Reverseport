@@ -32,8 +32,8 @@ test('the README counts unique tools for the standard profile', async () => {
   const local = new Set(tools.map(t => t.name));
   assert.equal(local.size, tools.length, 'duplicate local tool name');
   const readme = await fs.readFile(path.join(REPO, 'README.md'), 'utf8');
-  const section = readme.split('## Tools\n')[1]?.split('\n## ')[0];
-  const counts = section?.match(/(\d+) recon[\s\S]*?(\d+) tools without[\s\S]*?(\d+) with it/);
+  const section = readme.split('## Tools and skills\n')[1]?.split('\n## ')[0];
+  const counts = section?.match(/(\d+) tools of its own[\s\S]*?sees (\d+) tools, or (\d+) with/);
   assert.ok(counts, 'standard profile counts in the README');
   const withoutEngine = local.size + ALWAYS;
   assert.deepEqual(counts.slice(1).map(Number), [local.size, withoutEngine, withoutEngine + CORE_ENGINE_TOOLS.length + WITH_ENGINE]);
