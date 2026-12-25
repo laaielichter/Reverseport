@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.39.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.38.0...reverseport-1.39.0) (2026-12-25)
+
+
+### Features
+
+* **port:** compare glTF, validate WebAssembly links and locales, and enforce visual regions ([#264](https://github.com/laaielichter/Reverseport/issues/264)) ([edd8499](https://github.com/laaielichter/Reverseport/commit/edd849955a6d612efb30d8afe9d130c09ce68f51))
+
 ## [1.38.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.37.0...reverseport-1.38.0) (2026-12-25)
 
 
