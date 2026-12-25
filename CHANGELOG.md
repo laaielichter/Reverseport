@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.41.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.40.0...reverseport-1.41.0) (2026-12-25)
+
+
+### Features
+
+* **graph:** show what a file or folder needs to move as a whole ([#271](https://github.com/laaielichter/Reverseport/issues/271)) ([e999ef7](https://github.com/laaielichter/Reverseport/commit/e999ef7852a2b4820c3b6719160b354159b66ee4))
+
 ## [1.40.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.39.0...reverseport-1.40.0) (2026-12-25)
 
 
