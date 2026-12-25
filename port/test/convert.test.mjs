@@ -104,3 +104,14 @@ test('Unity -> Unreal map: audio, animation, time, transform and resources hit t
     assert.ok(hit.from && hit.to, `${id} needs from and to`);
   }
 });
+
+test('Unity hints and leftover checks require identifiable receivers and calls', async () => {
+  const {apiHits,leftovers} = await import('../src/knowledge.mjs');
+  for (const inspect of [apiHits,leftovers]) {
+    const ids = text=>inspect(text,'unity','unreal').map(h=>h.id);
+    assert.deepEqual(ids('Config.SetBool("enabled",true); Resources.Loading(); view.SetParent(root);'),[]);
+    assert.ok(ids('child.transform.SetParent(parent);').includes('transform-setparent'));
+    assert.ok(ids('Resources.Load("material");').includes('resources-load'));
+    assert.ok(ids('animator.SetFloat("speed",1);').includes('animation-params'));
+  }
+});
