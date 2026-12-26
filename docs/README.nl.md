@@ -42,7 +42,7 @@ plaats van setup, niet ernaast:
 
 | Doelwit           | Wat je krijgt                                                                                                  |
 | ----------------- | -------------------------------------------------------------------------------------------------------------- |
-| Godot 3 tot 4.7   | `.pck`, ook in de `.exe`, terug naar een bewerkbaar project: scripts, scènes, textures, audio en vertalingen   |
+| Godot 3 tot 4.8   | `.pck`, ook in de `.exe`, terug naar een bewerkbaar project: scripts, scènes, textures, audio en vertalingen   |
 | Unity             | Asset bundles en `.assets` (textures, meshes, audio), IL2CPP-types en -methodes, Addressables, `.unitypackage` |
 | Unreal            | `.pak`-bestanden, tabellen uit `.uasset` en `.umap`, IoStore-lijsten, teksten en saves                         |
 | Ren'Py, GameMaker | Gecompileerde scripts terug naar `.rpy` en `.gml`                                                              |

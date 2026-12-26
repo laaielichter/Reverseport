@@ -41,3 +41,12 @@ test('Godot 3 bytecode (GDSC v13) decodes to source', () => {
   assert.equal(r.engine, 'godot3');
   assert.equal(r.source, 'extends Node\nvar speed = 10\nfunc _ready():\n\tprint(speed)\n');
 });
+
+test('node paths of decoded scripts keep their slashes tight', async () => {
+  const { joinTokens } = await import('../src/godotbin.mjs');
+  const join = (...texts) => joinTokens(texts.map(text => ({ text, kind: text === '$' ? 'dollar' : /^\w/.test(text) ? 'word' : 'op' })));
+  assert.equal(join('x', '=', '$', 'Arm', '/', 'Hook'), 'x = $Arm/Hook');
+  assert.equal(join('$', '%', 'Hud', '/', 'Score', '.', 'text'), '$%Hud/Score.text');
+  assert.equal(join('a', '/', 'b', '%', 'c'), 'a / b % c');
+  assert.equal(join('$', 'Arm', '.', 'size', '/', 'two'), '$Arm.size / two');
+});

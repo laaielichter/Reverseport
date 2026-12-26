@@ -50,7 +50,7 @@ export function renameTables() {
   return renames;
 }
 
-/** Pick the snapshot for a version string: "4", "4.3", "4.7", "3", "3.5", "godot@4.3"… */
+/** Pick the snapshot for a version string: "4", "4.3", "4.8", "3", "3.5", "godot@4.3"… */
 export function resolveVersion(v) {
   const s = String(v ?? '').replace(/^godot[@ -]?/i, '').trim();
   if (!s) return GODOT_VERSIONS.filter(x => x.startsWith('4')).at(-1);

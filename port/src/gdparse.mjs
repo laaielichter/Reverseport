@@ -60,8 +60,10 @@ export function lex(source) {
     if (c === '$' || (c === '%' && operand)) {
       m = /^(\$)?(%?[A-Za-z_][\w]*|\.\.|\.)(?:\/(?:%?[A-Za-z_]\w*|\.\.))*/.exec(src.slice(i, i + 2000));
       if (!m) throw new GdSyntaxError('bad node path', line);
-      push('node', m[0].replace(/^\$/, ''));
-      i += m[0].length;
+      // After "$" a slash always goes on with the path, also with spaces around it: $Arm / Hook (exported scripts read so).
+      const more = c === '$' ? /^(?:[ \t]*\/[ \t]*(?:%?[A-Za-z_]\w*|\.\.))*/.exec(src.slice(i + m[0].length, i + 4000))[0] : '';
+      push('node', (m[0] + more).replace(/^\$/, '').replace(/[ \t]/g, ''));
+      i += m[0].length + more.length;
       continue;
     }
     // A minus right before a number is part of it where a value is expected: -2 ** 2 is 4, but -x ** 2 is -(x ** 2).

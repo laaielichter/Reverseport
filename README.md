@@ -80,7 +80,7 @@ ReversePort's own tools work right after the clone. For the deep-analysis engine
 
 | Target            | What you get                                                                                                   |
 | ----------------- | -------------------------------------------------------------------------------------------------------------- |
-| Godot 3 to 4.7    | `.pck`, also inside the `.exe`, back to an editable project: scripts, scenes, textures, audio and translations |
+| Godot 3 to 4.8    | `.pck`, also inside the `.exe`, back to an editable project: scripts, scenes, textures, audio and translations |
 | Unity             | Asset bundles and `.assets` (textures, meshes, audio), IL2CPP types and methods, Addressables, `.unitypackage` |
 | Unreal            | `.pak` files, `.uasset` and `.umap` tables, IoStore file lists, texts and saves                                |
 | Ren'Py, GameMaker | Compiled scripts back to `.rpy` and `.gml`                                                                     |
