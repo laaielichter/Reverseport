@@ -36,6 +36,89 @@ test('graph: Godot loads, scene resources, class_name and autoload references; d
   assert.deepEqual(g.cycles, []);
 });
 
+test('graph focus: dependsOn, usedBy, depth, cycle, portFirst, mermaid and path resolution', async () => {
+  const { tempDir } = await import('./helpers.mjs');
+  const fs = await import('node:fs/promises');
+  const mini = path.join(F, 'godot-mini');
+  const full = await graphTool({ path: mini });
+
+  const f1 = await graphTool({ path: mini, focus: 'actors/player.gd', depth: 1 });
+  assert.equal(f1.focus.file, 'actors/player.gd');
+  assert.equal(f1.focus.depth, 1);
+  assert.ok(f1.focus.dependsOn.some(d => d.file === 'actors/bullet.tscn' && d.depth === 1 && d.kind));
+  assert.ok(f1.focus.usedBy.some(u => u.file === 'actors/enemy.gd' && u.depth === 1 && u.kind));
+  assert.equal(f1.focus.usedBy.some(u => u.file === 'main.tscn'), false);
+  assert.deepEqual(f1.focus.cycle, []);
+  for (const k of ['mostUsed', 'edges', 'portOrder', 'orphans']) assert.equal(k in f1, false, `${k} omitted`);
+  assert.match(f1.next, /re_symbols/);
+
+  const f2 = await graphTool({ path: mini, focus: 'actors/player.gd', depth: 2 });
+  assert.ok(f2.focus.usedBy.some(u => u.file === 'main.tscn' && u.depth === 2));
+  const pos = f => full.portOrder.indexOf(f);
+  for (let i = 1; i < f2.focus.portFirst.length; i++) {
+    assert.ok(pos(f2.focus.portFirst[i - 1]) < pos(f2.focus.portFirst[i]));
+  }
+
+  for (const variant of ['player.gd', 'res://actors/player.gd', 'ACTORS/PLAYER.GD', path.join(mini, 'actors', 'player.gd')]) {
+    const r = await graphTool({ path: mini, focus: variant, depth: 1 });
+    assert.equal(r.focus.file, 'actors/player.gd', variant);
+  }
+  await assert.rejects(
+    () => graphTool({ path: mini, focus: 'plyer.gd' }),
+    err => err.code === 'INVALID_ARGUMENT' && /did you mean/i.test(err.message),
+  );
+  await assert.rejects(
+    () => graphTool({ path: mini, focus: '../package.json' }),
+    err => err.code === 'INVALID_ARGUMENT' && /not found/i.test(err.message),
+  );
+
+  const fm = await graphTool({ path: mini, focus: 'actors/player.gd', depth: 1, format: 'mermaid' });
+  assert.match(fm.mermaid, /player\.gd/);
+  assert.match(fm.mermaid, /bullet\.tscn/);
+  assert.match(fm.mermaid, /enemy\.gd/);
+  assert.doesNotMatch(fm.mermaid, /hud\.gd/);
+
+  const root = await tempDir();
+  const put = async (rel, content) => { await fs.mkdir(path.join(root, path.dirname(rel)), { recursive: true }); await fs.writeFile(path.join(root, rel), content); };
+  await put('a/helper.js', 'export const a = 1;\n');
+  await put('b/helper.js', 'export const b = 2;\n');
+  await put('c/x.js', "import { y } from './y.js'; export const x = y;\n");
+  await put('c/y.js', "import { x } from './x.js'; export const y = x;\n");
+  await put('c/z.js', "import { x } from './x.js'; export const z = x;\n");
+  await put('icon.png', 'not-a-node');
+
+  await assert.rejects(
+    () => graphTool({ path: root, focus: 'helper.js' }),
+    err => err.code === 'INVALID_ARGUMENT' && err.message.includes('a/helper.js') && err.message.includes('b/helper.js'),
+  );
+  await assert.rejects(
+    () => graphTool({ path: root, focus: 'icon.png' }),
+    err => err.code === 'INVALID_ARGUMENT' && /not a code or scene node/i.test(err.message),
+  );
+  const cyc = await graphTool({ path: root, focus: 'c/x.js', depth: 2 });
+  assert.deepEqual(cyc.focus.cycle, ['c/x.js', 'c/y.js']);
+
+  const f0 = await graphTool({ path: mini, focus: 'actors/player.gd', depth: 0 });
+  assert.equal(f0.focus.depth, 1);
+  const fNull = await graphTool({ path: mini, focus: 'actors/player.gd', depth: null });
+  assert.equal(fNull.focus.depth, 2);
+
+  const multi = await tempDir();
+  const putMulti = async (rel, content) => { await fs.mkdir(path.join(multi, path.dirname(rel)), { recursive: true }); await fs.writeFile(path.join(multi, rel), content); };
+  await putMulti('g1/project.godot', 'config_version=5\n');
+  await putMulti('g1/actors/player.gd', 'extends Node\n');
+  await putMulti('g2/project.godot', 'config_version=5\n');
+  await putMulti('g2/actors/player.gd', 'extends Node\n');
+  await assert.rejects(
+    () => graphTool({ path: multi, focus: 'res://actors/player.gd' }),
+    err => err.code === 'INVALID_ARGUMENT' && err.message.includes('g1/actors/player.gd') && err.message.includes('g2/actors/player.gd'),
+  );
+
+  const capped = await graphTool({ path: mini, focus: 'actors/player.gd', depth: 2, limit: 1 });
+  assert.equal(capped.focus.usedBy.length, 1);
+  assert.equal(capped.focus.usedByTruncated, true);
+});
+
 test('graph: Unity GUIDs and C# type references', async () => {
   const g = await graphTool({ path: path.join(F, 'unity-mini') });
   const has = (a, b) => g.edges.some(e => e.from === a && e.to === b);

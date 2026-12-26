@@ -116,7 +116,7 @@ Usage: reverseport <command> [positional] [--key value] [--json '{…}'] [--requ
 
 Reverse engineering
   scan <folder>              engine, languages, entry points (projects and game builds)
-  graph <folder>             dependency graph, cycles, port order   (--format mermaid)
+  graph <folder>             dependency graph, cycles, port order   (--format mermaid, --focus <file>)
   symbols <file|folder>      classes, functions, signals            (--match player)
   scene <file>               Godot .tscn/.tres/project.godot, Unity .unity/.prefab
   binary <file>              PE/.NET/ELF/Mach-O/wasm/class/dex      (--strings.match "*.dll")
