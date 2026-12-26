@@ -1090,7 +1090,7 @@ class Gen {
       if (n.k === 'const' && n.init?.k === 'call' && this.preloaded(n.init)) { const c = this.preloaded(n.init); this.push(`static get ${n.name}() { return ${this.classTs(c)}; }`); return; }
       let v = null;
       if (n.init) { const saved = onready ? this.marks : null; v = this.coerce(this.x(n.init, t), n.type || n.infer || n.k === 'const' ? t : null); if (saved) this.marks = saved; }
-      const type = t ? this.tsType(t) : 'any', value = v ? (v.t === 'null' ? 'null!' : v.c) : null, empty = this.zero(t).replace(/^null$/, 'null');
+      const type = t ? this.tsType(t) : 'any', value = v ? (v.t === 'null' ? 'null!' : v.c) : null, empty = this.zero(t);
       const access = n.set || n.get, name = `${access ? '$' : ''}${n.name}`;
       if (n.k === 'const') { this.push(`static readonly ${n.name}: ${type} = ${value};`); return; }
       this.push(`${n.static ? 'static ' : ''}${name}: ${type} = ${onready ? empty : value ?? empty};`);
