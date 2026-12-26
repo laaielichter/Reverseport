@@ -130,6 +130,10 @@ export function parseGodotScene(text) {
     if (s.attrs.groups) node.groups = (String(s.attrs.groups).match(/"([^"]*)"/g) ?? []).map(unquote);
     const props = { ...s.props };
     if (props.script) { node.script = resolve(props.script); delete props.script; }
+    // The tree shows rounded numbers; converters that need the exact ones read `exact` (not part of the JSON).
+    const exact = { properties: s.props };
+    if (/^Transform3D\(/.test(props.transform ?? '')) exact.matrix = nums(props.transform);
+    Object.defineProperty(node, 'exact', { value: exact, enumerable: false });
     if (props.transform) { const t = godotTransform(props.transform); if (t) node.transform = t; delete props.transform; }
     for (const k of ['position', 'rotation', 'scale']) if (props[k] && !node.transform && /^Vector2\(/.test(props[k])) { node.transform2d = node.transform2d ?? {}; node.transform2d[k] = nums(props[k]).map(r4); delete props[k]; }
     if (props.rotation && !/^Vector/.test(props.rotation)) { node.transform2d = node.transform2d ?? {}; node.transform2d.rotation = r4(Number(props.rotation)); delete props.rotation; }
@@ -147,7 +151,7 @@ export function parseGodotScene(text) {
   }
   result.root = root;
   result.nodeCount = nodes.length;
-  result.connections = sections.filter(s => s.tag === 'connection').map(s => ({ signal: unquote(s.attrs.signal), from: unquote(s.attrs.from), to: unquote(s.attrs.to), method: unquote(s.attrs.method) }));
+  result.connections = sections.filter(s => s.tag === 'connection').map(s => ({ signal: unquote(s.attrs.signal), from: unquote(s.attrs.from), to: unquote(s.attrs.to), method: unquote(s.attrs.method), ...(Number(s.attrs.flags ?? 2) & ~2 ? { flags: Number(s.attrs.flags) } : {}) }));
   return result;
 }
 
@@ -158,7 +162,8 @@ export function parseGodotProject(text) {
   const cfgVersion = Number(sections[0]?.props.config_version ?? 0);
   const features = (String(get('application', 'config/features') ?? '').match(/"([^"]*)"/g) ?? []).map(unquote);
   const autoload = Object.entries(sections.find(s => s.tag === 'autoload')?.props ?? {}).map(([name, v]) => ({ name, path: unquote(v).replace(/^\*/, ''), singleton: unquote(v).startsWith('*') }));
-  const inputActions = Object.keys(sections.find(s => s.tag === 'input')?.props ?? {});
+  const input = sections.find(s => s.tag === 'input')?.props ?? {};
+  const inputActions = Object.keys(input);
   return {
     name: unquote(get('application', 'config/name')) ?? null,
     mainScene: unquote(get('application', 'run/main_scene')) ?? null,

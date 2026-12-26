@@ -51,7 +51,8 @@ The [documentation directory](README.md) lists every guide by domain. To port a
 game to another engine, start with the
 [walkthrough from Godot to three.js](walkthrough-godot-to-threejs.md); to
 turn a GDScript file into a C# first draft, see
-[the GDScript-to-C# guide](gdscript-to-csharp.md); to connect an agent without `reverseport setup`, see
+[the GDScript-to-C# guide](gdscript-to-csharp.md) or
+[the guide for TypeScript](gdscript-to-typescript.md); to connect an agent without `reverseport setup`, see
 [connect any agent](connect-any-agent.md). [Capabilities](capabilities.md) lists every supported format with what
 is read and what is only reported.
 

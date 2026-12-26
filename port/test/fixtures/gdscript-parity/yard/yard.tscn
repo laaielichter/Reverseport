@@ -1,0 +1,27 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://yard/yard.gd" id="1"]
+[ext_resource type="PackedScene" path="res://yard/crane.tscn" id="2"]
+
+[node name="Yard" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.939693, 0.34202, 0, -0.34202, 0.939693, 0, 9, 18)
+fov = 60.0
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 0.5, 0.866025, 0, -0.866025, 0.5, 0, 10, 0)
+
+[node name="Crane" parent="." instance=ExtResource("2")]
+transform = Transform3D(0.707107, 0, 0.707107, 0, 1, 0, -0.707107, 0, 0.707107, -3, 0, 0)
+speed = 1.4
+offset = Vector3(0, 0, 1.5)
+
+[node name="Small" parent="." groups=["small"] instance=ExtResource("2")]
+transform = Transform3D(0.5, 0, 0, 0, 0.5, 0, 0, 0, 0.5, 6, 0, 0)
+
+[node name="Marker" type="Marker3D" parent="."]
+
+[connection signal="turned" from="Crane" to="." method="_on_crane_turned"]
+[connection signal="turned" from="Small" to="." method="_on_crane_turned" flags=6]

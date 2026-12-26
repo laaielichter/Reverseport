@@ -1,0 +1,14 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://yard/crate.gd" id="1"]
+
+[sub_resource type="BoxMesh" id="Box_1"]
+size = Vector3(0.8, 0.8, 0.8)
+
+[node name="Crate" type="Node3D"]
+script = ExtResource("1")
+spin = 2.5
+
+[node name="Mesh" type="MeshInstance3D" parent="."]
+transform = Transform3D(0.866025, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866025, 0, 0.4, 0)
+mesh = SubResource("Box_1")

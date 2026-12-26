@@ -370,7 +370,7 @@ test('with a plan: port_unit points at the draft, the draft is partial until por
 });
 
 test('plans to other targets keep the manual route', async () => {
-  const plan = await callTool('port_plan', { source: MINI, to: 'threejs', output: path.join(dir, 'out-three') });
+  const plan = await callTool('port_plan', { source: MINI, to: 'unreal', output: path.join(dir, 'out-unreal') });
   const unit = await callTool('port_unit', { planId: plan.planId, unit: 'actors/player.gd' });
   assert.equal(unit.nextCall.tool, 'port_write');
   await assert.rejects(callTool('port_draft', { planId: plan.planId, unit: 'actors/player.gd' }), e => e.code === 'NO_DRAFT');

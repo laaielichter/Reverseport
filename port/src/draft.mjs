@@ -11,8 +11,10 @@ import { RPError, requireFile, walk, pascalCase, statOrNull } from './util.mjs';
 import { workspaceDir, safeJoin } from './workspace.mjs';
 import { snapshot, members as apiMembers, resolveVersion } from './apicheck.mjs';
 import { apiHits, mapFor } from './knowledge.mjs';
+import { draftTypescript, projectScripts, targetPath } from './draft-ts.mjs';
+import { runtimeFile } from './three-registry.mjs';
 
-export const DRAFT_TARGETS = ['godot-csharp', 'unity'];
+export const DRAFT_TARGETS = ['godot-csharp', 'unity', 'threejs'];
 const MAX_SOURCE = 2 * 1024 * 1024;
 
 // ------------------------------------------------------------------------------------------------ lexer
@@ -1446,7 +1448,8 @@ function render(out) {
  * facts: { autoloads: Map(name → script path), nodeTypes: Map(node path → type), unique: Map(name → type) }.
  */
 export function draftGdscript(text, { to = 'godot-csharp', className, facts, isAutoload = false, source = 'script.gd', godot = '4' } = {}) {
-  if (!DRAFT_TARGETS.includes(to)) throw new RPError('INVALID_ARGUMENT', `port_draft writes C# for: ${DRAFT_TARGETS.join(', ')}. For other targets use port_unit and write the unit yourself.`);
+  if (!DRAFT_TARGETS.includes(to)) throw new RPError('INVALID_ARGUMENT', `port_draft writes C# or TypeScript for: ${DRAFT_TARGETS.join(', ')}. For other targets use port_unit and write the unit yourself.`);
+  if (to === 'threejs') return draftTypescript(text, { className, facts, source, godot });
   const api = snapshot(resolveVersion(godot));
   if (!api.allSignals) {
     api.allSignals = new Set(); api.allProperties = new Set(); api.allMethods ??= new Set();
@@ -1487,7 +1490,7 @@ const summarize = markers => {
 };
 
 /** Draft one file. Used by the tool below and by port_draft with a plan (see plan.mjs). */
-export async function draftFile(abs, { to, className, facts, source } = {}) {
+export async function draftFile(abs, { to, className, facts, source, targetOf, runtime, registered } = {}) {
   await requireFile(abs, 'GDScript file');
   if (path.extname(abs).toLowerCase() !== '.gd') throw new RPError('INVALID_ARGUMENT', `port_draft reads GDScript (.gd) files; ${path.basename(abs)} is not one. For other languages use port_unit and write the unit yourself.`);
   const stat = await fs.stat(abs);
@@ -1496,6 +1499,10 @@ export async function draftFile(abs, { to, className, facts, source } = {}) {
   const f = facts ?? await projectFacts(abs);
   const rel = f.root ? path.relative(f.root, abs).split(path.sep).join('/') : path.basename(abs);
   const isAutoload = [...f.autoloads.values()].includes(rel);
+  if (to === 'threejs') {
+    const index = f.root ? await projectScripts(f.root) : undefined;
+    return { ...draftTypescript(text, { className, facts: f, index, source: rel, targetOf, runtime, registered }), facts: f, sourceLines: text.split('\n').length };
+  }
   const result = draftGdscript(text, { to, className: className ?? pascalCase(path.basename(abs)), facts: f, isAutoload, source: source ?? rel });
   return { ...result, facts: f, sourceLines: text.split('\n').length };
 }
@@ -1514,7 +1521,8 @@ export async function draftTool({ file, to, out, name } = {}) {
   if (!file) throw new RPError('INVALID_ARGUMENT', 'Give file (a .gd script) and to, or planId and unit for a unit of a port plan.');
   if (!to) throw new RPError('INVALID_ARGUMENT', `Give to: ${DRAFT_TARGETS.join(' or ')}.`);
   const abs = path.resolve(file);
-  // `name` is the C# class name and the file name: anything that is not an identifier (a path, "..") is replaced.
+  const web = to === 'threejs';
+  // `name` is the class name and the file name: anything that is not an identifier (a path, "..") is replaced.
   const fallback = pascalCase(path.basename(abs));
   let cls = name == null ? fallback : String(name);
   if (!/^[A-Za-z_][A-Za-z0-9_]{0,119}$/.test(cls)) {
@@ -1523,12 +1531,16 @@ export async function draftTool({ file, to, out, name } = {}) {
     if (!cls) cls = fallback;
   }
   const nameChanged = name != null && cls !== String(name);
-  const r = await draftFile(abs, { to, className: cls });
-  const dest = out ? path.resolve(out) : safeJoin(await workspaceDir('drafts'), `${cls}.cs`);
+  // A single TypeScript draft stands next to the runtime it imports.
+  const r = await draftFile(abs, web ? { to, className: name == null ? undefined : cls, targetOf: s => path.posix.basename(targetPath(s)), runtime: 'godot.ts' } : { to, className: cls });
+  const dest = out ? path.resolve(out) : safeJoin(await workspaceDir('drafts'), web ? path.posix.basename(targetPath(path.basename(abs))) : `${cls}.cs`);
   await fs.mkdir(path.dirname(dest), { recursive: true });
   await fs.writeFile(dest, r.content);
+  const engine = path.join(path.dirname(dest), 'godot.ts');
+  if (web && !(await statOrNull(engine))) await fs.writeFile(engine, await runtimeFile('godot.ts'));
+  const where = web ? 'your three.js project (tsc --noEmit)' : to === 'unity' ? 'Unity' : 'Godot (.NET)';
   return {
-    file: dest, ...(nameChanged ? { nameChanged: { from: String(name), to: cls, reason: 'name must be a C# class name (letters, digits, _); to write somewhere else, give out: <full path>' } } : {}), ...draftSummary(r, to), draft: r.content,
-    next: r.markers.length ? `Resolve the ${r.markers.length} "PORT:" line(s) in ${dest}, then build it in ${to === 'unity' ? 'Unity' : 'Godot (.NET)'}.` : `Build ${dest} in ${to === 'unity' ? 'Unity' : 'Godot (.NET)'}; a draft without markers is still unbuilt code.`,
+    file: dest, ...(web ? { runtime: engine } : {}), ...(nameChanged ? { nameChanged: { from: String(name), to: cls, reason: 'name must be a class name (letters, digits, _); to write somewhere else, give out: <full path>' } } : {}), ...draftSummary(r, to), draft: r.content,
+    next: r.markers.length ? `Resolve the ${r.markers.length} "PORT:" line(s) in ${dest}, then build it in ${where}.` : `Build ${dest} in ${where}; a draft without markers is still unbuilt code.`,
   };
 }

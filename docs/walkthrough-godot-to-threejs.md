@@ -18,7 +18,7 @@ config_version=5
 [application]
 config/name="Coin Game"
 run/main_scene="res://main.tscn"
-config/features=PackedStringArray("4.4")
+config/features=PackedStringArray("4.8")
 ```
 
 `coin-game/main.tscn`:
@@ -66,7 +66,7 @@ Output (shortened to the main fields):
   "files": 3,
   "primary": {
     "id": "godot",
-    "name": "Godot 4.4",
+    "name": "Godot 4.8",
     "kind": "project"
   }
 }
@@ -80,7 +80,7 @@ npx reverseport plan coin-game --to threejs --output coin-three
 
 ```json
 {
-  "planId": "coin-game-to-threejs-020b4f",
+  "planId": "coin-game-to-threejs-daa9dc",
   "name": "Coin Game",
   "from": "godot",
   "to": "threejs",
@@ -92,91 +92,73 @@ npx reverseport plan coin-game --to threejs --output coin-three
   "byStatus": { "pending": 3 },
   "byAction": { "translate": 1, "convert-scene": 1, "rebuild": 1 },
   "risky": [],
-  "next": "port_unit {\"planId\":\"coin-game-to-threejs-020b4f\"}  (next: u001 coin.gd)",
+  "next": "port_unit {\"planId\":\"coin-game-to-threejs-daa9dc\"}  (next: u001 coin.gd)",
   "nextUnit": { "unit": "u001", "source": "coin.gd", "action": "translate" },
   "scaffold": [
     "package.json",
     "tsconfig.json",
     "index.html",
     "src/engine/loop.ts",
-    "src/main.ts"
+    "src/main.ts",
+    "src/engine/godot.ts",
+    "src/engine/godot-three.ts"
   ]
 }
 ```
 
 The plan id ends in a random part, so yours differs. `coin-three` now holds a Vite project with a game loop
-(`src/engine/loop.ts`) and a start file (`src/main.ts`). Use your own plan id in the next commands.
+(`src/engine/loop.ts`), a start file (`src/main.ts`) and a small Godot runtime for the ported scripts
+(`src/engine/godot.ts`, `src/engine/godot-three.ts`). Use your own plan id in the next commands.
 
 ## 4. Port the script
 
-Ask for the next unit:
-
 ```sh
-npx reverseport unit coin-game-to-threejs-020b4f
+npx reverseport draft coin-game-to-threejs-daa9dc u001
 ```
 
-Output (shortened; the full result also has the source text, its symbols, a checklist and the three.js conventions):
+Output (shortened):
 
 ```json
 {
   "unit": "u001",
   "source": "coin.gd",
-  "action": "translate",
-  "target": "src/coin.ts",
-  "apiHints": [
-    {
-      "id": "script-class",
-      "topic": "structure",
-      "from": "extends Node3D",
-      "to": "class X { object = new THREE.Group(); update(dt: number) {} }",
-      "count": 1,
-      "lines": [1]
-    },
-    {
-      "id": "process",
-      "topic": "lifecycle",
-      "from": "_process(delta)",
-      "to": "update(dt) called from renderer.setAnimationLoop with clock.getDelta()",
-      "count": 1,
-      "lines": [5]
-    }
-  ],
-  "naming": {
-    "className": "Coin",
-    "rule": "export class in PascalCase, file in kebab-case",
-    "file": "src/coin.ts"
-  },
-  "next": "port_write {\"planId\":\"coin-game-to-threejs-020b4f\",\"unit\":\"u001\",\"files\":[{\"path\":\"src/coin.ts\",\"content\":\"<ported code>\"}]}  (write the ported file, then send it)"
+  "status": "partial",
+  "written": ["/home/me/coin-three/src/coin.ts"],
+  "target": "threejs",
+  "statements": 4,
+  "translatedCleanly": "100%",
+  "portMarkers": 0
 }
 ```
 
-The translation is your part (or your agent's). Save this as `coin.ts`:
+The draft in `coin-three/src/coin.ts`:
 
 ```ts
-import * as THREE from "three";
-import type { Behaviour } from "./engine/loop";
+// Draft from coin.gd, written by ReversePort (port_draft). Review the marked lines, then compile.
+import { MeshInstance3D } from "./engine/godot.ts";
 
-// Port of coin.gd: spins the node it is attached to.
-export class Coin implements Behaviour {
-  spinSpeed = 2.0; // @export var spin_speed
+export class Coin extends MeshInstance3D {
+  /** @export */
+  spin_speed: number = 2.0;
 
-  constructor(readonly object: THREE.Object3D) {}
-
-  update(dt: number): void {
-    this.object.rotateY(this.spinSpeed * dt); // rotate_y(spin_speed * delta)
+  _process(delta: number): void {
+    this.rotate_y(this.spin_speed * delta);
   }
 }
 ```
 
-Hand it to the plan. ReversePort writes it into the output and checks it for Godot calls that were left behind:
+A draft stays `partial` until someone has compared it with the source. Lines that need a decision carry a `PORT:`
+comment; this one has none. [GDScript to TypeScript](gdscript-to-typescript.md) tells what the draft takes care of and
+what the runtime does not have. Hand the reviewed file in, and ReversePort checks it for Godot calls that were left
+behind:
 
 ```sh
-npx reverseport write coin-game-to-threejs-020b4f u001 --content "$(cat coin.ts)"
+npx reverseport write coin-game-to-threejs-daa9dc u001 --content "$(cat coin-three/src/coin.ts)"
 ```
 
 ```json
 {
-  "planId": "coin-game-to-threejs-020b4f",
+  "planId": "coin-game-to-threejs-daa9dc",
   "unit": "u001",
   "status": "done",
   "clean": true,
@@ -192,7 +174,7 @@ npx reverseport write coin-game-to-threejs-020b4f u001 --content "$(cat coin.ts)
     "total": 3,
     "percent": 33
   },
-  "next": "port_scene {\"planId\":\"coin-game-to-threejs-020b4f\",\"unit\":\"u002\"}  (next: u002 main.tscn)"
+  "next": "port_scene {\"planId\":\"coin-game-to-threejs-daa9dc\",\"unit\":\"u002\"}  (next: u002 main.tscn)"
 }
 ```
 
@@ -201,12 +183,12 @@ npx reverseport write coin-game-to-threejs-020b4f u001 --content "$(cat coin.ts)
 Scenes are converted for you:
 
 ```sh
-npx reverseport port-scene coin-game-to-threejs-020b4f u002
+npx reverseport port-scene coin-game-to-threejs-daa9dc u002
 ```
 
 ```json
 {
-  "planId": "coin-game-to-threejs-020b4f",
+  "planId": "coin-game-to-threejs-daa9dc",
   "unit": "u002",
   "written": ["/home/me/coin-three/src/scenes/main.ts"],
   "notes": [],
@@ -218,7 +200,7 @@ npx reverseport port-scene coin-game-to-threejs-020b4f u002
     "total": 3,
     "percent": 67
   },
-  "next": "port_unit {\"planId\":\"coin-game-to-threejs-020b4f\"}  (next: u003 project.godot)"
+  "next": "port_unit {\"planId\":\"coin-game-to-threejs-daa9dc\"}  (next: u003 project.godot)"
 }
 ```
 
@@ -233,7 +215,7 @@ import * as THREE from "three";
 export function buildMain(): THREE.Object3D {
   const o0 = new THREE.Group();
   o0.name = "Main";
-  Object.assign(o0.userData, { godotType: "Node3D" });
+  Object.assign(o0.userData, { godotType: "Node3D", sceneRoot: true });
   const o1 = new THREE.Mesh(
     new THREE.BoxGeometry(1, 1, 1),
     new THREE.MeshStandardMaterial(),
@@ -243,12 +225,16 @@ export function buildMain(): THREE.Object3D {
   Object.assign(o1.userData, {
     godotType: "MeshInstance3D",
     script: "res://coin.gd",
+    matrix: [1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 1, -3],
   });
   o0.add(o1);
   const o2 = new THREE.PerspectiveCamera(75, 16 / 9, 0.05, 4000);
   o2.name = "Camera3D";
   o2.position.set(0, 2, 6);
-  Object.assign(o2.userData, { godotType: "Camera3D" });
+  Object.assign(o2.userData, {
+    godotType: "Camera3D",
+    matrix: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 6],
+  });
   o0.add(o2);
   return o0;
 }
@@ -284,22 +270,22 @@ Output (the axis matrix is folded onto one line):
 `project.godot` has no three.js file to become. The plan asks you to write down what you recreated:
 
 ```sh
-npx reverseport write coin-game-to-threejs-020b4f u003 --content "# project.godot
-- Main scene res://main.tscn: src/main.ts builds it with buildMain().
-- No autoloads, input actions or groups to recreate."
+npx reverseport write coin-game-to-threejs-daa9dc u003 --content "# project.godot
+- Main scene res://main.tscn: src/main.ts plays it.
+- No autoloads or input actions of its own."
 ```
 
 Then check the whole port:
 
 ```sh
-npx reverseport verify coin-game-to-threejs-020b4f
+npx reverseport verify coin-game-to-threejs-daa9dc
 ```
 
 Output (shortened; the full result also has a `resume` text for the next session):
 
 ```json
 {
-  "planId": "coin-game-to-threejs-020b4f",
+  "planId": "coin-game-to-threejs-daa9dc",
   "passed": true,
   "progress": {
     "done": 3,
@@ -321,25 +307,10 @@ Output (shortened; the full result also has a `resume` text for the next session
 }
 ```
 
-## 7. What you finish by hand
+## 7. Run it
 
-The scene keeps the Godot script path in `userData`, but nothing attaches `Coin` to the box yet. Add two lines to
-`coin-three/src/main.ts`:
-
-```ts
-import { Coin } from "./coin";
-```
-
-and, right after `game.scene.add(world);`:
-
-```ts
-// Attach the ported scripts: port_scene keeps the Godot script path in userData.
-world.traverse((o) => {
-  if (o.userData.script === "res://coin.gd") game.behaviours.add(new Coin(o));
-});
-```
-
-Then build it:
+Every draft and every scene updates `coin-three/src/scripts.ts`, the list that says which class belongs to
+`res://coin.gd`. The start file plays the main scene with it, so there is nothing left to connect:
 
 ```sh
 cd coin-three
@@ -351,14 +322,14 @@ npm run build
 > build
 > tsc --noEmit && vite build
 
-vite v6.4.5 building for production...
+vite v6.4.6 building for production...
 transforming...
-✓ 8 modules transformed.
+✓ 11 modules transformed.
 rendering chunks...
 computing gzip size...
 dist/index.html                  0.37 kB │ gzip:   0.28 kB
-dist/assets/index-DJo8S5KF.js  466.04 kB │ gzip: 117.64 kB
-✓ built in 1.31s
+dist/assets/index-TqLNAJ41.js  538.51 kB │ gzip: 140.41 kB
+✓ built in 1.33s
 ```
 
 `npm run dev` opens it in the browser: a grey box on a blue sky, spinning like the Godot original.
@@ -366,8 +337,8 @@ dist/assets/index-DJo8S5KF.js  466.04 kB │ gzip: 117.64 kB
 In a real game you also:
 
 - Export meshes and materials from Godot as glTF 2.0 and load them with `GLTFLoader`; `port_scene` only builds
-  simple meshes (box, sphere and the like) itself.
-- Choose physics, input and UI yourself. three.js only draws; `port_unit` names a common stack in its conventions.
+  simple meshes (box, sphere and the like) itself. `GodotBridge.bind(node, object)` lets a loaded model follow a node.
+- Choose physics and UI yourself. The runtime has neither; `port_unit` names a common stack in its conventions.
 - Run both versions side by side and compare what you see.
 
 ## 8. Models: what a large port taught
