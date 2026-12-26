@@ -1,0 +1,31 @@
+; Cases that port/test/draft-ts.test.mjs runs as ported TypeScript and compares with golden.json.
+config_version=5
+
+[application]
+
+config/name="ReversePort GDScript parity"
+run/main_scene="res://yard/yard.tscn"
+config/features=PackedStringArray("4.8")
+
+[autoload]
+
+Score="*res://score.gd"
+
+[input]
+
+left={
+"deadzone": 0.2,
+"events": []
+}
+right={
+"deadzone": 0.2,
+"events": []
+}
+up={
+"deadzone": 0.2,
+"events": []
+}
+down={
+"deadzone": 0.2,
+"events": []
+}

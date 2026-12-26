@@ -15,7 +15,7 @@ npx --yes reverseport port_autopilot --source ./Game --to godot --limit 5 --appl
 ```
 
 Keep the returned `planId`. Resume with `port_autopilot --planId "$PLAN" --apply`. A new source-based run
-creates a separate plan. The runner checkpoints each copy, supported scene conversion and GDScript-to-C#
+creates a separate plan. The runner checkpoints each copy, supported scene conversion and GDScript
 draft. It stops for manual translation, unresolved dependencies, draft review, errors or a step limit.
 Check `stop`, `remaining`, `verification` and `compilation.unchecked`. A pass covers the requested checks only.
 Build and run the output in the target engine before delivery.

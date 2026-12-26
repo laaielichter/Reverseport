@@ -105,7 +105,7 @@ How far each reader was tested:
 | --------------------- | -------------------------------- | -------------------------------------------- | ----------- | ---------------------------------- |
 | Godot → **Unity**     | agent, with API map              | automatic → specs + one-click editor builder | Z-mirror    | scene builder script               |
 | Godot → **Unreal**    | agent (.h/.cpp), with API map    | automatic → specs (cm, Z-up)                 | axes + ×100 | .uproject, module, targets         |
-| Godot → **three.js**  | agent (TypeScript), with API map | automatic → TypeScript builder modules       | unchanged   | Vite + TS + fixed-step loop        |
+| Godot → **three.js**  | `port_draft` → TypeScript, agent | automatic → TypeScript builder modules       | unchanged   | Vite + TS + fixed-step loop        |
 | Godot → **Godot C#**  | agent, with API map              | automatic (script paths swapped)             | unchanged   | .csproj, project.godot             |
 | Godot 3 → **4**       | converted copy                   | converted                                    | unchanged   | project.godot                      |
 | Unity → **Godot**     | agent (GDScript), with API map   | automatic → `.tscn`                          | Z-mirror    | project.godot                      |

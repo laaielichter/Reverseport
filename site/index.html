@@ -549,7 +549,7 @@ write:        ((a % b) + b) % b</code></pre>
           <tbody>
             <tr><th scope="row">Godot<span class="arrow" aria-label="to">→</span>Unity</th><td>Agent, with API map</td><td>Specs plus a one-click editor builder</td><td>Z mirrored</td><td>Scene builder script</td></tr>
             <tr><th scope="row">Godot<span class="arrow" aria-label="to">→</span>Unreal</th><td>Agent, .h and .cpp</td><td>Specs in cm, Z up</td><td>Axes and ×100</td><td>.uproject, module, targets</td></tr>
-            <tr><th scope="row">Godot<span class="arrow" aria-label="to">→</span>three.js</th><td>Agent, TypeScript</td><td>TypeScript builder modules</td><td>Unchanged</td><td>Vite, TS, fixed-step loop</td></tr>
+            <tr><th scope="row">Godot<span class="arrow" aria-label="to">→</span>three.js</th><td><code>port_draft</code>, TypeScript</td><td>TypeScript builder modules</td><td>Unchanged</td><td>Vite, TS, fixed-step loop</td></tr>
             <tr><th scope="row">GDScript<span class="arrow" aria-label="to">→</span>Godot C#</th><td>Agent, with API map</td><td>Script paths swapped</td><td>Unchanged</td><td>.csproj, project.godot</td></tr>
             <tr><th scope="row">Unity<span class="arrow" aria-label="to">→</span>Godot</th><td>Agent, GDScript</td><td>Written as .tscn</td><td>Z mirrored</td><td>project.godot</td></tr>
             <tr><th scope="row">Unity<span class="arrow" aria-label="to">→</span>Unreal</th><td>Agent, with API map</td><td>Not yet</td><td>Axes and ×100</td><td>.uproject, module</td></tr>
@@ -587,7 +587,7 @@ write:        ((a % b) + b) % b</code></pre>
         <li><span class="name">port_convert {physics}</span><p>Gravity, fixed step, damping, friction and layers mapped, and jump velocity recomputed, so the port falls and jumps the same.</p></li>
         <li><span class="name">port_equiv</span><p><q>Does this function still give the same results?</q> Finds lines that behave differently in the new language, tests both sides with the same inputs and names the likely cause.</p></li>
         <li><span class="name">port_trace</span><p>Logs both versions tick by tick and points to the first tick where they differ.</p></li>
-        <li><span class="name">port_draft</span><p>GDScript to C# for Godot C# or Unity as a parsed first draft: node types read from your scenes, and a marker on every line that still needs a decision.</p></li>
+        <li><span class="name">port_draft</span><p>GDScript to C# for Godot C# or Unity, or to TypeScript for three.js, as a parsed first draft: node types read from your scenes, and a marker on every line that still needs a decision.</p></li>
         <li><span class="name">port_shader</span><p>Unity shaders and Shadertoys to Godot: uniforms, intrinsics and built-ins mapped, with markers for the rest.</p></li>
         <li><span class="name">re_save</span><p>Save files: layers, fields with their role, checksums that are verified, and a diff of two saves.</p></li>
         <li><span class="name">re_il2cpp</span><p>A Unity IL2CPP game without source: classes, methods and strings from <code>global-metadata.dat</code>, plus a C# skeleton.</p></li>
@@ -683,7 +683,7 @@ write:        ((a % b) + b) % b</code></pre>
             <li><strong>Crack, decrypt or bypass</strong> DRM, anti-cheat or licensing. Use it on software you own or may analyse.</li>
             <li><strong>Unpack or patch.</strong> Packers, protectors and encrypted files are named with the evidence and left as they are.</li>
             <li><strong>Catch every injection.</strong> The shield matches known English phrasings; treat every string from a target as data.</li>
-            <li><strong>Port code by itself.</strong> Your agent writes the code; ReversePort plans, drafts GDScript to C#, gives API maps and checks the result.</li>
+            <li><strong>Port code by itself.</strong> Your agent writes the code; ReversePort plans, drafts GDScript to C# or TypeScript, gives API maps and checks the result.</li>
             <li><strong>Decompile without a backend.</strong> Native decompiling needs Ghidra, Hopper or IDA. <code>re_python</code> and <code>re_lua</code> give names, constants and structure, not source code.</li>
             <li><strong>Convert Unity scenes to Unreal</strong> yet. That route ports code and transforms only.</li>
           </ul>

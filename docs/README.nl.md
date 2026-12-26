@@ -62,7 +62,8 @@ Verder vergelijkt ReversePort builds, onderzoekt het een hele build in één [aa
 | Route                          | Gaat automatisch                                       | Schrijft je agent             |
 | ------------------------------ | ------------------------------------------------------ | ----------------------------- |
 | Godot → Unity of Godot C#      | Scènes, transformaties, assets en een eerste C#-versie | Controle en de `PORT:`-regels |
-| Godot → Unreal of three.js     | Scènes, transformaties en assets                       | Code, met een API-map         |
+| Godot → three.js               | Scènes, assets en een eerste TypeScript-versie         | Controle en de `PORT:`-regels |
+| Godot → Unreal                 | Scènes, transformaties en assets                       | Code, met een API-map         |
 | Unity → Godot                  | Scènes, prefabs, materialen en assets                  | Code, met een API-map         |
 | Godot 3 → 4, RPG Maker → Godot | Het grootste deel van het project                      | Wat het rapport noemt         |
 | Unity → Unreal, taal naar taal | Transformaties (Unity → Unreal)                        | Code                          |

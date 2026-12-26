@@ -180,6 +180,7 @@ the exact commit messages and references from the release they describe.
 - [Godot PCK archives](godot-pck.md)
 - [Translate a small Godot game](guides/games/translate-a-game.md)
 - [Turn a GDScript file into a C# first draft](gdscript-to-csharp.md)
+- [Turn GDScript into TypeScript for three.js](gdscript-to-typescript.md)
 - [Static CUDA and HIP code objects](gpu-code-objects.md)
 - [Intel HEX and S-record images](hex-records.md)
 - [IL2CPP metadata](il2cpp-metadata.md)
