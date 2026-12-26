@@ -1138,6 +1138,97 @@ function splitParams(text) {
 
 const walkNodes = (nodes, fn) => { for (const n of nodes) { if (n.text) fn(n); walkNodes(n.children, fn); } };
 
+/** Split a top-level `var` declaration into name, type, initializer and optional property accessor tail. */
+function parseVarDecl(text) {
+  const m = /^var\s+(\w+)\s*/.exec(text);
+  if (!m) return null;
+  let i = m[0].length;
+  const skipWs = () => { while (i < text.length && /\s/.test(text[i])) i++; };
+  const scanTop = stop => {
+    const start = i;
+    let depth = 0;
+    while (i < text.length) {
+      const c = text[i];
+      if (c === '"' || c === "'") { try { i = readString(text, i).end; } catch { return text.slice(start).trim(); } continue; }
+      if ('([{'.includes(c)) depth++;
+      else if (')]}'.includes(c)) depth = Math.max(0, depth - 1);
+      else if (depth === 0 && stop(c, i)) break;
+      i++;
+    }
+    return text.slice(start, i).trim();
+  };
+  let type = null, init = null, hasColon = false, inlineAcc = '';
+  skipWs();
+  if (text[i] === ':' && text[i + 1] !== '=') {
+    const after = text.slice(i + 1).trim();
+    if (!after || /^(?:set\s*=|get\s*=|set\s*\(|get\s*(?:\(\s*\))?\s*:)/.test(after)) {
+      hasColon = true;
+      inlineAcc = after;
+      i = text.length;
+    } else {
+      i++;
+      type = scanTop((c, at) => (c === ':' || c === '=') && !(c === '=' && text[at - 1] === '!'));
+      if (!type) return null;
+    }
+  }
+  skipWs();
+  if (text.startsWith(':=', i)) { i += 2; init = scanTop(c => c === ':'); }
+  else if (text[i] === '=') { i++; init = scanTop(c => c === ':'); }
+  skipWs();
+  if (!hasColon && text[i] === ':') {
+    const after = text.slice(i + 1).trim();
+    if (!after || /^(?:set|get)\s*=/.test(after)) {
+      hasColon = true;
+      inlineAcc = after;
+    } else return null;
+  } else if (i < text.length) return null;
+  return { name: m[1], type: type || null, init: init || null, hasColon, inlineAcc };
+}
+
+/** Parse a GDScript property's short (`set = fn`) or block (`set(v):` / `get:`) accessors, or null if unsupported. */
+function parsePropertyAccessors(decl, node, members) {
+  if (decl.inlineAcc) {
+    if (node.children.some(c => !c.blank && c.text)) return null;
+    const parts = decl.inlineAcc.split(',').map(s => s.trim());
+    if (!parts.length || parts.length > 2) return null;
+    const out = { kind: 'short', setFn: null, getFn: null };
+    for (const part of parts) {
+      const m = /^(set|get)\s*=\s*(\w+)$/.exec(part);
+      if (!m) return null;
+      const [, acc, fn] = m;
+      if (members.get(fn)?.kind !== 'func') return null;
+      if (acc === 'set') { if (out.setFn) return null; out.setFn = fn; }
+      else { if (out.getFn) return null; out.getFn = fn; }
+    }
+    return out;
+  }
+  const out = { kind: 'block', set: null, get: null };
+  for (const child of node.children) {
+    if (child.blank || !child.text) continue;
+    let m;
+    if ((m = /^set\s*\(\s*(\w+)\s*\)\s*:\s*([\s\S]*)$/.exec(child.text))) {
+      if (out.set) return null;
+      out.set = { param: m[1], inline: m[2].trim(), node: child };
+    } else if ((m = /^get\s*(?:\(\s*\))?\s*:\s*([\s\S]*)$/.exec(child.text))) {
+      if (out.get) return null;
+      out.get = { inline: m[1].trim(), node: child };
+    } else return null;
+  }
+  return out.set || out.get ? out : null;
+}
+
+/** Pick a private backing field name (`_health`) that does not collide with existing members or backing fields. */
+function backingName(name, used) {
+  const stem = camel(name.replace(/^_+/, '')).replace(/^@/, '') || 'value';
+  for (const cand of [`_${stem}`, `_${stem}Backing`]) {
+    if (!used.has(cand)) { used.add(cand); return cand; }
+  }
+  for (let i = 2; ; i++) {
+    const cand = `_${stem}Backing${i}`;
+    if (!used.has(cand)) { used.add(cand); return cand; }
+  }
+}
+
 /** Collect what a class declares, so names resolve before any body is translated. */
 function declare(nodes, ctx) {
   const info = { base: null, className: null, tool: false };
@@ -1155,7 +1246,11 @@ function declare(nodes, ctx) {
     if (!t) { if (ann.some(a => a.name === 'onready')) pendingOnready = true; n.carry = ann; continue; }
     if ((m = VAR_RE.exec(t.replace(/^static\s+(?=var\b)/, '').replace(/:\s*$/, '')))) {
       const isConst = m[1] === 'const';
-      ctx.members.set(m[2], { kind: isConst ? 'const' : 'var', cs: isConst ? m[2] : memberVarName(m[2], ctx.d), type: m[3]?.trim() ?? null, init: m[5] ?? null, node: n });
+      const isStatic = !isConst && /^static\s+(?=var\b)/.test(t);
+      const isOnready = pendingOnready || ann.some(a => a.name === 'onready');
+      const prop = !isConst ? parseVarDecl(t.replace(/^static\s+(?=var\b)/, '')) : null;
+      const isProp = !isConst && (n.children.length > 0 || prop?.hasColon);
+      ctx.members.set(m[2], { kind: isConst ? 'const' : 'var', cs: isConst ? m[2] : memberVarName(m[2], ctx.d), type: (prop ? prop.type : m[3]?.trim()) ?? null, init: (prop ? prop.init : m[5]) ?? null, node: n, static: isStatic, onready: isOnready, prop: isProp ? prop : null });
       if (pendingOnready) { ann.push({ name: 'onready', args: '' }); pendingOnready = false; }
     } else if ((m = /^signal\s+(\w+)/.exec(t))) ctx.members.set(m[1], { kind: 'signal', cs: pascal(m[1]) });
     else if ((m = /^enum\s+(\w+)?\s*\{([\s\S]*)\}/.exec(t))) {
@@ -1168,6 +1263,24 @@ function declare(nodes, ctx) {
       const cs = ctx.d === 'unity' && UNITY_LIFECYCLE[m[2]] ? UNITY_LIFECYCLE[m[2]] : virt ? `_${pascal(m[2].slice(1))}` : m[2] === '_init' ? null : methodName(m[2]);
       ctx.members.set(m[2], { kind: 'func', cs: cs ?? m[2], returns: sig?.[4]?.trim() ?? null });
     } else if ((m = /^class\s+(\w+)/.exec(t))) ctx.members.set(m[1], { kind: 'class', cs: m[1] });
+  }
+  if (ctx.d !== 'unity') {
+    const used = new Set([...ctx.members.values()].map(m => m.cs));
+    for (const [name, mem] of ctx.members) {
+      if (mem.kind !== 'var' || !mem.prop || mem.static || mem.onready) continue;
+      const accessors = parsePropertyAccessors(mem.prop, mem.node, ctx.members);
+      if (!accessors) continue;
+      mem.accessors = accessors;
+      mem.backing = backingName(name, used);
+      if (accessors.kind === 'short') {
+        for (const fn of [accessors.setFn, accessors.getFn]) {
+          if (!fn) continue;
+          const fnMem = ctx.members.get(fn);
+          fnMem.backingProps ??= [];
+          if (!fnMem.backingProps.includes(name)) fnMem.backingProps.push(name);
+        }
+      }
+    }
   }
   for (const [name, mem] of ctx.members) if (mem.kind === 'var' || mem.kind === 'const') { if (mem.type) ctx.types.set(name, mem.type); }
   return info;
@@ -1237,7 +1350,7 @@ function emitClass(nodes, ctx, em, ind, { name, top }) {
     em.statement(n, ind + 1, () => {
       const t = n.decl ?? n.text;
       let m;
-      if ((m = VAR_RE.exec(t.replace(/^static\s+(?=var\b)/, '').replace(/:\s*$/, '')))) { emitField(n, m, ann, ctx, em, ind + 1, inject); em.raw(n.children, ind + 2); return; }
+      if ((m = VAR_RE.exec(t.replace(/^static\s+(?=var\b)/, '').replace(/:\s*$/, '')))) { emitField(n, m, ann, ctx, em, ind + 1, inject); return; }
       if ((m = /^signal\s+(\w+)\s*(?:\(([\s\S]*)\))?$/.exec(t))) {
         const params = m[2]?.trim() ? splitParams(m[2]) : [];
         if (d === 'unity') { ctx.usings.add('System'); em.push(ind + 1, `public event Action${params.length ? `<${params.map(p => csType(p.type, ctx)).join(', ')}>` : ''} ${pascal(m[1])};`); }
@@ -1318,17 +1431,65 @@ function exportHint(ann, gdType) {
   return `(PropertyHint.${entry.hint}${strings.length ? `, "${strings.join(',')}"` : ''})`;
 }
 
+function emitProperty(n, name, mem, { gdType, type, cs, access, exportAnn, value, tree }, ctx, em, ind) {
+  const acc = mem.accessors;
+  const backing = mem.backing;
+  if (tree && usesInstance(tree, ctx)) ctx.mark(`initializer of ${name} reads instance state: move it to the constructor or _Ready()`);
+  em.push(ind, `private ${type} ${backing}${value ? ` = ${value}` : ''};`);
+  if (exportAnn) {
+    const range = exportAnn.name === 'export_range' ? exportAnn.args.slice(1, -1).replace(/\s+/g, '').replace(/"/g, '') : null;
+    const hint = range !== null ? `(PropertyHint.Range, "${range}")` : exportHint(exportAnn, gdType);
+    if (exportAnn.name !== 'export' && !hint) ctx.mark(`@${exportAnn.name}${exportAnn.args}: add the matching PropertyHint`);
+    em.push(ind, `[Export${hint ?? ''}]`);
+  }
+  em.push(ind, `${exportAnn ? 'public' : access} ${type} ${cs}`);
+  em.push(ind, '{');
+  for (const child of n.children) if (!child.blank && !child.text && child.comment) em.push(ind + 1, csComment(child.comment));
+  const saved = { cs: mem.cs, locals: ctx.locals, types: new Map(ctx.types), deltaName: ctx.deltaName, deltaExpr: ctx.deltaExpr };
+  mem.cs = backing;
+  try {
+    if (acc.kind === 'short') {
+      em.push(ind + 1, acc.getFn ? `get => ${ctx.members.get(acc.getFn).cs}();` : `get => ${backing};`);
+      em.push(ind + 1, acc.setFn ? `set => ${ctx.members.get(acc.setFn).cs}(value);` : `set => ${backing} = value;`);
+    } else {
+      if (acc.get) {
+        ctx.locals = new Set();
+        em.out.push({ ind: ind + 1, code: 'get', comment: csComment(acc.get.node.comment) });
+        em.body(acc.get.node, ind + 1, acc.get.inline);
+      } else em.push(ind + 1, `get => ${backing};`);
+      if (acc.set) {
+        ctx.locals = new Set([acc.set.param]);
+        if (gdType) ctx.types.set(acc.set.param, gdType); else ctx.types.delete(acc.set.param);
+        ctx.deltaName = acc.set.param;
+        ctx.deltaExpr = 'value';
+        em.out.push({ ind: ind + 1, code: 'set', comment: csComment(acc.set.node.comment) });
+        em.body(acc.set.node, ind + 1, acc.set.inline);
+      } else em.push(ind + 1, `set => ${backing} = value;`);
+    }
+  } finally {
+    mem.cs = saved.cs;
+    Object.assign(ctx, { locals: saved.locals, deltaName: saved.deltaName, deltaExpr: saved.deltaExpr });
+    ctx.types = saved.types;
+  }
+  em.push(ind, '}');
+}
+
 function emitField(n, m, ann, ctx, em, ind, inject) {
   const d = ctx.d;
-  const [, kind, name, typeText, , initText] = m;
+  const [, kind, name, rawType, , rawInit] = m;
   const mem = ctx.members.get(name);
+  const prop = mem?.prop;
+  const typeText = prop ? prop.type : rawType;
+  const initText = prop ? prop.init : rawInit;
   const has = a => ann.find(x => x.name === a);
   const exportAnn = ann.find(x => x.name.startsWith('export') && !['export_group', 'export_subgroup', 'export_category'].includes(x.name));
   for (const g of ann.filter(x => ['export_group', 'export_subgroup', 'export_category'].includes(x.name))) {
     if (d === 'unity') { if (g.name !== 'export_subgroup') em.push(ind, `[Header${g.args}]`); }
     else em.push(ind, `[${pascal(g.name)}${g.args}]`);
   }
-  if (n.children.length || /:\s*$/.test(n.decl ?? n.text) || /\b(set|get)\s*=/.test(initText ?? '')) ctx.mark(`property ${name} has a setter or getter: write it as a C# property`);
+  const hasAccessors = Boolean(n.children.length || /:\s*$/.test(n.decl ?? n.text) || /\b(set|get)\s*=/.test(rawInit ?? ''));
+  const emitAsProperty = Boolean(mem?.accessors && mem?.backing);
+  if (hasAccessors && !emitAsProperty) ctx.mark(`property ${name} has a setter or getter: write it as a C# property`);
   const tree = initText && !/\b(set|get)\s*=/.test(initText) ? parseExpr(initText) : null;
   const gdType = typeText?.trim() || inferType(tree, ctx);
   if (gdType) { ctx.types.set(name, gdType); mem.type = gdType; }
@@ -1344,22 +1505,29 @@ function emitField(n, m, ann, ctx, em, ind, inject) {
       ctx.marks = ctx.marks.filter(x => !x.startsWith('preload('));
       ctx.mark(`preload: assign ${cs} in the inspector (${tree.args[0]?.tok?.body ?? ''})`);
       em.push(ind, `[SerializeField] private ${/\.(tscn|scn)$/.test(tree.args[0]?.tok?.body ?? '') ? 'GameObject' : 'UnityEngine.Object'} ${cs};`);
+      em.raw(n.children, ind + 1);
       return;
     }
     em.push(ind, `public ${literalConst(tree) ? 'const' : 'static readonly'} ${type} ${cs} = ${value};`);
+    em.raw(n.children, ind + 1);
     return;
   }
   const access = name.startsWith('_') ? 'private' : 'public';
   const isStatic = /^static\s/.test(n.decl ?? n.text) ? 'static ' : '';
+  if (value === 'null' && !typeText) value = null;
+  if (emitAsProperty) {
+    emitProperty(n, name, mem, { gdType, type, cs, access, exportAnn, value, tree }, ctx, em, ind);
+    return;
+  }
   if (has('onready')) {
     em.push(ind, `${access} ${type} ${cs};`);
     const notes = ctx.marks.splice(0).filter((x, i, all) => all.indexOf(x) === i);
     for (const note of notes) ctx.markers.push({ line: n.line, note });
     if (value) inject.push({ code: `${cs} = ${value};`, marks: notes });
+    em.raw(n.children, ind + 1);
     return;
   }
   if (tree && usesInstance(tree, ctx)) ctx.mark(`initializer of ${name} reads instance state: move it to ${d === 'unity' ? 'Awake()' : 'the constructor or _Ready()'}`);
-  if (value === 'null' && !typeText) value = null;
   if (exportAnn) {
     if (d === 'unity') {
       const range = exportAnn.name === 'export_range' ? /^\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)/.exec(exportAnn.args) : null;
@@ -1373,9 +1541,11 @@ function emitField(n, m, ann, ctx, em, ind, inject) {
       em.push(ind, `[Export${hint ?? ''}]`);
       em.push(ind, `public ${type} ${cs} { get; set; }${value ? ` = ${value};` : ''}`);
     }
+    em.raw(n.children, ind + 1);
     return;
   }
   em.push(ind, `${access} ${isStatic}${type} ${cs}${value ? ` = ${value}` : ''};`);
+  em.raw(n.children, ind + 1);
 }
 
 function emitFunction(n, t, ann, ctx, em, ind, inject) {
@@ -1421,12 +1591,21 @@ function emitFunction(n, t, ann, ctx, em, ind, inject) {
   } else sig = `${name.startsWith('_') ? 'private' : 'public'} ${isStatic ? 'static ' : ''}${returns} ${cs}(${paramList()})`;
   em.push(ind, sig);
   em.push(ind, '{');
-  for (const l of inject) em.out.push(typeof l === 'string' ? { ind: ind + 1, code: l } : { ...l, ind: ind + 1 });
-  if (inline) em.block([{ text: inline, comment: '', line: n.line, children: [] }], ind + 1);
-  em.block(n.children, ind + 1);
+  const backingSaved = (ctx.members.get(name)?.backingProps ?? []).map(prop => {
+    const pm = ctx.members.get(prop);
+    return [pm, pm.cs];
+  });
+  for (const [pm] of backingSaved) pm.cs = pm.backing;
+  try {
+    for (const l of inject) em.out.push(typeof l === 'string' ? { ind: ind + 1, code: l } : { ...l, ind: ind + 1 });
+    if (inline) em.block([{ text: inline, comment: '', line: n.line, children: [] }], ind + 1);
+    em.block(n.children, ind + 1);
+  } finally {
+    for (const [pm, prev] of backingSaved) pm.cs = prev;
+    Object.assign(ctx, { locals: saved.locals, deltaName: saved.deltaName, deltaExpr: saved.deltaExpr, fnCs: saved.fnCs });
+    ctx.types = saved.types;
+  }
   em.push(ind, '}');
-  Object.assign(ctx, { locals: saved.locals, deltaName: saved.deltaName, deltaExpr: saved.deltaExpr, fnCs: saved.fnCs });
-  ctx.types = saved.types;
 }
 
 // ------------------------------------------------------------------------------------------------ entry points
