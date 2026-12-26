@@ -1121,11 +1121,12 @@ export class Node extends GodotObject {
     for (const c of this.$children) { if ((!owned || c.owner) && re.test(c.$name)) return c; if (recursive) { const f = c.find_child(pattern, true, owned); if (f) return f; } }
     return null;
   }
-  $path(): string { return this.$parent ? `${this.$parent.$path()}/${this.$name}` : this.$tree?.root === this ? '/root' : this.$name; }
+  $path(): string { return this.$parent ? `${this.$parent.$path()}/${this.$name}` : (this.$tree?.root as Node | undefined) === this ? '/root' : this.$name; }
   get_path(): string { return this.is_inside_tree() ? this.$path() : ''; }
   is_inside_tree(): boolean { return this.$tree !== null; }
   get_tree(): SceneTree { return this.$tree!; }
-  get_viewport(): Node { return this.$tree!.root; }
+  get_viewport(): Viewport { return this.$tree!.root; }
+  create_tween(): Tween { const t = this.$tree ? this.$tree.create_tween() : fail('Can\'t create a Tween: the node is not in the tree.'); return t.bind_node(this); }
 
   add_to_group(g: string, _persistent = false): void { this.$groups.add(g); }
   remove_from_group(g: string): void { this.$groups.delete(g); }
@@ -1156,6 +1157,9 @@ export class Node extends GodotObject {
   }
   override _to_string(): string { return `${this.$name ? `${this.$name}:` : ''}<${this.get_class()}#${this.get_instance_id()}>`; }
 }
+
+/** The root of the tree. */
+export class Viewport extends Node { set_input_as_handled(): void { this.$tree?.set_input_as_handled(); } is_input_handled(): boolean { return this.$tree?.$handled ?? false; } }
 
 /** Where a node is in 3D. Rotation and scale are kept apart from the matrix until one of them is needed, as Godot does. */
 export class Node3D extends Node {
@@ -1254,14 +1258,182 @@ export class Area3D extends CollisionObject3D {}
 export class CollisionShape3D extends Node3D {}
 export class CharacterBody3D extends PhysicsBody3D { velocity = Vector3.ZERO; up_direction = Vector3.UP; }
 
+// ------------------------------------------------------------------------------------------------ tweens
+type Ease = (t: number, d: number) => number;
+const turn = (a: Ease, b: Ease): Ease => (t, d) => (t < d / 2 ? a(t * 2, d) / 2 : b(t * 2 - d, d) / 2 + 0.5);
+const power = (n: number): [Ease, Ease, Ease] => [(t, d) => (t / d) ** n, (t, d) => 1 - (1 - t / d) ** n, (t, d) => { const u = t / d * 2; return u < 1 ? u ** n / 2 : 1 - (2 - u) ** n / 2; }];
+const bounceOut: Ease = (t, d) => { let u = t / d; if (u < 1 / 2.75) return 7.5625 * u * u; if (u < 2 / 2.75) return 7.5625 * (u -= 1.5 / 2.75) * u + 0.75; if (u < 2.5 / 2.75) return 7.5625 * (u -= 2.25 / 2.75) * u + 0.9375; return 7.5625 * (u -= 2.625 / 2.75) * u + 0.984375; };
+const springOut: Ease = (t, d) => { const u = t / d, r = 1 - u; return (Math.sin(u * PI * (0.2 + 2.5 * u * u * u)) * r ** 2.2 + u) * (1 + 1.2 * r); };
+const mirror = (f: Ease): Ease => (t, d) => 1 - f(d - t, d);
+const BACK_ = 1.70158, BACK2 = BACK_ * 1.525;
+/** In, out and in-out for every TRANS_ constant, in its order; out-in is made of the first two. */
+const EASES: [Ease, Ease, Ease][] = [
+  [(t, d) => t / d, (t, d) => t / d, (t, d) => t / d],
+  [(t, d) => 1 - Math.cos(t / d * (PI / 2)), (t, d) => Math.sin(t / d * (PI / 2)), (t, d) => (1 - Math.cos(PI * t / d)) / 2],
+  power(5), power(4), power(2),
+  [(t, d) => (t === 0 ? 0 : 2 ** (10 * (t / d - 1)) - 0.001), (t, d) => (t === d ? 1 : 1.001 * (1 - 2 ** (-10 * t / d))), (t, d) => { if (t === 0 || t === d) return t / d; const u = t / d * 2; return u < 1 ? 2 ** (10 * (u - 1)) / 2 - 0.0005 : 1.0005 / 2 * (2 - 2 ** (-10 * (u - 1))); }],
+  [
+    (t, d) => { let u = t / d; if (u === 0 || u === 1) return u; const p = d * 0.3; u -= 1; return -(2 ** (10 * u) * Math.sin((u * d - p / 4) * TAU / p)); },
+    (t, d) => { const u = t / d, p = d * 0.3; return u === 0 || u === 1 ? u : 2 ** (-10 * u) * Math.sin((u * d - p / 4) * TAU / p) + 1; },
+    (t, d) => { let u = t / (d / 2); if (u === 0 || u === 2) return u / 2; const p = d * 0.45; u -= 1; const w = Math.sin((u * d - p / 4) * TAU / p); return u < 0 ? -0.5 * 2 ** (10 * u) * w : 2 ** (-10 * u) * w * 0.5 + 1; },
+  ],
+  power(3),
+  [(t, d) => 1 - Math.sqrt(1 - (t / d) ** 2), (t, d) => Math.sqrt(1 - (t / d - 1) ** 2), (t, d) => { const u = t / (d / 2); return u < 1 ? (1 - Math.sqrt(1 - u * u)) / 2 : (Math.sqrt(1 - (u - 2) ** 2) + 1) / 2; }],
+  [mirror(bounceOut), bounceOut, turn(mirror(bounceOut), bounceOut)],
+  [(t, d) => { const u = t / d; return u * u * ((BACK_ + 1) * u - BACK_); }, (t, d) => { const u = t / d - 1; return u * u * ((BACK_ + 1) * u + BACK_) + 1; }, (t, d) => { let u = t / (d / 2); if (u < 1) return u * u * ((BACK2 + 1) * u - BACK2) / 2; u -= 2; return (u * u * ((BACK2 + 1) * u + BACK2) + 2) / 2; }],
+  [mirror(springOut), springOut, turn(mirror(springOut), springOut)],
+];
+function easeAt(trans: number, kind: number, t: number, d: number): number {
+  if (d === 0) return 1;
+  const e = EASES[trans] ?? fail(`Unknown transition ${trans}.`);
+  return f32(kind === 3 ? turn(e[1], e[0])(t, d) : e[kind as 0 | 1 | 2](t, d));
+}
+const minus = (a: any, b: any): any => (typeof a === 'number' ? a - b : a.sub(b));
+const blend = (a: any, delta: any, w: number): any => (typeof a === 'number' ? a + delta * w : typeof a?.add === 'function' && typeof a.mul === 'function' ? a.add(delta.mul(w)) : fail(`A tween of ${str(a)} is not in this runtime.`));
+/** "position:y" and the like. */
+const readPath = (o: any, path: string[]): any => path.reduce((v, k) => getField(v, k), o);
+function writePath(o: any, path: string[], v: any): void { if (path.length === 1) { o[path[0]!] = v; return; } const inner = o[path[0]!]; o[path[0]!] = writeValue(inner, path.slice(1), v); }
+const writeValue = (x: any, path: string[], v: any): any => put(x, path[0]!, path.length === 1 ? v : writeValue(getField(x, path[0]!), path.slice(1), v));
+
+export class Tweener extends RefCounted {
+  readonly finished = new Signal(this, 'finished');
+  $elapsed = 0; $done = false; $delay = 0;
+  $start(): void { this.$elapsed = 0; this.$done = false; }
+  /** Use up time. Returns what is left when it is done, or -1 while it is busy. */
+  $run(_delta: number, _tween: Tween): number { return -1; }
+  protected end(left: number): number { this.$done = true; this.finished.emit(); return left; }
+}
+export class PropertyTweener extends Tweener {
+  private readonly target: any; private readonly path: string[]; private readonly goal: any; private readonly time: number; private readonly whole: boolean;
+  private initial: any; private final: any; private delta: any; private fromNow = true; private late = false; private relative = false; private trans = -1; private kind = -1;
+  constructor(target: any = null, path = '', goal: any = null, time = 0, whole = false) { super(); this.target = target; this.path = path.split(':'); this.goal = this.final = goal; this.time = time; this.whole = whole; if (target) this.initial = readPath(target, this.path); }
+  from(v: any): PropertyTweener { this.initial = v; this.fromNow = false; return this; }
+  from_current(): PropertyTweener { this.fromNow = false; return this; }
+  as_relative(): PropertyTweener { this.relative = true; return this; }
+  set_trans(t: number): PropertyTweener { this.trans = t; return this; }
+  set_ease(e: number): PropertyTweener { this.kind = e; return this; }
+  set_delay(d: number): PropertyTweener { this.$delay = d; return this; }
+  private measure(): void { this.final = this.relative ? add(this.initial, this.goal) : this.goal; this.delta = minus(this.final, this.initial); }
+  private write(v: any): void { writePath(this.target, this.path, this.whole ? roundi(v) : v); }
+  override $start(): void {
+    super.$start();
+    if (isNull(this.target)) return;
+    if (this.fromNow) { if (is_zero_approx(this.$delay)) this.initial = readPath(this.target, this.path); else this.late = true; }
+    this.measure();
+  }
+  override $run(delta: number, tween: Tween): number {
+    if (this.$done) return delta;
+    if (isNull(this.target)) return this.end(delta);
+    this.$elapsed += delta;
+    if (this.$elapsed < this.$delay) return -1;
+    if (this.late) { this.initial = readPath(this.target, this.path); this.measure(); this.late = false; }
+    const t = Math.min(this.$elapsed - this.$delay, this.time);
+    if (t < this.time) { this.write(blend(this.initial, this.delta, easeAt(this.trans < 0 ? tween.$trans : this.trans, this.kind < 0 ? tween.$ease : this.kind, t, this.time))); return -1; }
+    this.write(this.final);
+    return this.end(this.$elapsed - this.$delay - this.time);
+  }
+}
+export class IntervalTweener extends Tweener {
+  private readonly time: number;
+  constructor(time = 0) { super(); this.time = time; }
+  override $run(delta: number): number { if (this.$done) return delta; this.$elapsed += delta; return this.$elapsed < this.time ? -1 : this.end(this.$elapsed - this.time); }
+}
+export class CallbackTweener extends Tweener {
+  private readonly to: Callable;
+  constructor(to: Callable = new Callable()) { super(); this.to = to; }
+  set_delay(d: number): CallbackTweener { this.$delay = d; return this; }
+  override $run(delta: number): number { if (this.$done) return delta; if (!this.to.is_valid()) return this.end(delta); this.$elapsed += delta; if (this.$elapsed < this.$delay) return -1; this.to.call(); return this.end(this.$elapsed - this.$delay); }
+}
+export class MethodTweener extends Tweener {
+  private readonly to: Callable; private readonly initial: any; private readonly final: any; private readonly time: number; private trans = -1; private kind = -1;
+  constructor(to: Callable = new Callable(), from: any = 0, final: any = 0, time = 0) { super(); this.to = to; this.initial = from; this.final = final; this.time = time; }
+  set_trans(t: number): MethodTweener { this.trans = t; return this; }
+  set_ease(e: number): MethodTweener { this.kind = e; return this; }
+  set_delay(d: number): MethodTweener { this.$delay = d; return this; }
+  override $run(delta: number, tween: Tween): number {
+    if (this.$done) return delta;
+    if (!this.to.is_valid()) return this.end(delta);
+    this.$elapsed += delta;
+    if (this.$elapsed < this.$delay) return -1;
+    const t = Math.min(this.$elapsed - this.$delay, this.time);
+    this.to.call(t < this.time ? blend(this.initial, minus(this.final, this.initial), easeAt(this.trans < 0 ? tween.$trans : this.trans, this.kind < 0 ? tween.$ease : this.kind, t, this.time)) : this.final);
+    return t < this.time ? -1 : this.end(this.$elapsed - this.$delay - this.time);
+  }
+}
+export class Tween extends RefCounted {
+  static readonly TWEEN_PROCESS_PHYSICS = 0; static readonly TWEEN_PROCESS_IDLE = 1; static readonly TWEEN_PAUSE_BOUND = 0; static readonly TWEEN_PAUSE_STOP = 1; static readonly TWEEN_PAUSE_PROCESS = 2;
+  static readonly TRANS_LINEAR = 0; static readonly TRANS_SINE = 1; static readonly TRANS_QUINT = 2; static readonly TRANS_QUART = 3; static readonly TRANS_QUAD = 4; static readonly TRANS_EXPO = 5; static readonly TRANS_ELASTIC = 6; static readonly TRANS_CUBIC = 7; static readonly TRANS_CIRC = 8; static readonly TRANS_BOUNCE = 9; static readonly TRANS_BACK = 10; static readonly TRANS_SPRING = 11;
+  static readonly EASE_IN = 0; static readonly EASE_OUT = 1; static readonly EASE_IN_OUT = 2; static readonly EASE_OUT_IN = 3;
+  readonly finished = new Signal(this, 'finished'); readonly step_finished = new Signal(this, 'step_finished'); readonly loop_finished = new Signal(this, 'loop_finished');
+  $trans = 0; $ease = 2; $physics = false; $valid = true;
+  private steps: Tweener[][] = []; private node: Node | null = null; private bound = false; private pauseMode = 0; private running = true; private dead = false; private started = false;
+  private at = -1; private loops = 1; private rounds = 0; private speed = 1; private total = 0; private side = false; private sideDefault = false;
+  private append<T extends Tweener>(t: T): T {
+    if (this.started) fail('Can\'t append to a Tween that has started. Use stop() first.');
+    if (this.side) this.at = Math.max(this.at, 0); else this.at++;
+    this.side = this.sideDefault;
+    (this.steps[this.at] ??= []).push(t);
+    return t;
+  }
+  /** whole: the property is declared as an int, so it stores whole numbers on the way. */
+  tween_property(target: any, path: string, final: any, seconds: number, whole = false): PropertyTweener { return this.append(new PropertyTweener(target, path, final, seconds, whole)); }
+  tween_interval(seconds: number): IntervalTweener { return this.append(new IntervalTweener(seconds)); }
+  tween_callback(to: Callable): CallbackTweener { return this.append(new CallbackTweener(to)); }
+  tween_method(to: Callable, from: any, final: any, seconds: number): MethodTweener { return this.append(new MethodTweener(to, from, final, seconds)); }
+  set_parallel(on = true): Tween { this.sideDefault = this.side = on; return this; }
+  parallel(): Tween { this.side = true; return this; }
+  chain(): Tween { this.side = false; return this; }
+  set_trans(t: number): Tween { this.$trans = t; return this; }
+  set_ease(e: number): Tween { this.$ease = e; return this; }
+  set_loops(n = 0): Tween { this.loops = n; return this; }
+  get_loops_left(): number { return this.loops <= 0 ? -1 : this.loops - this.rounds; }
+  set_speed_scale(n: number): Tween { this.speed = n; return this; }
+  set_process_mode(mode: number): Tween { this.$physics = mode === 0; return this; }
+  set_pause_mode(mode: number): Tween { this.pauseMode = mode; return this; }
+  bind_node(n: Node): Tween { this.node = n; this.bound = true; return this; }
+  stop(): void { this.started = this.running = this.dead = false; }
+  pause(): void { this.running = false; }
+  play(): void { if (!this.$valid) fail('Tween invalid. Either finished or created outside scene tree.'); this.dead = false; this.running = true; }
+  kill(): void { this.running = this.$valid = false; this.dead = true; }
+  is_running(): boolean { return this.running; }
+  is_valid(): boolean { return this.$valid; }
+  get_total_elapsed_time(): number { return this.total; }
+  custom_step(delta: number): boolean { const r = this.running; this.running = true; const more = this.$step(delta); this.running = this.running && r; return more; }
+  $mayRun(paused: boolean): boolean { return this.pauseMode === 2 || (this.pauseMode === 0 && this.node && !isNull(this.node) && this.node.is_inside_tree() ? this.node.can_process() : !paused); }
+  private begin(): void { for (const t of this.steps[this.at]!) t.$start(); }
+  /** Returns false when the tween is over and can be dropped. */
+  $step(delta: number): boolean {
+    if (this.dead) return false;
+    if (this.bound) { if (isNull(this.node)) return false; if (!this.node!.is_inside_tree()) return true; }
+    if (!this.running) return true;
+    if (!this.started) { if (!this.steps.length) { output.error('Tween started with no Tweeners.'); return false; } this.at = this.rounds = this.total = 0; this.begin(); this.started = true; }
+    let left = delta * this.speed, turns = 0;
+    this.total += left;
+    while (left > 0 && this.running) {
+      let used = left, busy = false;
+      for (const t of this.steps[this.at]!) { const r = t.$run(left, this); if (r < 0) { busy = true; used = 0; } else used = Math.min(used, r); }
+      left = used;
+      if (busy) continue;
+      this.step_finished.emit(this.at++);
+      if (this.at < this.steps.length) { this.begin(); continue; }
+      if (++this.rounds === this.loops) { this.running = false; this.dead = true; this.finished.emit(); break; }
+      this.loop_finished.emit(this.rounds);
+      this.at = 0;
+      this.begin();
+      if (++turns > 10000) fail('Infinite loop detected: a tween that repeats needs a step that takes time.');
+    }
+    return true;
+  }
+}
+
 // ------------------------------------------------------------------------------------------------ the scene tree and its frames
 let current: SceneTree | null = null;
 export class SceneTree extends GodotObject {
   readonly process_frame = new Signal(this, 'process_frame'); readonly physics_frame = new Signal(this, 'physics_frame'); readonly node_added = new Signal(this, 'node_added');
-  readonly root: Node = new Node();
+  readonly root: Viewport = new Viewport();
   current_scene: Node = null!; paused = false;
   $delta = 0; $physicsDelta = 0; $deleted: Node[] = [];
-  private $timers: SceneTreeTimer[] = []; private $order: Node[] | null = null; private $frame = 0;
+  private $tweens: Tween[] = []; private $timers: SceneTreeTimer[] = []; private $order: Node[] | null = null; private $frame = 0;
   constructor() { super(); current = this; this.root.name = 'root'; this.root.$enter(this); this.root.$makeReady(); }
   $changed(): void { this.$order = null; }
   private $nodes(physics: boolean): Node[] {
@@ -1284,6 +1456,10 @@ export class SceneTree extends GodotObject {
       if (t === last) break;
     }
   }
+  create_tween(): Tween { const t = new Tween(); this.$tweens.push(t); return t; }
+  private $tween(delta: number, physics: boolean): void {
+    for (const t of this.$tweens.slice()) if (t.$physics === physics && t.$mayRun(this.paused) && !t.$step(delta)) { t.$valid = false; this.$tweens = this.$tweens.filter(x => x !== t); }
+  }
   $flushDeleted(): void { for (let i = 0; i < this.$deleted.length; i++) { const n = this.$deleted[i]!; if (!n.$freed) n.free(); } this.$deleted.length = 0; }
   /** One fixed step: _physics_process() of every node, then deferred calls, timers and queue_free(). */
   physics_step(delta = 1 / 60): void {
@@ -1293,6 +1469,7 @@ export class SceneTree extends GodotObject {
     this.$step(delta, true);
     flushDeferred();
     this.$tick(delta, true);
+    this.$tween(delta, true);
     this.$flushDeleted();
     flushDeferred();
     Input.$end(true);
@@ -1308,18 +1485,21 @@ export class SceneTree extends GodotObject {
     flushDeferred();
     this.$flushDeleted();
     this.$tick(delta, false);
+    this.$tween(delta, false);
     flushDeferred();
     Input.$end(false);
   }
+  /** One turn of the main loop: the input that came in, the fixed steps that are due, one drawn frame. */
+  frame(delta: number, steps = 1, fixed = 1 / 60): void { Input.$flush(e => this.input(e)); for (let i = 0; i < steps; i++) this.physics_step(fixed); this.process_step(delta); }
   /** Deliver an input event: _input() from the last node to the first, then _unhandled_input() unless one handled it. */
-  input(event: any): void {
+  input(event: InputEvent): void {
     this.$handled = false;
     for (const kind of ['$input', '$unhandled'] as const) for (const n of this.$nodes(false).slice().reverse()) {
       if (this.$handled) return;
       if (n.$tree === this && n[kind] && n.can_process()) { if (kind === '$input') n._input(event); else n._unhandled_input(event); }
     }
   }
-  private $handled = false;
+  $handled = false;
   set_input_as_handled(): void { this.$handled = true; }
   create_timer(seconds: number, process_always = true, process_in_physics = false, _ignore_time_scale = false): SceneTreeTimer {
     const t = new SceneTreeTimer(); t.time_left = seconds; t.$always = process_always; t.$physics = process_in_physics; this.$timers.push(t); return t;
@@ -1350,17 +1530,64 @@ export function load(path: string): any {
 }
 
 // ------------------------------------------------------------------------------------------------ input and time
-type Action = { strength: number; pressed: boolean; frame: [number, number]; up: [number, number]; deadzone: number };
+/** KEY_ESCAPE is KEY.ESCAPE here; the numbers are Godot's. */
+export const KEY = { NONE: 0, SPECIAL: 4194304, ESCAPE: 4194305, TAB: 4194306, BACKTAB: 4194307, BACKSPACE: 4194308, ENTER: 4194309, KP_ENTER: 4194310, INSERT: 4194311, DELETE: 4194312, PAUSE: 4194313, PRINT: 4194314, SYSREQ: 4194315, CLEAR: 4194316, HOME: 4194317, END: 4194318, LEFT: 4194319, UP: 4194320, RIGHT: 4194321, DOWN: 4194322, PAGEUP: 4194323, PAGEDOWN: 4194324, SHIFT: 4194325, CTRL: 4194326, META: 4194327, ALT: 4194328, CAPSLOCK: 4194329, NUMLOCK: 4194330, SCROLLLOCK: 4194331, F1: 4194332, F2: 4194333, F3: 4194334, F4: 4194335, F5: 4194336, F6: 4194337, F7: 4194338, F8: 4194339, F9: 4194340, F10: 4194341, F11: 4194342, F12: 4194343, F13: 4194344, F14: 4194345, F15: 4194346, F16: 4194347, F17: 4194348, F18: 4194349, F19: 4194350, F20: 4194351, F21: 4194352, F22: 4194353, F23: 4194354, F24: 4194355, F25: 4194356, F26: 4194357, F27: 4194358, F28: 4194359, F29: 4194360, F30: 4194361, F31: 4194362, F32: 4194363, F33: 4194364, F34: 4194365, F35: 4194366, KP_MULTIPLY: 4194433, KP_DIVIDE: 4194434, KP_SUBTRACT: 4194435, KP_PERIOD: 4194436, KP_ADD: 4194437, KP_0: 4194438, KP_1: 4194439, KP_2: 4194440, KP_3: 4194441, KP_4: 4194442, KP_5: 4194443, KP_6: 4194444, KP_7: 4194445, KP_8: 4194446, KP_9: 4194447, MENU: 4194370, HYPER: 4194371, HELP: 4194373, BACK: 4194376, FORWARD: 4194377, STOP: 4194378, REFRESH: 4194379, VOLUMEDOWN: 4194380, VOLUMEMUTE: 4194381, VOLUMEUP: 4194382, MEDIAPLAY: 4194388, MEDIASTOP: 4194389, MEDIAPREVIOUS: 4194390, MEDIANEXT: 4194391, MEDIARECORD: 4194392, HOMEPAGE: 4194393, FAVORITES: 4194394, SEARCH: 4194395, STANDBY: 4194396, OPENURL: 4194397, LAUNCHMAIL: 4194398, LAUNCHMEDIA: 4194399, LAUNCH0: 4194400, LAUNCH1: 4194401, LAUNCH2: 4194402, LAUNCH3: 4194403, LAUNCH4: 4194404, LAUNCH5: 4194405, LAUNCH6: 4194406, LAUNCH7: 4194407, LAUNCH8: 4194408, LAUNCH9: 4194409, LAUNCHA: 4194410, LAUNCHB: 4194411, LAUNCHC: 4194412, LAUNCHD: 4194413, LAUNCHE: 4194414, LAUNCHF: 4194415, GLOBE: 4194416, KEYBOARD: 4194417, JIS_EISU: 4194418, JIS_KANA: 4194419, SPACE: 32, EXCLAM: 33, QUOTEDBL: 34, NUMBERSIGN: 35, DOLLAR: 36, PERCENT: 37, AMPERSAND: 38, APOSTROPHE: 39, PARENLEFT: 40, PARENRIGHT: 41, ASTERISK: 42, PLUS: 43, COMMA: 44, MINUS: 45, PERIOD: 46, SLASH: 47, "0": 48, "1": 49, "2": 50, "3": 51, "4": 52, "5": 53, "6": 54, "7": 55, "8": 56, "9": 57, COLON: 58, SEMICOLON: 59, LESS: 60, EQUAL: 61, GREATER: 62, QUESTION: 63, AT: 64, A: 65, B: 66, C: 67, D: 68, E: 69, F: 70, G: 71, H: 72, I: 73, J: 74, K: 75, L: 76, M: 77, N: 78, O: 79, P: 80, Q: 81, R: 82, S: 83, T: 84, U: 85, V: 86, W: 87, X: 88, Y: 89, Z: 90, BRACKETLEFT: 91, BACKSLASH: 92, BRACKETRIGHT: 93, ASCIICIRCUM: 94, UNDERSCORE: 95, QUOTELEFT: 96, BRACELEFT: 123, BAR: 124, BRACERIGHT: 125, ASCIITILDE: 126, YEN: 165, SECTION: 167 } as const;
+export const MOUSE_BUTTON = { NONE: 0, LEFT: 1, RIGHT: 2, MIDDLE: 3, WHEEL_UP: 4, WHEEL_DOWN: 5, WHEEL_LEFT: 6, WHEEL_RIGHT: 7, XBUTTON1: 8, XBUTTON2: 9, MASK_LEFT: 1, MASK_RIGHT: 2, MASK_MIDDLE: 4, MASK_MB_XBUTTON1: 128, MASK_MB_XBUTTON2: 256 } as const;
+/** What happened, as _input() gets it. */
+export class InputEvent extends Resource {
+  device = 0;
+  is_pressed(): boolean { return false; }
+  is_released(): boolean { return !this.is_pressed(); }
+  is_echo(): boolean { return false; }
+  is_action(name: string, _exact = false): boolean { return Input.$matches(this, name); }
+  is_action_pressed(name: string, allow_echo = false, _exact = false): boolean { return this.is_action(name) && this.is_pressed() && (allow_echo || !this.is_echo()); }
+  is_action_released(name: string, _exact = false): boolean { return this.is_action(name) && !this.is_pressed(); }
+}
+export class InputEventWithModifiers extends InputEvent { alt_pressed = false; shift_pressed = false; ctrl_pressed = false; meta_pressed = false; }
+export class InputEventKey extends InputEventWithModifiers {
+  pressed = false; keycode = 0; physical_keycode = 0; unicode = 0; echo = false;
+  override is_pressed(): boolean { return this.pressed; }
+  override is_echo(): boolean { return this.echo; }
+}
+export class InputEventMouse extends InputEventWithModifiers { button_mask = 0; position = Vector2.ZERO; global_position = Vector2.ZERO; }
+export class InputEventMouseButton extends InputEventMouse {
+  factor = 1; button_index = 0; pressed = false; double_click = false; canceled = false;
+  override is_pressed(): boolean { return this.pressed; }
+}
+export class InputEventMouseMotion extends InputEventMouse { relative = Vector2.ZERO; screen_relative = Vector2.ZERO; velocity = Vector2.ZERO; }
+export class InputEventAction extends InputEvent { action = ''; pressed = false; strength = 1; override is_pressed(): boolean { return this.pressed; } }
+
+type Action = { strength: number; pressed: boolean; frame: [number, number]; up: [number, number]; deadzone: number; keys: readonly number[]; buttons: readonly number[] };
 class InputState {
   private actions = new Map<string, Action>(); private now: [number, number] = [0, 0]; private physics = false;
+  private keys = new Set<number>(); private physical = new Set<number>(); private buttons = new Set<number>(); private queue: InputEvent[] = [];
   mouse_mode = 0; readonly MOUSE_MODE_VISIBLE = 0; readonly MOUSE_MODE_HIDDEN = 1; readonly MOUSE_MODE_CAPTURED = 2;
   $begin(physics: boolean): void { this.physics = physics; }
   $end(physics: boolean): void { this.now[physics ? 1 : 0]++; }
-  /** Declare an action of the project's input map. */
-  add_action(name: string, deadzone = 0.2): void { if (!this.actions.has(name)) this.actions.set(name, { strength: 0, pressed: false, frame: [-1, -1], up: [-1, -1], deadzone }); }
+  /** Declare an action of the project's input map, with the Godot codes of its keys and mouse buttons. */
+  add_action(name: string, deadzone = 0.2, keys: readonly number[] = [], buttons: readonly number[] = []): void { if (!this.actions.has(name)) this.actions.set(name, { strength: 0, pressed: false, frame: [-1, -1], up: [-1, -1], deadzone, keys, buttons }); }
   has_action(name: string): boolean { return this.actions.has(name); }
   private get(name: string): Action { return this.actions.get(name) ?? fail(`The InputMap action "${name}" doesn't exist: call Input.add_action('${name}').`); }
   private stamp(): [number, number] { return [this.now[0], this.now[1]]; }
+  $matches(e: InputEvent, name: string): boolean {
+    const a = this.get(name);
+    return e instanceof InputEventKey ? a.keys.includes(e.physical_keycode || e.keycode) || a.keys.includes(e.keycode) : e instanceof InputEventMouseButton ? a.buttons.includes(e.button_index) : e instanceof InputEventAction && e.action === name;
+  }
+  /** Events wait here until the next frame starts, as in Godot. */
+  parse_input_event(e: InputEvent): void { this.queue.push(e); }
+  $flush(deliver: (e: InputEvent) => void): void {
+    for (const e of this.queue.splice(0)) {
+      const on = e.is_pressed(), set = <T>(s: Set<T>, v: T) => { if (on) s.add(v); else s.delete(v); };
+      if (e instanceof InputEventKey) { if (e.keycode) set(this.keys, e.keycode); if (e.physical_keycode) set(this.physical, e.physical_keycode); }
+      if (e instanceof InputEventMouseButton) set(this.buttons, e.button_index);
+      if (!e.is_echo()) for (const name of this.actions.keys()) if (this.$matches(e, name)) { if (on) this.action_press(name, e instanceof InputEventAction ? e.strength : 1); else this.action_release(name); }
+      deliver(e);
+    }
+  }
+  is_key_pressed(k: number): boolean { return this.keys.has(k); }
+  is_physical_key_pressed(k: number): boolean { return this.physical.has(k); }
+  is_mouse_button_pressed(b: number): boolean { return this.buttons.has(b); }
+  is_anything_pressed(): boolean { return this.keys.size + this.buttons.size > 0 || [...this.actions.values()].some(a => a.pressed); }
   action_press(name: string, strength = 1): void { const a = this.get(name); if (!a.pressed) a.frame = this.stamp(); a.pressed = true; a.strength = strength; }
   action_release(name: string): void { const a = this.get(name); if (a.pressed) a.up = this.stamp(); a.pressed = false; a.strength = 0; }
   is_action_pressed(name: string): boolean { return this.get(name).pressed; }
