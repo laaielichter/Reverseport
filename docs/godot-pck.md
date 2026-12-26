@@ -157,7 +157,7 @@ from the directory metadata retention budget and format validity.
 The sections above describe the deep-analysis engine's `inspect-artifact`, which keeps Evidence and decodes nothing.
 ReversePort's own tools go further, without Godot installed:
 
-1. `re_archive` lists and extracts the pack (pack formats 1 to 4, Godot 3 to 4.7; also when it sits inside the
+1. `re_archive` lists and extracts the pack (pack formats 1 to 4, Godot 3 to 4.8; also when it sits inside the
    exported `.exe`), MD5-checked. Removal markers and delta patches (format 4) are listed but not extracted as files,
    and a sparse bundle is listed with its files left next to the pack.
 2. `re_decode` on the extracted folder turns what the export stores back into files you can edit.

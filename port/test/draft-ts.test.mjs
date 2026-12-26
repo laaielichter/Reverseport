@@ -33,6 +33,12 @@ test('parser: precedence and associativity are those of GDScript', () => {
   ]) assert.equal(show(parseExpression(text)), tree, text);
 });
 
+test('parser: a node path may have spaces around its slashes, as in scripts decoded from an export', () => {
+  assert.deepEqual([parseExpression('$Arm / Hook').path, parseExpression('$Arm/Hook').path, parseExpression('$%Hud / Score').path], ['Arm/Hook', 'Arm/Hook', '%Hud/Score']);
+  assert.equal(show(parseExpression('a / b')), '(a / b)');
+  assert.equal(parseExpression('$Arm.size / 2').op, '/');
+});
+
 test('parser: lambdas over several lines, accessors, match arms and semicolons', () => {
   const { body: tree, errors } = parseGdscript(`
 @export

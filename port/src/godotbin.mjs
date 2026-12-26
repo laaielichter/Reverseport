@@ -132,15 +132,19 @@ const NO_SPACE_BEFORE = new Set([')', ']', '}', ',', '.', ':', ';']);
 const NO_SPACE_AFTER = new Set(['(', '[', '.', '$', '~', '@', '{']);
 const KEYWORD_RE = /^[a-z_]+$/;
 
-function joinTokens(parts) {
+export function joinTokens(parts) {
   // parts: [{text, kind}] with kind in word|punct|open|close|op|newline|dollar
   let out = '';
   let prev = null;
+  // Inside $Arm/Hook the slashes and percent signs belong to the path: 'name' after a name, 'slash' after "$" or "/".
+  let node = null;
   for (const t of parts) {
-    if (t.kind === 'newline') { out = out.replace(/[ \t]+$/, '') + t.text; prev = t; continue; }
+    if (t.kind === 'newline') { out = out.replace(/[ \t]+$/, '') + t.text; prev = t; node = null; continue; }
     const prevText = prev?.text ?? '';
+    const inPath = (node === 'name' && t.text === '/') || (node === 'slash' && (t.text === '%' || t.kind === 'word' || /^["\w]/.test(t.text)));
+    node = t.text === '$' ? 'slash' : !inPath ? null : t.text === '/' || t.text === '%' ? 'slash' : 'name';
     let space = true;
-    if (!prev || prev.kind === 'newline') space = false;
+    if (!prev || prev.kind === 'newline' || inPath) space = false;
     else if (NO_SPACE_BEFORE.has(t.text) && t.kind !== 'word') space = false;
     else if (NO_SPACE_AFTER.has(prevText)) space = false;
     else if (prevText === '-' && (prev.unary)) space = false;
