@@ -508,13 +508,16 @@ function bfsNeighbors(start, adj, maxDepth) {
 }
 
 export async function graphTool({ path: dir, limit, format = 'json', closure, focus, depth = 2 } = {}) {
+  const hasClosure = Array.isArray(closure) ? closure.length > 0 : closure !== undefined && closure !== null && closure !== '';
+  const hasFocus = focus !== undefined && focus !== null && focus !== '';
+  if (hasClosure && hasFocus) throw new RPError('INVALID_ARGUMENT', 'Use either closure or focus, not both.');
   const g = await buildGraph(dir);
-  if (closure !== undefined && closure !== null && closure !== '') {
+  if (hasClosure) {
     const c = closureOf(g, closure);
     return { root: g.root, truncated: g.truncated, fileCount: g.nodes.size, edgeCount: g.edges.length, closure: c,
       next: `Whole graph: re_graph ${JSON.stringify({ path: g.root })}. The files of one area: re_symbols ${JSON.stringify({ path: g.root, match: '<name>' })}.` };
   }
-  if (focus !== undefined && focus !== null && focus !== '') {
+  if (hasFocus) {
     const file = await resolveFocus(g, focus);
     const parsedDepth = Number(depth ?? 2);
     const maxDepth = Number.isFinite(parsedDepth) ? Math.max(1, Math.min(10, Math.trunc(parsedDepth))) : 2;
