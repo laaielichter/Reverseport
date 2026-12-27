@@ -508,8 +508,9 @@ function bfsNeighbors(start, adj, maxDepth) {
 }
 
 export async function graphTool({ path: dir, limit, format = 'json', closure, focus, depth = 2 } = {}) {
-  const hasClosure = Array.isArray(closure) ? closure.length > 0 : closure !== undefined && closure !== null && closure !== '';
-  const hasFocus = focus !== undefined && focus !== null && focus !== '';
+  const hasText = v => (typeof v === 'string' ? v.trim() !== '' : v !== undefined && v !== null && v !== '');
+  const hasClosure = Array.isArray(closure) ? closure.some(hasText) : hasText(closure);
+  const hasFocus = hasText(focus);
   if (hasClosure && hasFocus) throw new RPError('INVALID_ARGUMENT', 'Use either closure or focus, not both.');
   const g = await buildGraph(dir);
   if (hasClosure) {

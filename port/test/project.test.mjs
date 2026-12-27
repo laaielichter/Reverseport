@@ -124,8 +124,12 @@ test('graph focus: dependsOn, usedBy, depth, cycle, portFirst, mermaid and path 
       err => err.code === 'INVALID_ARGUMENT' && /closure.*focus/i.test(err.message),
     );
   }
-  const emptyClosure = await graphTool({ path: mini, closure: [], focus: 'actors/player.gd', depth: 1 });
-  assert.equal(emptyClosure.focus.file, 'actors/player.gd');
+  for (const empty of [[], [''], ['  '], '  ']) {
+    const res = await graphTool({ path: mini, closure: empty, focus: 'actors/player.gd', depth: 1 });
+    assert.equal(res.focus.file, 'actors/player.gd');
+  }
+  const blankFocus = await graphTool({ path: mini, closure: 'actors/player.gd', focus: '  ' });
+  assert.ok(blankFocus.closure);
 });
 
 test('graph: Unity GUIDs and C# type references', async () => {
