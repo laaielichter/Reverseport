@@ -12,7 +12,9 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const dir = await tempDir();
 process.env.REVERSEPORT_HOME = path.join(dir, 'home');
 const { callTool } = await import('../src/tools.mjs');
-const { draftTypescript, VALUES, STRING_METHODS, ARRAY_METHODS, DICT_METHODS, ENGINE, SINGLETONS, GLOBALS } = await import('../src/draft-ts.mjs');
+const { draftTypescript, VALUES, STRING_METHODS, ARRAY_METHODS, DICT_METHODS, ENGINE, SINGLETONS, GLOBALS, isKeyConstant } = await import('../src/draft-ts.mjs');
+const { snapshot, resolveVersion } = await import('../src/apicheck.mjs');
+const apiConstants = () => snapshot(resolveVersion('4')).global_enums;
 const { parseExpression, parseGdscript } = await import('../src/gdparse.mjs');
 const { projectSetup, keyCodes } = await import('../src/three-registry.mjs');
 const { PROJECT, RUNTIME, portProject, runCases, compareValue } = await import('./parity.mjs');
@@ -92,11 +94,12 @@ test('ported scripts compute what Godot 4.8 computed', () => {
   assert.match(run.godot, /^4\.8/);
   for (const r of run.results) assert.deepEqual(r.different, [], `${r.name}: ${r.different.slice(0, 3).join(' | ')}`);
   const total = run.results.reduce((s, r) => s + r.checks, 0), exact = run.results.reduce((s, r) => s + r.same, 0);
-  assert.ok(total >= 1040, `${total} checks`);
+  assert.ok(total >= 1160, `${total} checks`);
   // Everything is bit for bit the same, except where sin() and cos() round their last bit differently.
   assert.ok(exact / total > 0.9, `${exact} of ${total} exact`);
-  assert.ok(Math.max(...run.results.map(r => r.worst)) < 1e-6);
-  for (const name of ['ints', 'floats', 'text', 'collections', 'random', 'language', 'world', 'frames', 'generated']) assert.equal(run.results.find(r => r.name === name).near, 0, name);
+  // The steep curves of a tween add up more of that: Godot works them out in 32 bits, step by step.
+  for (const r of run.results) assert.ok(r.worst < (r.name === 'tweens' ? 1e-5 : 1e-6), `${r.name}: ${r.worst}`);
+  for (const name of ['ints', 'floats', 'text', 'collections', 'random', 'language', 'world', 'frames', 'generated', 'input_events']) assert.equal(run.results.find(r => r.name === name).near, 0, name);
 });
 
 test('the comparison notices a wrong port: each of these faults is found', async () => {
@@ -116,6 +119,12 @@ test('the comparison notices a wrong port: each of these faults is found', async
     'rotation order is XYZ': ['return y.mul(x).mul(z) as Basis;', 'return x.mul(y).mul(z) as Basis;'],
     'floats print without .0': ['return `${BigInt(x)}.0`;', 'return `${BigInt(x)}`;'],
     'just pressed lasts two frames': ['return a.pressed && a.frame[i] === this.now[i];', 'return a.pressed && this.now[i]! - a.frame[i]! < 2;'],
+    'a tween starts a step with the time of the last one unused': ['left = used;', 'left = busy ? used : 0;'],
+    'in and out are swapped': ['e[kind as 0 | 1 | 2](t, d)', 'e[([1, 0, 2] as const)[kind as 0 | 1 | 2]](t, d)'],
+    'relative tweens are absolute': ['this.final = this.relative ? add(this.initial, this.goal) : this.goal;', 'this.final = this.goal;'],
+    'events reach the first node first': ["this.$nodes(false).slice().reverse()", 'this.$nodes(false).slice()'],
+    'a held key counts as pressed again': ['this.is_pressed() && (allow_echo || !this.is_echo())', 'this.is_pressed()'],
+    'events arrive at once': ['parse_input_event(e: InputEvent): void { this.queue.push(e); }', 'parse_input_event(e: InputEvent): void { this.queue.push(e); this.$flush(x => current!.input(x)); }'],
     'arrays compare by identity': ["equals(o: any): boolean { return o instanceof GDArray && o.items.length === this.items.length && this.items.every((v, i) => eq(v, o.items[i])); }", 'equals(o: any): boolean { return o === this; }'],
   };
   const source = await fs.readFile(RUNTIME, 'utf8'), missed = [];
@@ -205,6 +214,28 @@ test('a scene ported through a plan moves in three.js as it moved in Godot', asy
     });
   }
   assert.ok(compared > 200, `${compared} transforms`);
+  // The browser's keys and buttons arrive as Godot events in the next frame, and nothing stays pressed without focus.
+  const handlers = {}, page = { addEventListener: (n, f) => { handlers[n] = f; }, removeEventListener: n => { delete handlers[n]; }, document: { querySelector: () => null } };
+  const stop = bridge.listen(page), seen = [], ear = new rt.Node();
+  ear._input = e => seen.push(e);
+  ear.$input = true;
+  bridge.tree.root.add_child(ear);
+  handlers.keydown({ code: 'Space', key: ' ', repeat: false });
+  handlers.keydown({ code: 'KeyQ', key: 'a', repeat: false, shiftKey: true });
+  handlers.mousedown({ button: 0, buttons: 1, clientX: 5, clientY: 6, detail: 1 });
+  handlers.mousemove({ buttons: 1, clientX: 7, clientY: 8, movementX: 2, movementY: 2 });
+  assert.equal(rt.Input.is_action_pressed('jump'), false, 'not before the frame');
+  bridge.advance(1 / 60);
+  assert.ok(rt.Input.is_action_pressed('jump') && rt.Input.is_action_pressed('fire'));
+  assert.deepEqual(seen.map(e => e.constructor.name), ['InputEventKey', 'InputEventKey', 'InputEventMouseButton', 'InputEventMouseMotion']);
+  assert.deepEqual([seen[1].keycode, seen[1].physical_keycode, seen[1].shift_pressed], [65, 81, true], 'keycode is the letter, physical_keycode the place');
+  assert.ok(seen[2].position.equals(new rt.Vector2(5, 6)) && seen[3].relative.equals(new rt.Vector2(2, 2)));
+  handlers.blur();
+  bridge.advance(1 / 60);
+  assert.ok(!rt.Input.is_action_pressed('jump') && !rt.Input.is_action_pressed('fire') && !rt.Input.is_key_pressed(65));
+  stop();
+  assert.deepEqual(handlers, {});
+
   // A freed crate also leaves the picture.
   const crates = () => { let n = 0; const count = o => { if (o.userData.script === 'res://yard/crate.gd') n++; o.children.forEach(count); }; count(bridge.scene); return n; };
   assert.equal(crates(), bridge.tree.get_nodes_in_group('crates').size());
@@ -224,8 +255,8 @@ test('the registry is generated, and a hand-written file of that name is left al
 
 test('project settings: keys become KeyboardEvent codes, other events are counted', () => {
   const key = (physical, code = 0) => `Object(InputEventKey,"resource_name":"","device":-1,"keycode":${code},"physical_keycode":${physical},"script":null)`;
-  const { actions, autoloads, otherEvents } = projectSetup(`config_version=5\n[autoload]\nA="*res://a.gd"\nB="res://b.tscn"\n[input]\ngo={\n"deadzone": 0.35,\n"events": [${key(87)}, ${key(4194320)}\n, Object(InputEventMouseButton,"device":-1,"position":Vector2(0, 0),"button_index":1,"script":null)]\n}\nrun={\n"deadzone": 0.2,\n"events": [${key(0, 4194325)}]\n}\n`);
-  assert.deepEqual(actions.go, { deadzone: 0.35, keys: ['KeyW', 'ArrowUp'] });
+  const { actions, autoloads, otherEvents } = projectSetup(`config_version=5\n[autoload]\nA="*res://a.gd"\nB="res://b.tscn"\n[input]\ngo={\n"deadzone": 0.35,\n"events": [${key(87)}, ${key(4194320)}\n, Object(InputEventMouseButton,"device":-1,"position":Vector2(0, 0),"button_index":1,"script":null), Object(InputEventJoypadButton,"device":-1,"button_index":0,"script":null)]\n}\nrun={\n"deadzone": 0.2,\n"events": [${key(0, 4194325)}]\n}\n`);
+  assert.deepEqual(actions.go, { deadzone: 0.35, keys: ['KeyW', 'ArrowUp'], buttons: [1] });
   assert.deepEqual(actions.run.keys, ['ShiftLeft', 'ShiftRight']);
   assert.deepEqual(actions.ui_cancel.keys, ['Escape']);
   assert.deepEqual(autoloads, [{ name: 'A', path: 'res://a.gd' }, { name: 'B', path: 'res://b.tscn' }]);
@@ -243,6 +274,7 @@ test('the translator only promises what the runtime has', () => {
   for (const n of ARRAY_METHODS.keys()) need(new gd.GDArray(), n, 'Array');
   for (const n of DICT_METHODS.keys()) need(new gd.GDDictionary(), n, 'Dictionary');
   for (const n of GLOBALS.keys()) need(gd, n, 'gd');
+  for (const n of apiConstants().filter(isKeyConstant)) { const [, group, name] = /^(KEY|MOUSE_BUTTON)_(\w+)$/.exec(n); need(gd[group], name, group); }
   for (const [t, s] of Object.entries(SINGLETONS)) for (const n of [...s.props.keys(), ...s.methods.keys(), ...s.consts.keys()]) need(gd[t], n, t);
   for (const [t, c] of Object.entries(ENGINE)) {
     const cls = gd[c.ts ?? t];
@@ -286,9 +318,9 @@ func _physics_process(delta):
 	move_and_slide()
 	label.text = "x"
 	OS.alert("no")
-	var t = create_tween()
+	var t = get_multiplayer_authority()
 `);
-  for (const api of ['CharacterBody3D.get_gravity()', 'CharacterBody3D.move_and_slide()', 'Label.text', 'OS', 'CharacterBody3D.create_tween()']) assert.ok(notes(r).includes(`Godot API ${api} is not in the runtime`), `${api}\n${notes(r)}`);
+  for (const api of ['CharacterBody3D.get_gravity()', 'CharacterBody3D.move_and_slide()', 'Label.text', 'OS', 'CharacterBody3D.get_multiplayer_authority()']) assert.ok(notes(r).includes(`Godot API ${api} is not in the runtime`), `${api}\n${notes(r)}`);
   assert.equal(r.content.match(/\/\/ PORT:/g).length, 5);
   assert.throws(() => gd.missing('OS'), /OS is not in the ported runtime/);
   assert.throws(() => gd.getField(new gd.Node(), 'fov'), /does not have it/);
@@ -303,6 +335,35 @@ test('names: set_x() and get_x() are the property, JavaScript words are renamed,
   assert.match(r.content, /const new_ = this\.position;/);
   assert.match(r.content, /const default_ = this\.visible;/);
   assert.equal(r.markers.length, 0, notes(r));
+});
+
+test('after "is" a value has that type, and a tween of an int says so', () => {
+  const r = draft(`
+extends Node3D
+var hp := 10
+var energy := 1.5
+func _input(event):
+	if event is InputEventMouseMotion and event.relative.x > 2.0:
+		rotation.y -= event.relative.x / 2
+	elif event is InputEventKey:
+		if event.pressed and event.keycode == KEY_ESCAPE or event.keycode == KEY_1:
+			hp = event.keycode / 2
+	print(event.relative)
+func hurt():
+	var tween := create_tween().set_trans(Tween.TRANS_BACK)
+	tween.tween_property(self, "hp", 0, 0.5)
+	tween.tween_property(self, "energy", 0, 0.5)
+`);
+  assert.match(r.content, /event instanceof InputEventMouseMotion && event\.relative\.x > 2\.0/);
+  assert.match(r.content, /event\.pressed && event\.keycode === gd\.KEY\.ESCAPE \|\| event\.keycode === gd\.KEY\["1"\]/);
+  assert.match(r.content, /this\.hp = gd\.idiv\(event\.keycode, 2\);/);
+  assert.match(r.content, /set_trans\(Tween\.TRANS_BACK\)/);
+  assert.match(r.content, /"hp", 0, 0\.5, true\)/);
+  assert.match(r.content, /"energy", 0, 0\.5\)/);
+  assert.match(r.content, /gd\.print\(gd\.getField\(event, "relative"\)\);/, 'outside the check it is any event');
+  assert.equal(r.markers.length, 0, notes(r));
+  const again = draft('extends Node\nvar half\nfunc f(n):\n\tif n is Node3D:\n\t\tn = 5\n\t\thalf = n / 2\n').content;
+  assert.match(again, /this\.half = gd\.div\(n, 2\);/, 'a name that is filled again no longer has the checked type');
 });
 
 test('comments keep their place and long blocks keep their shape', () => {

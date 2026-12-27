@@ -119,8 +119,8 @@ Unity → Unreal, or any language.
    the source, resolve each `PORT:` line, then `port_write` the finished file.
    A draft is unbuilt code: never report it as done or as compiling.
    For three.js, scripts and scenes run through `src/engine/godot-three.ts`
-   (`GodotBridge`); never edit the generated `src/scripts.ts`. Physics, UI,
-   tweens and audio are not in that runtime: build them where `PORT:` says so.
+   (`GodotBridge`); never edit the generated `src/scripts.ts`. Physics, UI
+   and audio are not in that runtime: build them where `PORT:` says so.
    Shaders: `port_shader {file, to}` gives a marked first draft (uniforms,
    intrinsics, built-ins); resolve its leftovers and `PORT:` markers, then
    `port_write` it as the unit's file.

@@ -48,13 +48,32 @@ export const ENGINE = {
   PackedScene: { base: 'Resource', methods: 'instantiate' },
   RandomNumberGenerator: { base: 'RefCounted', props: 'seed:int state:int', methods: 'randomize:void randi:int randf:float randf_range:float randi_range:int randfn:float' },
   SceneTreeTimer: { base: 'RefCounted', props: 'time_left:float', signals: 'timeout' },
+  Tweener: { base: 'RefCounted', signals: 'finished' },
+  PropertyTweener: { base: 'Tweener', methods: 'from:PropertyTweener from_current:PropertyTweener as_relative:PropertyTweener set_trans:PropertyTweener set_ease:PropertyTweener set_delay:PropertyTweener' },
+  IntervalTweener: { base: 'Tweener' },
+  CallbackTweener: { base: 'Tweener', methods: 'set_delay:CallbackTweener' },
+  MethodTweener: { base: 'Tweener', methods: 'set_trans:MethodTweener set_ease:MethodTweener set_delay:MethodTweener' },
+  Tween: {
+    base: 'RefCounted', signals: 'finished step_finished loop_finished',
+    methods: `tween_property:PropertyTweener tween_interval:IntervalTweener tween_callback:CallbackTweener tween_method:MethodTweener set_parallel:Tween parallel:Tween chain:Tween set_trans:Tween set_ease:Tween set_loops:Tween get_loops_left:int set_speed_scale:Tween set_process_mode:Tween set_pause_mode:Tween
+      bind_node:Tween stop:void pause:void play:void kill:void is_running:bool is_valid:bool get_total_elapsed_time:float custom_step:bool`,
+    consts: ['TWEEN_PROCESS_PHYSICS TWEEN_PROCESS_IDLE TWEEN_PAUSE_BOUND TWEEN_PAUSE_STOP TWEEN_PAUSE_PROCESS EASE_IN EASE_OUT EASE_IN_OUT EASE_OUT_IN', ...['LINEAR', 'SINE', 'QUINT', 'QUART', 'QUAD', 'EXPO', 'ELASTIC', 'CUBIC', 'CIRC', 'BOUNCE', 'BACK', 'SPRING'].map(x => `TRANS_${x}`)].join(' ').replace(/\w+/g, '$&:int'),
+  },
+  InputEvent: { base: 'Resource', props: 'device:int', methods: 'is_pressed:bool is_released:bool is_echo:bool is_action:bool is_action_pressed:bool is_action_released:bool' },
+  InputEventWithModifiers: { base: 'InputEvent', props: 'alt_pressed:bool shift_pressed:bool ctrl_pressed:bool meta_pressed:bool' },
+  InputEventKey: { base: 'InputEventWithModifiers', props: 'pressed:bool keycode:int physical_keycode:int unicode:int echo:bool' },
+  InputEventMouse: { base: 'InputEventWithModifiers', props: 'button_mask:int position:Vector2 global_position:Vector2' },
+  InputEventMouseButton: { base: 'InputEventMouse', props: 'factor:float button_index:int pressed:bool double_click:bool canceled:bool' },
+  InputEventMouseMotion: { base: 'InputEventMouse', props: 'relative:Vector2 screen_relative:Vector2 velocity:Vector2' },
+  InputEventAction: { base: 'InputEvent', props: 'action:String pressed:bool strength:float' },
   Node: {
     base: 'Object', props: 'name:String owner:Node scene_file_path:String unique_name_in_owner:bool process_mode:int process_priority:int process_physics_priority:int', signals: 'ready renamed tree_entered tree_exiting tree_exited child_entered_tree child_exiting_tree child_order_changed',
-    methods: `add_child:void add_sibling:void remove_child:void reparent:void move_child:void request_ready:void is_node_ready:bool get_parent get_children:Array get_child_count:int get_child get_index:int is_ancestor_of:bool get_node get_node_or_null has_node:bool find_child get_path:String is_inside_tree:bool get_tree:SceneTree get_viewport:Node
+    methods: `add_child:void add_sibling:void remove_child:void reparent:void move_child:void request_ready:void is_node_ready:bool get_parent get_children:Array get_child_count:int get_child get_index:int is_ancestor_of:bool get_node get_node_or_null has_node:bool find_child get_path:String is_inside_tree:bool get_tree:SceneTree get_viewport:Viewport create_tween:Tween
       add_to_group:void remove_from_group:void is_in_group:bool get_groups:Array set_process:void set_physics_process:void set_process_input:void set_process_unhandled_input:void is_processing:bool is_physics_processing:bool can_process:bool get_process_delta_time:float get_physics_process_delta_time:float queue_free:void`,
     consts: 'PROCESS_MODE_INHERIT:int PROCESS_MODE_PAUSABLE:int PROCESS_MODE_WHEN_PAUSED:int PROCESS_MODE_ALWAYS:int PROCESS_MODE_DISABLED:int',
   },
-  SceneTree: { base: 'Object', props: 'root:Node current_scene:Node paused:bool', signals: 'process_frame physics_frame node_added', methods: 'create_timer:SceneTreeTimer get_nodes_in_group:Array get_first_node_in_group get_node_count_in_group:int has_group:bool call_group:void set_group:void queue_delete:void get_frame:int quit:void' },
+  SceneTree: { base: 'Object', props: 'root:Node current_scene:Node paused:bool', signals: 'process_frame physics_frame node_added', methods: 'create_timer:SceneTreeTimer create_tween:Tween get_nodes_in_group:Array get_first_node_in_group get_node_count_in_group:int has_group:bool call_group:void set_group:void queue_delete:void get_frame:int quit:void' },
+  Viewport: { base: 'Node', methods: 'set_input_as_handled:void is_input_handled:bool' },
   Timer: { base: 'Node', props: 'wait_time:float one_shot:bool autostart:bool paused:bool process_callback:int time_left:float', signals: 'timeout', methods: 'start:void stop:void is_stopped:bool', consts: 'TIMER_PROCESS_PHYSICS:int TIMER_PROCESS_IDLE:int' },
   Node3D: {
     base: 'Node', signals: 'visibility_changed',
@@ -67,7 +86,7 @@ export const ENGINE = {
 };
 for (const c of Object.values(ENGINE)) for (const k of ['props', 'methods', 'signals', 'consts']) c[k] = sig(c[k] ?? '');
 export const SINGLETONS = {
-  Input: { props: sig('mouse_mode:int'), methods: sig('is_action_pressed:bool is_action_just_pressed:bool is_action_just_released:bool get_action_strength:float get_action_raw_strength:float get_axis:float get_vector:Vector2 action_press:void action_release:void'), consts: sig('MOUSE_MODE_VISIBLE:int MOUSE_MODE_HIDDEN:int MOUSE_MODE_CAPTURED:int') },
+  Input: { props: sig('mouse_mode:int'), methods: sig('is_action_pressed:bool is_action_just_pressed:bool is_action_just_released:bool get_action_strength:float get_action_raw_strength:float get_axis:float get_vector:Vector2 action_press:void action_release:void parse_input_event:void is_key_pressed:bool is_physical_key_pressed:bool is_mouse_button_pressed:bool is_anything_pressed:bool'), consts: sig('MOUSE_MODE_VISIBLE:int MOUSE_MODE_HIDDEN:int MOUSE_MODE_CAPTURED:int') },
   Time: { props: sig(''), methods: sig('get_ticks_msec:int get_ticks_usec:int get_unix_time_from_system:float'), consts: sig('') },
   Engine: { props: sig('physics_ticks_per_second:int time_scale:float'), methods: sig('is_editor_hint:bool get_physics_ticks_per_second:int get_process_frames:int'), consts: sig('') },
 };
@@ -79,6 +98,8 @@ export const GLOBALS = sig(`abs:same sign:same floor:same ceil:same round:same m
 /** Typed twins: absf(x) is abs(x) on a float. */
 const TWINS = { absf: 'abs', absi: 'abs', signf: 'sign', signi: 'sign', floorf: 'floor', ceilf: 'ceil', roundf: 'round', minf: 'min', mini: 'min', maxf: 'max', maxi: 'max', clampf: 'clamp', clampi: 'clamp', lerpf: 'lerp', snappedf: 'snapped', printerr: 'push_error', print_debug: 'print', print_rich: 'print' };
 const CONSTANTS = { PI: 'float', TAU: 'float' };
+/** KEY_ and MOUSE_BUTTON_ constants that the runtime has: all but the modifier masks. */
+export const isKeyConstant = n => /^(KEY|MOUSE_BUTTON)_\w+$/.test(n) && !/^KEY_(MASK_|CODE_MASK|MODIFIER_MASK|LOCATION_|UNKNOWN$)/.test(n);
 const NATIVE = new Set(['sin', 'cos', 'tan', 'atan', 'atan2', 'exp', 'log', 'sqrt', 'pow', 'sinh', 'cosh', 'tanh', 'abs', 'floor', 'ceil', 'min', 'max']);
 
 const PACKED = { PackedFloat32Array: ['float', 'f32'], PackedFloat64Array: ['float', 'float'], PackedInt32Array: ['int', 'i32'], PackedInt64Array: ['int', 'int'], PackedByteArray: ['int', 'u8'], PackedStringArray: ['String', 'String'], PackedVector2Array: ['Vector2', 'Vector2'], PackedVector3Array: ['Vector3', 'Vector3'], PackedColorArray: ['Color', 'Color'] };
@@ -396,6 +417,8 @@ class Gen {
     const eng = this.engineMember(this.engineOf(this.cls), n);
     if (eng) return this.engineAccess(r('this', null), this.engineOf(this.cls), n, eng);
     if (n in CONSTANTS) return r(`gd.${n}`, CONSTANTS[n]);
+    const code = isKeyConstant(n) && this.api.globalEnums.has(n) && /^(KEY|MOUSE_BUTTON)_(\w+)$/.exec(n);
+    if (code) return r(`gd.${code[1]}${/^\d/.test(code[2]) ? `[${q(code[2])}]` : `.${code[2]}`}`, 'int', P.atom, { b: 31 });
     if (n === 'OK' || n === 'FAILED') return r(n === 'OK' ? '0' : '1', 'int');
     if (this.facts.autoloads.has(n)) { const c = this.scriptAt(`res://${this.facts.autoloads.get(n)}`); return r(`gd.autoload${c ? `<${this.classTs(c)}>` : ''}(${q(n)})`, c ? this.typeOf(c) : null, P.atom, { info: c }); }
     const c = this.findClass(n);
@@ -503,7 +526,7 @@ class Gen {
   }
   binary(e) {
     const { op } = e;
-    if (op === 'and' || op === 'or') { const p = op === 'and' ? P.and : P.or; return r(`${w(this.cond(e.a), p)} ${op === 'and' ? '&&' : '||'} ${w(this.cond(e.b), p + 1)}`, 'bool', p); }
+    if (op === 'and' || op === 'or') { const p = op === 'and' ? P.and : P.or; const a = this.cond(e.a), right = () => this.cond(e.b), b = op === 'and' ? this.knowing(e.a, right) : right(); return r(`${w(a, p)} ${op === 'and' ? '&&' : '||'} ${w(b, p + 1)}`, 'bool', p); }
     if (op === '%' && e.a.k === 'str') return this.format(e);
     return this.op(op, this.x(e.a), this.x(e.b), e);
   }
@@ -599,6 +622,19 @@ class Gen {
     this.fn.awaits = true;
     const v = this.x(e.e);
     return r(`(yield* gd.wait(${v.c}))`, e.e.k === 'call' && v.t !== 'void' ? v.t : null);
+  }
+  /** What a condition says about types: after "event is InputEventKey" the event is one. */
+  proven(e, out = []) {
+    if (e.k === 'paren') return this.proven(e.e, out);
+    if (e.k === 'bin' && e.op === 'and') { this.proven(e.a, out); return this.proven(e.b, out); }
+    if (e.k === 'is' && !e.negate && e.e.k === 'name' && this.lookup(e.e.v) && this.isObject(this.resolveType(e.type))) out.push([e.e.v, this.resolveType(e.type)]);
+    return out;
+  }
+  knowing(e, fn, body = []) {
+    let facts = this.proven(e);
+    // A name that the block fills again can hold something else from there on.
+    if (facts.length) walkTree(body, n => { if (n.k === 'assign' && n.target.k === 'name') facts = facts.filter(([name]) => name !== n.target.v); });
+    return facts.length ? this.scoped(() => { for (const [name, t] of facts) this.scope.vars.set(name, { ...this.lookup(name), t, info: undefined }); return fn(); }) : fn();
   }
   lambda(e) {
     const outer = this.fn, info = this.survey(e.body), free = [];
@@ -725,6 +761,11 @@ class Gen {
     let t = eng.t, generic = '';
     if ((n === 'get_node' || n === 'get_node_or_null') && args[0]?.k === 'str' && base.c === 'this') { t = this.nodeType(args[0].v) ?? norm(want); generic = this.typeArg(t); }
     if (n === 'instantiate') t = null;
+    // Godot stores what a tween writes in the declared type: an int property only takes whole numbers.
+    if (n === 'tween_property' && args[1]?.k === 'str' && args.length === 4) {
+      const name = args[1].v, what = this.dry(() => this.x({ k: 'attr', e: args[0], name }).t);
+      if (what === 'int') return r(`${w(base, P.atom)}.${n}(${this.list(args)}, true)`, t);
+    }
     // Names given as text ("hit", "queue_free") stay text: the runtime finds the member by name.
     return r(`${w(base, P.atom)}.${n}${generic}(${this.list(args)})`, t);
   }
@@ -884,7 +925,7 @@ class Gen {
         n.arms.forEach((a, i) => {
           const c = this.cond(a.c);
           if (i) { this.out.at(-1).code = `} else if (${c.c}) {`; } else this.push(`if (${c.c}) {`);
-          this.block(a.body);
+          this.knowing(a.c, () => this.block(a.body), a.body);
           this.push('}');
         });
         if (n.otherwise) { this.out.at(-1).code = '} else {'; this.block(n.otherwise); this.push('}'); }
@@ -1059,7 +1100,7 @@ class Gen {
       this.scoped(() => {
         for (const p of n.params) {
           if (p.rest) this.mark('rest parameters: read as a plain list');
-          this.declare(p.name, this.resolveType(p.type) ?? (p.infer ? this.dry(() => this.x(p.init).t) : ['_process', '_physics_process'].includes(n.name) && !p.type ? 'float' : null));
+          this.declare(p.name, this.resolveType(p.type) ?? (p.infer ? this.dry(() => this.x(p.init).t) : ['_process', '_physics_process'].includes(n.name) && !p.type ? 'float' : ['_input', '_unhandled_input'].includes(n.name) && !p.type ? 'InputEvent' : null));
         }
         const params = n.params.map(p => this.param(p)).join(', ');
         const wait = this.hasAwait(n.body), before = [];

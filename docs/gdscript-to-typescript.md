@@ -28,7 +28,7 @@ The plan writes these files next to your ported code:
 
 | File                        | What it does                                                                                            |
 | --------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `src/engine/godot.ts`       | Godot's values, nodes, signals, timers, input, random numbers and frame order                           |
+| `src/engine/godot.ts`       | Godot's values, nodes, signals, timers, tweens, input, random numbers and frame order                   |
 | `src/engine/godot-three.ts` | `GodotBridge`: makes the nodes for the converted scenes, runs the frames, moves the three.js objects    |
 | `src/scripts.ts`            | Generated: which script, scene, autoload and key belongs to which name. Written again after every draft |
 
@@ -69,17 +69,19 @@ for bit. `npm run test:port` translates the same scripts, runs them in Node.js a
 | Vectors and transforms                                                                  |     26 |            23 |               3 |         0 |
 | Order of callbacks, timers, deferred calls and removal over 40 frames                   |     54 |            54 |               0 |         0 |
 | A vehicle, a turret and a chase camera driven by input over 40 frames                   |    124 |            52 |              72 |         0 |
+| Keys and mouse buttons as events, actions and polling, over 40 frames                   |     62 |            62 |               0 |         0 |
+| 48 tween curves, sequences, parallel steps, loops and stopping, over 40 frames          |     50 |            32 |              18 |         0 |
 | A scene with instances, signals and nodes made at run time: 13 moments within 90 frames |    218 |           163 |              55 |         0 |
 
 A row of the vehicle holds several numbers; it counts as exact only when all of them are. "Within rounding" is where
-`sin()` and `cos()` round their last bit differently; the largest difference was 4.2e-7 of the size of the value. The
-scene was also run on the real three.js r180: its world matrices match Godot's `global_transform`.
+`sin()` and `cos()` round their last bit differently, at most 4.2e-7 of the size of the value; in the steep curves of a
+tween, which Godot works out with 32-bit floats, at most 7.9e-6. The scene was also run on the real three.js r180: its world matrices match Godot's `global_transform`.
 
-The test also breaks the runtime on purpose in 16 ways, such as a division that keeps its fraction or a timer that
+The test also breaks the runtime on purpose in 22 ways, such as a division that keeps its fraction or a timer that
 fires a frame early. The comparison has to notice every one of them.
 
 Robustness was tried on the [official Godot demo projects](https://github.com/godotengine/godot-demo-projects): all
-462 scripts of its 140 projects are translated without a crash and without an unreadable line. 70% of their statements
+462 scripts of its 140 projects are translated without a crash and without an unreadable line. 71% of their statements
 came through without a mark. Of the 462 files, 461 pass the strict TypeScript compiler; the other one returns text
 from a function that its own source declares as `void`. Those demos were compiled, not played: most need engine parts
 that the runtime does not have.
@@ -91,9 +93,9 @@ To renew the recording with your own Godot: `port/test/fixtures/gdscript-parity/
 - **Physics.** `move_and_slide()`, collisions, areas and ray casts. The nodes exist as places in the tree; use a
   library such as Rapier and call it from `_physics_process()`.
 - **2D nodes and user interface**: `Control`, `Label`, `Sprite2D`, `Node2D`.
-- **Tweens, animation players, sound and particles.** `AnimationPlayer` and `AudioStreamPlayer` calls are marked.
-- **Input events** (`event is InputEventKey`) and mouse input. Actions from the keyboard work, with the keys of your
-  project settings.
+- **Animation players, sound and particles.** `AnimationPlayer` and `AudioStreamPlayer` calls are marked.
+- **Controllers and touch.** Keys, mouse and input actions work, with the keys and buttons of your project settings.
+  A tween can move numbers, vectors and colors, not whole transforms.
 - **Files, networking, threads** and other services such as `OS`, `FileAccess` and `DisplayServer`.
 
 Each of these gets a `PORT:` comment that names the missing part. When the code reaches it anyway, it stops with that

@@ -31,18 +31,20 @@ export function keyCodes(code) {
 /** Actions every Godot project has; the project's own come on top. */
 const BUILT_IN = { ui_accept: ['Enter', 'NumpadEnter', 'Space'], ui_select: ['Space'], ui_cancel: ['Escape'], ui_left: ['ArrowLeft'], ui_right: ['ArrowRight'], ui_up: ['ArrowUp'], ui_down: ['ArrowDown'] };
 
-/** Input actions and autoloads of a project.godot. Events other than keys are counted, not translated. */
+/** Input actions and autoloads of a project.godot. Events of controllers are counted, not translated. */
 export function projectSetup(text) {
   const sections = parseGodotText(text), props = tag => sections.find(s => s.tag === tag)?.props ?? {};
   const actions = Object.fromEntries(Object.entries(BUILT_IN).map(([k, keys]) => [k, { deadzone: 0.5, keys }]));
   let otherEvents = 0;
   for (const [name, value] of Object.entries(props('input'))) {
-    const keys = [];
+    const keys = [], buttons = [];
     for (const m of value.matchAll(/Object\((InputEvent\w+),((?:[^()"]|"[^"]*"|\([^()]*\))*)\)/g)) {
       const of = k => Number(new RegExp(`"${k}":(\\d+)`).exec(m[2])?.[1] ?? 0);
-      if (m[1] === 'InputEventKey') keys.push(...keyCodes(of('physical_keycode') || of('keycode'))); else otherEvents++;
+      if (m[1] === 'InputEventKey') keys.push(...keyCodes(of('physical_keycode') || of('keycode')));
+      else if (m[1] === 'InputEventMouseButton') buttons.push(of('button_index'));
+      else otherEvents++;
     }
-    actions[name] = { deadzone: Number(/"deadzone":\s*([\d.]+)/.exec(value)?.[1] ?? 0.2), keys: [...new Set(keys)] };
+    actions[name] = { deadzone: Number(/"deadzone":\s*([\d.]+)/.exec(value)?.[1] ?? 0.2), keys: [...new Set(keys)], ...(buttons.length ? { buttons } : {}) };
   }
   const autoloads = Object.entries(props('autoload')).map(([name, v]) => ({ name, path: unquote(v).replace(/^\*/, '') }));
   return { actions, autoloads, otherEvents };
@@ -86,7 +88,7 @@ export const registry: Registry = {
   autoloads: [${autoloads.map(a => `[${q(a.name)}, ${byPath.get(a.path)}]`).join(', ')}],${waiting.length ? ` // not ported yet: ${waiting.map(a => a.name).join(', ')}` : ''}
   scenes: {${scenes.length ? `\n${scenes.join('\n')}\n  ` : ''}},
   actions: {
-${Object.entries(setup.actions).map(([name, a]) => `    ${q(name)}: { deadzone: ${a.deadzone}, keys: ${q(a.keys)} },`).join('\n')}
+${Object.entries(setup.actions).map(([name, a]) => `    ${q(name)}: { deadzone: ${a.deadzone}, keys: ${q(a.keys)}${a.buttons ? `, buttons: ${q(a.buttons)}` : ''} },`).join('\n')}
   },
 };
 `;

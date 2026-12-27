@@ -6,6 +6,7 @@ import os from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { draftTypescript, projectScripts, targetPath } from '../src/draft-ts.mjs';
 import { projectFacts } from '../src/draft.mjs';
+import { pascalCase } from '../src/util.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const PROJECT = path.join(HERE, 'fixtures', 'gdscript-parity');
@@ -23,7 +24,7 @@ function steps(want, got, single) {
 }
 
 /** Compare one recorded value with a ported one. Returns { same, worst, near } where near counts values within a rounding step. */
-export function compareValue(gd, want, got, stat = { worst: 0, near: 0, bad: [] }, at = '') {
+export function compareValue(gd, want, got, stat = { worst: 0, near: 0, bad: [] }, at = '', single64 = false) {
   const no = why => { stat.bad.push(`${at || 'value'}: ${why}`); return stat; };
   // Functions like sin() may round the last bit differently; the error is measured against the size of the value.
   const float = (a, b, single, size) => {
@@ -36,7 +37,7 @@ export function compareValue(gd, want, got, stat = { worst: 0, near: 0, bad: [] 
   if (typeof want === 'string') {
     const v = want.slice(1);
     if (want[0] === 'i') return (typeof got === 'number' && Number.isInteger(got)) || typeof got === 'bigint' ? (String(BigInt(got)) === v ? stat : no(`${v} in Godot, ${got} in the port`)) : no(`int ${v} in Godot, ${gd.str(got)} in the port`);
-    if (want[0] === 'f') { float(toFloat(v), got, false, 0); return stat; }
+    if (want[0] === 'f') { float(toFloat(v), got, single64, 0); return stat; }
     return v === got ? stat : no(`${JSON.stringify(v)} in Godot, ${JSON.stringify(got)} in the port`);
   }
   if (Array.isArray(want)) {
@@ -51,7 +52,7 @@ export function compareValue(gd, want, got, stat = { worst: 0, near: 0, bad: [] 
   if (want.array) {
     const items = got instanceof gd.GDArray ? got.items : null;
     if (!items || items.length !== want.array.length) return no(`${want.array.length} items in Godot, ${gd.str(got)} in the port`);
-    want.array.forEach((x, i) => compareValue(gd, x, items[i], stat, `${at}[${i}]`));
+    want.array.forEach((x, i) => compareValue(gd, x, items[i], stat, `${at}[${i}]`, single64));
     return stat;
   }
   const pairs = got instanceof gd.GDDictionary ? [...got.entries()] : null;
@@ -92,25 +93,29 @@ export async function runCases(out, only) {
     const t = { check: (label, value) => got.push([label, freeze(value)]) };
     try {
       const cls = Object.values(await load(`cases/${name}.gd`)).at(-1), all = Object.values(await load(`cases/${name}.gd`));
-      const Case = all.find(c => c.name === name.replace(/^./, x => x.toUpperCase())) ?? cls;
+      const Case = all.find(c => c.name === pascalCase(name)) ?? cls;
       const made = gd.create(Case);
       if (made instanceof gd.Node) {
         const tree = new gd.SceneTree();
+        // The actions of project.godot, with the codes of their keys instead of the browser's names.
         for (const a of ['left', 'right', 'up', 'down']) gd.Input.add_action(a, 0.2);
+        gd.Input.add_action('jump', 0.2, [gd.KEY.SPACE]);
+        gd.Input.add_action('fire', 0.2, [], [gd.MOUSE_BUTTON.LEFT]);
         const score = gd.create((await load('score.gd')).Score);
         score.name = 'Score';
         tree.root.add_child(score);
         made.t = t;
         made.name = 'Case';
         tree.root.add_child(made);
-        for (let i = 0; i < 40; i++) { tree.physics_step(1 / 60); tree.process_step(1 / 60); }
+        for (let i = 0; i < 40; i++) tree.frame(1 / 60);
         made.free();
       } else made.run(t);
     } catch (e) { result.different.push(`stopped after ${got.length} checks: ${e.stack?.split('\n').slice(0, 3).join(' | ')}`); }
     want.forEach(([label, value], i) => {
       if (i >= got.length) { if (i === got.length) result.different.push(`missing from "${label}" on`); return; }
       if (got[i][0] !== label) { if (!result.off) result.different.push(`check ${i} is "${label}" in Godot and "${got[i][0]}" in the port`); result.off = true; return; }
-      const s = compareValue(gd, value, got[i][1]);
+      // Godot works out the curve of a tween with 32-bit floats, also for a 64-bit value.
+      const s = compareValue(gd, value, got[i][1], undefined, '', name === 'tweens');
       if (s.bad.length) result.different.push(`${label}: ${s.bad.slice(0, 3).join('; ')}`); else if (s.near) { result.near++; result.worst = Math.max(result.worst, s.worst); } else result.same++;
     });
     if (got.length > want.length) result.different.push(`${got.length - want.length} extra checks, first "${got[want.length][0]}"`);

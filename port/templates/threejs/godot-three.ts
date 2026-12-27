@@ -15,10 +15,22 @@ export interface Registry {
   autoloads: [name: string, script: NodeClass][];
   /** Ported scenes by res:// path. */
   scenes: Record<string, () => THREE.Object3D>;
-  /** Input actions with the KeyboardEvent.code of their keys. */
-  actions: Record<string, { deadzone: number; keys: string[] }>;
+  /** Input actions with the KeyboardEvent.code of their keys and the numbers of their mouse buttons. */
+  actions: Record<string, { deadzone: number; keys: string[]; buttons?: number[] }>;
 }
 interface NodeData { godotType?: string; script?: string; groups?: string[]; matrix?: number[]; properties?: Record<string, string>; connections?: { signal: string; from: string; to: string; method: string; flags?: number }[]; sceneRoot?: boolean }
+
+const NAMES: Record<string, number> = {
+  Escape: gd.KEY.ESCAPE, Tab: gd.KEY.TAB, Backspace: gd.KEY.BACKSPACE, Enter: gd.KEY.ENTER, NumpadEnter: gd.KEY.KP_ENTER, Insert: gd.KEY.INSERT, Delete: gd.KEY.DELETE, Home: gd.KEY.HOME, End: gd.KEY.END, PageUp: gd.KEY.PAGEUP, PageDown: gd.KEY.PAGEDOWN,
+  ArrowLeft: gd.KEY.LEFT, ArrowUp: gd.KEY.UP, ArrowRight: gd.KEY.RIGHT, ArrowDown: gd.KEY.DOWN, ShiftLeft: gd.KEY.SHIFT, ShiftRight: gd.KEY.SHIFT, ControlLeft: gd.KEY.CTRL, ControlRight: gd.KEY.CTRL, AltLeft: gd.KEY.ALT, AltRight: gd.KEY.ALT, MetaLeft: gd.KEY.META, MetaRight: gd.KEY.META, CapsLock: gd.KEY.CAPSLOCK,
+  Space: 32, Quote: 39, Comma: 44, Minus: 45, Period: 46, Slash: 47, Semicolon: 59, Equal: 61, BracketLeft: 91, Backslash: 92, BracketRight: 93, Backquote: 96,
+};
+/** KeyboardEvent.code → Godot's key code; 0 for a key without one. */
+export function keyOf(code: string): number {
+  const m = /^(?:Key([A-Z])|Digit(\d)|Numpad(\d)|F(\d{1,2}))$/.exec(code);
+  if (!m) return NAMES[code] ?? 0;
+  return m[1] ? m[1].charCodeAt(0) : m[2] ? 48 + Number(m[2]) : m[3] ? gd.KEY.KP_0 + Number(m[3]) : gd.KEY.F1 + Number(m[4]) - 1;
+}
 
 const classes = gd as unknown as Record<string, NodeClass | undefined>;
 /** A property value as a .tscn file writes it. undefined: a kind this bridge does not read. */
@@ -48,7 +60,7 @@ export class GodotBridge {
     this.scene = scene;
     this.registry = { scripts: {}, autoloads: [], scenes: {}, actions: {}, ...registry };
     for (const [path, build] of Object.entries(this.registry.scenes)) gd.registerScene(path, () => this.nodes(build()));
-    for (const [name, a] of Object.entries(this.registry.actions)) gd.Input.add_action(name, a.deadzone);
+    for (const [name, a] of Object.entries(this.registry.actions)) gd.Input.add_action(name, a.deadzone, a.keys.map(keyOf).filter(Boolean), a.buttons ?? []);
   }
 
   /** The nodes for a built scene, each bound to its object. They are not in the tree yet. */
@@ -103,9 +115,9 @@ export class GodotBridge {
   advance(delta: number): void {
     this.left += delta;
     let steps = 0;
-    while (this.left >= this.fixedDelta - 1e-9 && steps < this.maxSteps) { this.left -= this.fixedDelta; steps++; this.tree.physics_step(this.fixedDelta); }
+    while (this.left >= this.fixedDelta - 1e-9 && steps < this.maxSteps) { this.left -= this.fixedDelta; steps++; }
     if (steps === this.maxSteps) this.left = 0;
-    this.tree.process_step(delta);
+    this.tree.frame(delta, steps, this.fixedDelta);
     this.sync();
   }
 
@@ -144,15 +156,42 @@ export class GodotBridge {
   /** The first camera of the scene. */
   get camera(): THREE.PerspectiveCamera | null { for (const [node, b] of this.objects) if (b.object instanceof THREE.PerspectiveCamera && node.is_inside_tree()) return b.object; return null; }
 
-  /** Drive the input actions from the keyboard. Returns a function that stops it. */
-  listen(target: Window = window): () => void {
-    const held = new Set<string>(), users = new Map<string, string[]>();
-    for (const [name, a] of Object.entries(this.registry.actions)) for (const k of a.keys) users.set(k, [...(users.get(k) ?? []), name]);
-    const update = (code: string) => { for (const name of users.get(code) ?? []) { const on = this.registry.actions[name]!.keys.some(k => held.has(k)); if (on !== gd.Input.is_action_pressed(name)) { if (on) gd.Input.action_press(name); else gd.Input.action_release(name); } } };
-    const down = (e: KeyboardEvent) => { if (!e.repeat) { held.add(e.code); update(e.code); } };
-    const up = (e: KeyboardEvent) => { held.delete(e.code); update(e.code); };
-    const blur = () => { for (const k of [...held]) { held.delete(k); update(k); } };
-    target.addEventListener('keydown', down); target.addEventListener('keyup', up); target.addEventListener('blur', blur);
-    return () => { target.removeEventListener('keydown', down); target.removeEventListener('keyup', up); target.removeEventListener('blur', blur); };
+  /**
+   * Pass keyboard and mouse on as Godot input events. Give the canvas as `surface` when it does not fill the page.
+   * Input.mouse_mode = CAPTURED takes the pointer at the next click, because a browser only allows it then.
+   * Returns a function that stops it.
+   */
+  listen(target: Window = window, surface: HTMLElement | null = target.document?.querySelector('canvas') ?? null): () => void {
+    const held = new Map<string, gd.InputEventKey>(), pressed = new Set<number>(), stop: (() => void)[] = [];
+    const on = <K extends keyof WindowEventMap>(name: K, f: (e: WindowEventMap[K]) => void) => { target.addEventListener(name, f); stop.push(() => target.removeEventListener(name, f)); };
+    const modifiers = <T extends gd.InputEventWithModifiers>(g: T, e: KeyboardEvent | MouseEvent): T => { g.alt_pressed = e.altKey; g.shift_pressed = e.shiftKey; g.ctrl_pressed = e.ctrlKey; g.meta_pressed = e.metaKey; return g; };
+    const key = (e: KeyboardEvent, down: boolean) => {
+      const physical = keyOf(e.code);
+      if (!physical && e.key.length !== 1) return;
+      const g = modifiers(new gd.InputEventKey(), e);
+      // keycode follows the keyboard layout, physical_keycode the place of the key.
+      g.physical_keycode = physical;
+      g.keycode = /^[a-z]$/i.test(e.key) ? e.key.toUpperCase().charCodeAt(0) : physical;
+      g.unicode = e.key.length === 1 ? e.key.codePointAt(0)! : 0;
+      g.pressed = down; g.echo = down && e.repeat;
+      if (down) held.set(e.code, g); else held.delete(e.code);
+      gd.Input.parse_input_event(g);
+    };
+    const place = (g: gd.InputEventMouse, e: MouseEvent) => { const box = surface?.getBoundingClientRect(); g.position = g.global_position = new gd.Vector2(e.clientX - (box?.left ?? 0), e.clientY - (box?.top ?? 0)); g.button_mask = (e.buttons & 7) | ((e.buttons & 24) << 4); };
+    const button = (index: number, down: boolean, e: MouseEvent) => { const g = modifiers(new gd.InputEventMouseButton(), e); place(g, e); g.button_index = index; g.pressed = down; g.double_click = down && e.detail === 2; if (down) pressed.add(index); else pressed.delete(index); gd.Input.parse_input_event(g); };
+    const INDEX = [gd.MOUSE_BUTTON.LEFT, gd.MOUSE_BUTTON.MIDDLE, gd.MOUSE_BUTTON.RIGHT, gd.MOUSE_BUTTON.XBUTTON1, gd.MOUSE_BUTTON.XBUTTON2];
+    on('keydown', e => key(e, true));
+    on('keyup', e => key(e, false));
+    on('mousedown', e => { if (gd.Input.mouse_mode === gd.Input.MOUSE_MODE_CAPTURED && surface && target.document.pointerLockElement !== surface) Promise.resolve(surface.requestPointerLock()).catch(() => gd.push_warning('The browser did not allow capturing the mouse.')); button(INDEX[e.button] ?? 0, true, e); });
+    on('mouseup', e => button(INDEX[e.button] ?? 0, false, e));
+    on('mousemove', e => { const g = modifiers(new gd.InputEventMouseMotion(), e); place(g, e); g.relative = g.screen_relative = new gd.Vector2(e.movementX, e.movementY); gd.Input.parse_input_event(g); });
+    on('wheel', e => { const i = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? (e.deltaY < 0 ? gd.MOUSE_BUTTON.WHEEL_UP : gd.MOUSE_BUTTON.WHEEL_DOWN) : e.deltaX < 0 ? gd.MOUSE_BUTTON.WHEEL_LEFT : gd.MOUSE_BUTTON.WHEEL_RIGHT; button(i, true, e); button(i, false, e); });
+    // Without focus the page never hears that a key went up.
+    on('blur', () => {
+      for (const g of held.values()) { const up = new gd.InputEventKey(); up.keycode = g.keycode; up.physical_keycode = g.physical_keycode; gd.Input.parse_input_event(up); }
+      for (const i of pressed) { const up = new gd.InputEventMouseButton(); up.button_index = i; gd.Input.parse_input_event(up); }
+      held.clear(); pressed.clear();
+    });
+    return () => { for (const f of stop) f(); };
   }
 }
