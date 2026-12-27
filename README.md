@@ -80,7 +80,7 @@ ReversePort's own tools work right after the clone. For the deep-analysis engine
 
 | Target            | What you get                                                                                                   |
 | ----------------- | -------------------------------------------------------------------------------------------------------------- |
-| Godot 3 to 4.7    | `.pck`, also inside the `.exe`, back to an editable project: scripts, scenes, textures, audio and translations |
+| Godot 3 to 4.8    | `.pck`, also inside the `.exe`, back to an editable project: scripts, scenes, textures, audio and translations |
 | Unity             | Asset bundles and `.assets` (textures, meshes, audio), IL2CPP types and methods, Addressables, `.unitypackage` |
 | Unreal            | `.pak` files, `.uasset` and `.umap` tables, IoStore file lists, texts and saves                                |
 | Ren'Py, GameMaker | Compiled scripts back to `.rpy` and `.gml`                                                                     |
@@ -185,8 +185,9 @@ There is no telemetry; [PRIVACY.md](https://github.com/laaielichter/Reverseport/
 as `io.github.laaielichter/reverseport`, or this repository. Copies under other names are not ours.
 
 **Does it port my code automatically?** Scenes, transforms and assets convert automatically. GDScript going to Godot
-C# or Unity gets a mechanical first draft from `port_draft`: the logic, types, signals and node paths are translated,
-and every line that needs a decision carries a `PORT:` comment. Your agent reviews and finishes each unit with the API
+C#, Unity or three.js (TypeScript) gets a mechanical first draft from `port_draft`: the logic, types, signals and node
+paths are translated, and every line that needs a decision carries a `PORT:` comment. The TypeScript drafts are tested
+against values recorded in Godot 4.8. Your agent reviews and finishes each unit with the API
 map for the engine pair; other routes are written by the agent directly. `port_verify` then checks for leftovers,
 missing functions and dormant logic (stub bodies, functions nothing calls, silenced warnings), so a port that
 "compiles" but does nothing is not reported as done.
@@ -259,6 +260,7 @@ and it never sends your targets anywhere. Commercial tools such as IDA and Hoppe
 - [Saved web traffic and API contracts](https://github.com/laaielichter/Reverseport/blob/main/docs/guides/web/captured-api-reconstruction.md).
 - [Walkthrough: Godot → three.js](https://github.com/laaielichter/Reverseport/blob/main/docs/walkthrough-godot-to-threejs.md): a small port, every command run and its output pasted.
 - [GDScript to C# first draft](https://github.com/laaielichter/Reverseport/blob/main/docs/gdscript-to-csharp.md): real Godot C# and Unity drafts, `PORT:` markers, and reviewing a planned unit.
+- [GDScript to TypeScript for three.js](https://github.com/laaielichter/Reverseport/blob/main/docs/gdscript-to-typescript.md): what the draft keeps, what was measured against Godot 4.8, and what is missing.
 - [Proof cases, guard hooks and memory](https://github.com/laaielichter/Reverseport/blob/main/docs/proof-and-memory.md): `re_case`, the Claude Code hooks, the optional Stashpad link and context cost.
 - [Challenge self-check](https://github.com/laaielichter/Reverseport/blob/main/bench/README.md): programs with known answers (from rea-lab) and what `re_binary` reveals.
 - [Rated by agents](https://github.com/laaielichter/Reverseport/blob/main/AGENT-RATINGS.md): independent agent reviews, round by round, and what is still open.

@@ -3,11 +3,12 @@
 // GDScript class_name, Java…). Gives cycles, entry points, orphans and a port order (dependencies first).
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { requireDir, walk, isText } from './util.mjs';
+import { RPError, requireDir, statOrNull, walk, isText } from './util.mjs';
 import { languageOf, fileSymbols, stripComments, identifiers, CODE_LANGUAGES } from './symbols.mjs';
 import { unityGuidMap } from './scene.mjs';
 import { detectEngines } from './scan.mjs';
 import { workspacePackages, packageCandidates, splitSpecifier, tsconfigAliases, importMaps, externalPackage } from './jsworkspace.mjs';
+import { closest } from './agent.mjs';
 
 const JS_EXT = ['.ts', '.tsx', '.mts', '.js', '.mjs', '.cjs', '.jsx', '.vue', '.svelte', '.json'];
 const TYPE_INDEX_LANGS = new Set(['csharp', 'java', 'kotlin', 'gdscript', 'swift', 'haxe', 'dart', 'scala']);
@@ -327,7 +328,7 @@ export async function buildGraph(dir, { maxFiles = 30000 } = {}) {
       packageEdges: [...links.entries()].map(([k, uses]) => { const [from, to] = k.split('\0'); return { from, to, uses }; }).sort((a, b) => b.uses - a.uses),
     };
   }
-  return { root, truncated, unreadable, engines, workspace, nodes, edges: edges.filter(e => nodes.has(e.to)), externals, cycles, order, entryPoints: [...entry], orphans, inDegree: inc, outEdges: out };
+  return { root, truncated, unreadable, engines, godotRoots, workspace, nodes, edges: edges.filter(e => nodes.has(e.to)), externals, cycles, order, entryPoints: [...entry], orphans, inDegree: inc, outEdges: out };
 }
 
 function commonPrefix(a, b) { let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++; return i; }
@@ -370,11 +371,15 @@ export function tarjanOrder(keys, out) {
 /** Test files: under a test folder, or named *.test.*, *.spec.*, *_test.*, test_*. */
 export const isTestFile = rel => /(^|\/)(tests?|__tests__|specs?|testing)\//.test(rel) || /(\.(test|spec)\.\w+|_tests?\.\w+)$/.test(rel) || /(^|\/)test_[^/]+$/.test(rel);
 
-export function graphMermaid(graph, max = 60) {
-  const score = k => (graph.inDegree.get(k) ?? 0) + (graph.outEdges.get(k)?.length ?? 0);
-  // Tests depend on many files, so by degree alone they would crowd out the modules a reader wants to see.
-  const ranked = [...graph.nodes.keys()].sort((a, b) => score(b) - score(a));
-  const keep = [...ranked.filter(k => !isTestFile(k)), ...ranked.filter(isTestFile)].slice(0, max);
+export function graphMermaid(graph, max = 60, only = null) {
+  let keep;
+  if (only) keep = [...new Set(only)].filter(k => graph.nodes.has(k));
+  else {
+    const score = k => (graph.inDegree.get(k) ?? 0) + (graph.outEdges.get(k)?.length ?? 0);
+    // Tests depend on many files, so by degree alone they would crowd out the modules a reader wants to see.
+    const ranked = [...graph.nodes.keys()].sort((a, b) => score(b) - score(a));
+    keep = [...ranked.filter(k => !isTestFile(k)), ...ranked.filter(isTestFile)].slice(0, max);
+  }
   const id = new Map(keep.map((k, i) => [k, `f${i}`]));
   const lines = ['graph LR'];
   for (const k of keep) lines.push(`  ${id.get(k)}["${path.posix.basename(k).replace(/"/g, "'")}"]`);
@@ -387,8 +392,161 @@ export function graphMermaid(graph, max = 60) {
   return lines.join('\n');
 }
 
-export async function graphTool({ path: dir, limit, format = 'json' } = {}) {
+/**
+ * What a set of files needs to move as a whole: every file they import, transitively, over the full edge list (not the
+ * capped one a listing returns). Grouped by top folder, so "can this module be lifted out as-is" is one answer: the
+ * files outside the starting folders are the coupling to cut or bring along.
+ */
+export function closureOf(g, starts) {
+  const list = (Array.isArray(starts) ? starts : [starts]).map(s => String(s).replace(/\\/g, '/').replace(/^\.\//, '')).filter(Boolean);
+  const keys = [...g.nodes.keys()];
+  const found = [], missing = [];
+  for (const s of list) {
+    if (g.nodes.has(s)) { found.push(s); continue; }
+    // a folder means every file in it; otherwise the closest file name
+    const inDir = keys.filter(k => k.startsWith(`${s.replace(/\/$/, '')}/`));
+    if (inDir.length) { found.push(...inDir); continue; }
+    const near = closest(s, keys, 6);
+    missing.push(near ? { file: s, didYouMean: near } : { file: s });
+  }
+  const seen = new Set(found), queue = [...found];
+  while (queue.length) for (const t of g.outEdges.get(queue.pop()) ?? []) if (!seen.has(t)) { seen.add(t); queue.push(t); }
+  const top = f => (f.includes('/') ? f.slice(0, f.indexOf('/')) : '.');
+  const areas = new Set(found.map(top));
+  const lines = f => g.nodes.get(f)?.lines ?? 0;
+  const outside = new Map();
+  for (const f of seen) if (!areas.has(top(f))) outside.set(top(f), [...(outside.get(top(f)) ?? []), f]);
+  const total = [...seen].reduce((a, f) => a + lines(f), 0);
+  const out = [...outside.entries()].map(([folder, files]) => ({ folder, files: files.sort(), lines: files.reduce((a, f) => a + lines(f), 0) })).sort((a, b) => b.lines - a.lines);
+  return {
+    starts: found.length > 12 ? [...found.slice(0, 12), `+${found.length - 12} more`] : found,
+    files: seen.size, lines: total,
+    // Never claim it when a start was not found or the project was only partly read.
+    selfContained: found.length > 0 && out.length === 0 && !missing.length && !g.truncated,
+    outside: out,
+    ...(missing.length ? { missing } : {}),
+    verdict: !found.length ? 'none of the starting files are in the graph'
+      : out.length === 0 && (missing.length || g.truncated) ? `unknown: ${missing.length ? `${missing.length} starting file(s) not found` : 'the project was only partly read'}; no outside files seen so far`
+      : out.length === 0 ? `self-contained: ${seen.size} file(s), ${total} lines, all under ${[...areas].join(', ')}; it can move as a whole`
+        : `needs ${out.reduce((a, o) => a + o.files.length, 0)} file(s) outside ${[...areas].join(', ')} (${out.map(o => `${o.folder} ${o.lines} lines`).join(', ')}): cut that coupling or bring those files along`,
+  };
+}
+
+async function resolveFocus(g, raw) {
+  const keys = [...g.nodes.keys()];
+  const input = String(raw).trim();
+  const norm = s => path.posix.normalize(s.replace(/\\/g, '/')).replace(/^\.\//, '');
+  const insideRoot = rel => rel && !rel.startsWith('..') && !path.isAbsolute(rel);
+  const candidates = [];
+
+  if (path.isAbsolute(input)) {
+    const rel = path.relative(g.root, path.resolve(input));
+    if (insideRoot(rel)) candidates.push(norm(rel));
+  } else if (/^res:\/\//i.test(input)) {
+    const sub = input.slice(6);
+    for (const r of (g.godotRoots?.length ? g.godotRoots : [''])) candidates.push(norm(r ? `${r}/${sub}` : sub));
+  } else {
+    const c = norm(input);
+    if (insideRoot(c)) candidates.push(c);
+  }
+
+  const pick = hits => {
+    if (hits.length === 1) return hits[0];
+    if (hits.length > 1) throw new RPError('INVALID_ARGUMENT', `Ambiguous focus "${raw}": matches ${hits.join(', ')}.`, { candidates: hits });
+    return null;
+  };
+
+  const exact = pick([...new Set(candidates)].filter(c => g.nodes.has(c)));
+  if (exact) return exact;
+  for (const c of candidates) {
+    const lc = c.toLowerCase();
+    const hit = pick(keys.filter(k => k.toLowerCase() === lc));
+    if (hit) return hit;
+  }
+
+  const q = candidates[0] ?? norm(input);
+  const ql = q.toLowerCase();
+  const suffixHit =
+    pick(keys.filter(k => k === q || k.endsWith(`/${q}`))) ??
+    pick(keys.filter(k => k.toLowerCase() === ql || k.toLowerCase().endsWith(`/${ql}`)));
+  if (suffixHit) return suffixHit;
+
+  // Report existing non-code/non-scene files (like images) instead of saying "not found".
+  for (const c of candidates) {
+    const target = path.resolve(g.root, c);
+    if (!insideRoot(path.relative(g.root, target))) continue;
+    const st = await statOrNull(target);
+    if (st?.isFile()) throw new RPError('INVALID_ARGUMENT', `Focus file "${raw}" exists, but is not a code or scene node in the dependency graph.`);
+  }
+
+  const near = closest(q, keys, 6) ?? (!q.includes('/') ? closest(q, keys.map(k => path.posix.basename(k)), 6) : null);
+  throw new RPError(
+    'INVALID_ARGUMENT',
+    `Focus file "${raw}" was not found in the dependency graph.${near ? ` Did you mean "${near}"?` : ''}`,
+    near ? { didYouMean: near } : undefined,
+  );
+}
+
+function bfsNeighbors(start, adj, maxDepth) {
+  const seen = new Set([start]);
+  const out = [];
+  let frontier = [start];
+  for (let d = 1; d <= maxDepth && frontier.length; d++) {
+    const next = [];
+    for (const cur of frontier) {
+      const neighbors = [...(adj.get(cur) ?? [])].sort((a, b) => a.file.localeCompare(b.file));
+      for (const n of neighbors) {
+        if (seen.has(n.file)) continue;
+        seen.add(n.file);
+        out.push(d === 1 ? { file: n.file, depth: d, kind: n.kind } : { file: n.file, depth: d });
+        next.push(n.file);
+      }
+    }
+    frontier = next.sort((a, b) => a.localeCompare(b));
+  }
+  return out;
+}
+
+export async function graphTool({ path: dir, limit, format = 'json', closure, focus, depth = 2 } = {}) {
   const g = await buildGraph(dir);
+  if (closure !== undefined && closure !== null && closure !== '') {
+    const c = closureOf(g, closure);
+    return { root: g.root, truncated: g.truncated, fileCount: g.nodes.size, edgeCount: g.edges.length, closure: c,
+      next: `Whole graph: re_graph ${JSON.stringify({ path: g.root })}. The files of one area: re_symbols ${JSON.stringify({ path: g.root, match: '<name>' })}.` };
+  }
+  if (focus !== undefined && focus !== null && focus !== '') {
+    const file = await resolveFocus(g, focus);
+    const parsedDepth = Number(depth ?? 2);
+    const maxDepth = Number.isFinite(parsedDepth) ? Math.max(1, Math.min(10, Math.trunc(parsedDepth))) : 2;
+    const cap = limit === undefined ? 50 : Math.max(1, Math.min(5000, limit));
+    const fwd = new Map(), rev = new Map();
+    for (const e of g.edges) {
+      if (!fwd.has(e.from)) fwd.set(e.from, []);
+      fwd.get(e.from).push({ file: e.to, kind: e.kind });
+      if (!rev.has(e.to)) rev.set(e.to, []);
+      rev.get(e.to).push({ file: e.from, kind: e.kind });
+    }
+    const deps = bfsNeighbors(file, fwd, maxDepth);
+    const users = bfsNeighbors(file, rev, maxDepth);
+    const depSet = new Set(deps.map(d => d.file));
+    const portFirst = g.order.filter(f => depSet.has(f));
+    const cycle = g.cycles.find(c => c.includes(file)) ?? [];
+    const mermaidNodes = new Set([file, ...deps.map(d => d.file), ...users.map(u => u.file)]);
+    return {
+      root: g.root, truncated: g.truncated,
+      ...(g.unreadable?.length ? { unreadable: g.unreadable, warnings: [`${g.unreadable.length} folder(s) could not be read; the graph does not cover them.`] } : {}),
+      fileCount: g.nodes.size, edgeCount: g.edges.length,
+      focus: {
+        file, depth: maxDepth,
+        dependsOn: deps.slice(0, cap), ...(deps.length > cap ? { dependsOnTruncated: true } : {}),
+        usedBy: users.slice(0, cap), ...(users.length > cap ? { usedByTruncated: true } : {}),
+        cycle,
+        portFirst: portFirst.slice(0, cap), ...(portFirst.length > cap ? { portFirstTruncated: true } : {}),
+      },
+      ...(format === 'mermaid' || format === 'both' ? { mermaid: graphMermaid(g, undefined, mermaidNodes) } : {}),
+      next: `Symbols: re_symbols ${JSON.stringify({ path: path.join(g.root, file) })}. To port: port_plan ${JSON.stringify({ source: g.root, to: '<engine>' })}.`,
+    };
+  }
   // Small by default (portOrder and mostUsed already summarise the edges); an explicit limit asks for more.
   const small = limit === undefined;
   const max = small ? 30 : Math.max(10, Math.min(5000, limit));

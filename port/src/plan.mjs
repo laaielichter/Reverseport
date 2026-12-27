@@ -18,6 +18,8 @@ import { writeTscn, unitySpec, threeModule, unrealSpec, scaffold, sceneFunctionN
 import { dormantFindings, resumePack } from './dormant.mjs';
 import { parityFindings } from './trace.mjs';
 import { draftFile, draftSummary, draftTool, DRAFT_TARGETS } from './draft.mjs';
+import { targetPath as tsTargetPath, runtimeNames } from './draft-ts.mjs';
+import { runtimeFiles, usesRuntime, writeRegistry, RUNTIME_TARGET } from './three-registry.mjs';
 import { trapsForUnit } from './equiv.mjs';
 import { readUnityAnimation, clipToTres, controllerToGd, snake as animSnake } from './unity-anim.mjs';
 
@@ -264,7 +266,8 @@ async function writeScaffold(plan) {
   let mainScene = null;
   if (mainUnit && plan.to === 'threejs') mainScene = { fn: sceneFunctionName(mainUnit.source), path: `./${path.posix.relative('src', mainUnit.target).replace(/\.ts$/, '')}` };
   if (mainUnit && (plan.to === 'godot' || plan.to === 'godot-csharp')) mainScene = `res://${mainUnit.target}`;
-  const files = scaffold(plan.to, { name: plan.name, godotVersion: plan.godotVersion, unrealVersion: plan.unrealVersion, mainScene });
+  const files = scaffold(plan.to, { name: plan.name, godotVersion: plan.godotVersion, unrealVersion: plan.unrealVersion, mainScene, fromGodot: plan.from === 'godot' });
+  if (plan.to === 'threejs' && plan.from === 'godot') Object.assign(files, await runtimeFiles());
   if (plan.to === 'unity' && plan.units.some(u => u.kind === 'scene')) files['Assets/Editor/ReversePortSceneBuilder.cs'] = await fs.readFile(path.join(ROOT, 'templates', 'unity', 'ReversePortSceneBuilder.cs'), 'utf8');
   const written = [];
   for (const [rel, content] of Object.entries(files)) {
@@ -274,6 +277,7 @@ async function writeScaffold(plan) {
     await fs.writeFile(dest, content);
     written.push(rel);
   }
+  if (await usesRuntime(plan)) await writeRegistry(plan, sceneFunctionName);
   if (written.length) plan.log.push({ at: new Date().toISOString(), event: 'scaffold', files: written });
   return written;
 }
@@ -384,19 +388,27 @@ export async function portUnit({ planId, unit, full = false } = {}) {
   return result;
 }
 
-/** Units port_draft can translate mechanically: GDScript sources going to C#. */
-const canDraft = (plan, u) => u.kind === 'script' && plan.from === 'godot' && DRAFT_TARGETS.includes(plan.to) && /\.gd$/i.test(u.source) && /\.cs$/i.test(u.target);
+/** Units port_draft can translate mechanically: GDScript sources going to C# or TypeScript. */
+const canDraft = (plan, u) => u.kind === 'script' && plan.from === 'godot' && DRAFT_TARGETS.includes(plan.to) && /\.gd$/i.test(u.source) && /\.(cs|ts)$/i.test(u.target);
 
 /**
- * Mechanical first draft of GDScript in C#. With a plan it writes the unit's target file and marks the unit
+ * Mechanical first draft of GDScript in C# or TypeScript. With a plan it writes the unit's target file and marks the unit
  * partial: a draft is never "done" until an agent has reviewed it and sent it with port_write.
  */
 export async function portDraft({ planId, unit, all, file, to, out, name } = {}) {
   if (!planId) return draftTool({ file, to, out, name });
   const plan = await loadPlan(planId);
-  if (!DRAFT_TARGETS.includes(plan.to) || plan.from !== 'godot') throw new RPError('NO_DRAFT', `port_draft translates GDScript to C# (targets: ${DRAFT_TARGETS.join(', ')}); plan ${plan.id} goes from ${plan.from} to ${plan.to}. Port its units with port_unit and port_write.`);
+  if (!DRAFT_TARGETS.includes(plan.to) || plan.from !== 'godot') throw new RPError('NO_DRAFT', `port_draft translates GDScript to C# or TypeScript (targets: ${DRAFT_TARGETS.join(', ')}); plan ${plan.id} goes from ${plan.from} to ${plan.to}. Port its units with port_unit and port_write.`);
+  const web = plan.to === 'threejs';
+  const targets = new Map(plan.units.map(x => [x.source, x.target]));
+  const registered = new Set(plan.units.filter(x => x.kind === 'scene' && x.status !== 'skipped').map(x => x.source));
+  // A plan made before the runtime existed gets it with its first draft.
+  if (web) for (const [rel, content] of Object.entries(await runtimeFiles())) { const dest = safeJoin(plan.output, rel); if (!(await statOrNull(dest))) { await fs.mkdir(path.dirname(dest), { recursive: true }); await fs.writeFile(dest, content); } }
   const draftOne = async u => {
-    const r = await draftFile(path.join(plan.source, u.source), { to: plan.to, className: namingFor(u, plan).className, source: u.source });
+    const r = await draftFile(path.join(plan.source, u.source), web
+      ? { to: plan.to, source: u.source, targetOf: s => targets.get(s) ?? path.posix.join('src', tsTargetPath(s)), runtime: RUNTIME_TARGET, registered }
+      : { to: plan.to, className: namingFor(u, plan).className, source: u.source });
+    if (web) { u.exportName = r.className; u.isNode = r.isNode; }
     const written = await writeFiles(plan, u, [{ path: u.target, content: r.content }]);
     const check = checkTarget(plan, u, [r.content]);
     u.status = 'partial';
@@ -419,6 +431,7 @@ export async function portDraft({ planId, unit, all, file, to, out, name } = {})
     }
     if (plan.log.length > 500) plan.log = plan.log.slice(-500);
     await savePlan(plan);
+    if (web) await writeRegistry(plan, sceneFunctionName);
     const first = units[0];
     const reviewCall = first ? call('port_unit', { planId, unit: first.unit }) : null;
     return {
@@ -431,9 +444,10 @@ export async function portDraft({ planId, unit, all, file, to, out, name } = {})
   }
   const u = unit ? findUnit(plan, unit) : plan.units.find(x => canDraft(plan, x) && ['pending', 'in_progress'].includes(x.status));
   if (!u) return withNext(plan, { planId, drafted: 0, message: 'No GDScript unit is waiting for a draft.' });
-  if (!canDraft(plan, u)) throw new RPError('NO_DRAFT', `port_draft translates GDScript scripts to C#; unit ${u.id} (${u.source} → ${u.target}) is not one. Use port_unit {planId, unit} and write it yourself.`);
+  if (!canDraft(plan, u)) throw new RPError('NO_DRAFT', `port_draft translates GDScript scripts to C# or TypeScript; unit ${u.id} (${u.source} → ${u.target}) is not one. Use port_unit {planId, unit} and write it yourself.`);
   if (u.status === 'done') throw new RPError('ALREADY_PORTED', `Unit ${u.id} is done; a draft would overwrite ${u.target}. To redo it, send a new file with port_write.`);
   const { r, check } = await draftOne(u);
+  if (web) await writeRegistry(plan, sceneFunctionName);
   if (plan.log.length > 500) plan.log = plan.log.slice(-500);
   await savePlan(plan);
   const writeCall = call('port_write', { planId, unit: u.id, files: [{ path: u.target, content: '<reviewed file>' }] });
@@ -478,7 +492,9 @@ function checkTarget(plan, u, contents) {
   const all = contents.join('\n');
   const targetLang = languageOf(u.target);
   const sym = targetLang && CODE_LANGUAGES.has(targetLang) ? extractSymbols(all, targetLang) : null;
-  const left = leftovers(all, plan.from, plan.to);
+  // On the ported runtime Godot's own names are the target API; only what the runtime lacks is a leftover.
+  const onRuntime = plan.to === 'threejs' && /\bengine\/godot\.ts['"]/.test(all);
+  const left = leftovers(onRuntime ? all.replace(/\w+/g, w => (runtimeNames.has(w) ? '_' : w)) : all, plan.from, plan.to);
   const todo = (all.match(/\b(PORT|TODO|FIXME)\b:?/g) ?? []).length;
   return { sym, left, todo };
 }
@@ -828,8 +844,8 @@ export async function portScene({ planId, unit, file, to, out } = {}) {
     const imports = [];
     const collect = n => { if (n.instance && !imports.some(i => i.source === n.instance)) { const t = resolveFromPlan(n.instance); if (t && u) imports.push({ source: n.instance, fn: sceneFunctionName(t), path: `./${path.posix.relative(path.posix.dirname(u.target), t).replace(/\.ts$/, '')}`.replace(/^\.\/\.\.\//, '../') }); } (n.children ?? []).forEach(collect); };
     collect(parsed.root);
-    content = threeModule(parsed.root, { fnName: sceneFunctionName(u?.target ?? abs), imports, subResources: parsed.subResources ?? {} });
-    if (parsed.connections?.length) notes.push(`Signal connections to wire in code: ${parsed.connections.slice(0, 10).map(c => `${c.from}.${c.signal} → ${c.to}.${c.method}`).join(', ')}`);
+    content = threeModule(parsed.root, { fnName: sceneFunctionName(u?.target ?? abs), imports, subResources: parsed.subResources ?? {}, connections: parsed.connections ?? [] });
+    if (parsed.connections?.length) notes.push(`Signal connections (GodotBridge makes them; without it, wire them in code): ${parsed.connections.slice(0, 10).map(c => `${c.from}.${c.signal} → ${c.to}.${c.method}`).join(', ')}`);
   } else if (target === 'unreal') {
     if (engine !== 'godot') throw new RPError('INVALID_ARGUMENT', 'Scene → Unreal conversion reads Godot .tscn scenes.');
     const tree = convertTree(parsed.root, 'godot', 'unreal');
@@ -840,6 +856,7 @@ export async function portScene({ planId, unit, file, to, out } = {}) {
     const written = await writeFiles(plan, u, [{ path: u.target, content }]);
     u.status = 'done'; u.written = written; u.finished = new Date().toISOString(); u.notes = notes.join(' ');
     plan.log.push({ at: u.finished, event: 'scene', unit: u.id, files: written });
+    if (await usesRuntime(plan)) await writeRegistry(plan, sceneFunctionName);
     await savePlan(plan);
     return withNext(plan, { planId, unit: u.id, written: written.map(r => path.join(plan.output, r)), notes, progress: progress(plan) });
   }

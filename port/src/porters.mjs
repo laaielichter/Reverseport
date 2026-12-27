@@ -280,7 +280,7 @@ export function unitySpec(scene, { kind = 'prefab', savePath, order = 0, resolve
 }
 
 // ---------------------------------------------------------------- → three.js builder module
-export function threeModule(scene, { fnName, imports = [], subResources = {} } = {}) {
+export function threeModule(scene, { fnName, imports = [], subResources = {}, connections = [] } = {}) {
   const lines = [];
   let counter = 0;
   const v3 = a => a.map(f).join(', ');
@@ -312,7 +312,15 @@ export function threeModule(scene, { fnName, imports = [], subResources = {} } =
       if (n.transform.scale.some(x => Math.abs(x - 1) > 1e-9)) lines.push(`  ${v}.scale.set(${v3(n.transform.scale)});`);
     }
     const userData = { ...(n.type ? { godotType: n.type } : {}), ...(n.script ? { script: n.script } : {}), ...(n.groups?.length ? { groups: n.groups } : {}), ...(roles.collider ? { collider: roles.collider } : {}), ...(roles.body ? { body: roles.body } : {}) };
+    const simple = Object.entries(n.exact?.properties ?? {}).filter(([k, x]) => !['script', 'transform'].includes(k) && x.length < 400 && /^(?:-?[\d.]+(?:e[-+]?\d+)?|true|false|&?"[^"]*"|NodePath\("[^"]*"\)|(?:Vector[23]i?|Color|Quaternion)\([-\d., e+]+\))$/i.test(x));
+    if (n.exact?.matrix) userData.matrix = n.exact.matrix;
+    // An instance adds to what the root of its own scene already says.
+    if (simple.length && !n.instance) userData.properties = Object.fromEntries(simple);
+    if (n.instance) delete userData.groups;
+    if (!parentVar) { userData.sceneRoot = true; if (connections.length) userData.connections = connections; }
     if (Object.keys(userData).length) lines.push(`  Object.assign(${v}.userData, ${JSON.stringify(userData)});`);
+    if (n.instance && simple.length) lines.push(`  ${v}.userData.properties = { ...${v}.userData.properties, ...${JSON.stringify(Object.fromEntries(simple))} };`);
+    if (n.instance && n.groups?.length) lines.push(`  ${v}.userData.groups = [...(${v}.userData.groups ?? []), ...${JSON.stringify(n.groups)}];`);
     if (roles.light === 'directional' || roles.light === 'spot') { lines.push(`  ${v}.target.position.set(0, 0, -1);`, `  ${v}.add(${v}.target);`); needs.add('target'); }
     if (parentVar) lines.push(`  ${parentVar}.add(${v});`);
     for (const c of n.children ?? []) emit(c, v);
@@ -353,12 +361,12 @@ export function unrealSpec(scene, { resolve = () => null, subResources = {} } = 
 }
 
 // ---------------------------------------------------------------- scaffolds
-export function scaffold(to, { name = 'PortedGame', godotVersion = '4.3', unrealVersion = '5.5', mainScene } = {}) {
+export function scaffold(to, { name = 'PortedGame', godotVersion = '4.3', unrealVersion = '5.5', mainScene, fromGodot = false } = {}) {
   const P = pascalCase(name);
   const files = {};
   if (to === 'threejs') {
     files['package.json'] = JSON.stringify({ name: name.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '') || 'ported-game', private: true, type: 'module', scripts: { dev: 'vite', build: 'tsc --noEmit && vite build', preview: 'vite preview' }, dependencies: { three: '^0.170.0' }, devDependencies: { '@types/three': '^0.170.0', typescript: '^5.6.0', vite: '^6.0.0' } }, null, 2) + '\n';
-    files['tsconfig.json'] = JSON.stringify({ compilerOptions: { target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler', strict: true, noEmit: true, lib: ['ES2022', 'DOM'], skipLibCheck: true }, include: ['src'] }, null, 2) + '\n';
+    files['tsconfig.json'] = JSON.stringify({ compilerOptions: { target: 'ES2022', module: 'ESNext', moduleResolution: 'Bundler', strict: true, noEmit: true, lib: ['ES2022', 'DOM'], skipLibCheck: true, ...(fromGodot ? { allowImportingTsExtensions: true } : {}) }, include: ['src'] }, null, 2) + '\n';
     files['index.html'] = `<!doctype html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width, initial-scale=1">\n<title>${name}</title>\n<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{display:block}</style>\n</head>\n<body>\n<script type="module" src="/src/main.ts"></script>\n</body>\n</html>\n`;
     files['src/engine/loop.ts'] = `// Fixed-step game loop: fixedUpdate at 60 Hz (like Godot's _physics_process), update every frame.
 import * as THREE from 'three';
@@ -408,7 +416,7 @@ export class Game {
     const main = mainScene ? { fn: mainScene.fn, path: mainScene.path } : null;
     files['src/main.ts'] = `import * as THREE from 'three';
 import { Game } from './engine/loop';
-${main ? `import { ${main.fn} } from ${JSON.stringify(main.path)};\n` : ''}
+${main ? `import { ${main.fn} } from ${JSON.stringify(main.path)};\n` : ''}${fromGodot ? `import { GodotBridge } from './engine/godot-three.ts';\nimport { registry } from './scripts.ts';\n` : ''}
 const game = new Game();
 game.scene.background = new THREE.Color(0x87a7c7);
 game.scene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1));
@@ -418,7 +426,12 @@ let found: THREE.PerspectiveCamera | undefined;
 world.traverse(o => { if (!found && o instanceof THREE.PerspectiveCamera) found = o; });
 if (found) game.camera = found;
 else game.camera.position.set(0, 2, 8);` : 'game.camera.position.set(0, 2, 8);'}
-game.start();
+${fromGodot ? `
+// Runs the ported scripts in Godot's order. The game loop above draws; the bridge counts the fixed steps itself.
+const godot = new GodotBridge(game.scene, registry);
+${main ? 'godot.play(world);\n' : 'godot.start();\n'}godot.listen();
+game.behaviours.add({ update: dt => godot.advance(dt) });
+` : ''}game.start();
 `;
   }
   if (to === 'godot' || to === 'godot-csharp') {

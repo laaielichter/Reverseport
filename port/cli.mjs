@@ -116,7 +116,7 @@ Usage: reverseport <command> [positional] [--key value] [--json '{…}'] [--requ
 
 Reverse engineering
   scan <folder>              engine, languages, entry points (projects and game builds)
-  graph <folder>             dependency graph, cycles, port order   (--format mermaid)
+  graph <folder>             dependency graph, cycles, port order   (--format mermaid, --focus <file>)
   symbols <file|folder>      classes, functions, signals            (--match player)
   scene <file>               Godot .tscn/.tres/project.godot, Unity .unity/.prefab
   binary <file>              PE/.NET/ELF/Mach-O/wasm/class/dex      (--strings.match "*.dll")
@@ -163,7 +163,7 @@ Porting
   plan <source> --to unity   plan a port and scaffold the output project
   unit <planId>              next unit with source, API hints, conventions
   write <planId> <unit> --content "…" | --copy | --request write.json
-  draft <planId> [unit]      GDScript → C# first draft of a unit (--all: every waiting script; or --file x.gd --to unity)
+  draft <planId> [unit]      GDScript → C# or TypeScript first draft of a unit (--all: every waiting script; or --file x.gd --to threejs)
   port-scene <planId> <unit> convert a scene/prefab
   copy-assets <planId>       copy all asset units
   status [planId]            progress or --view ready, route, impact
