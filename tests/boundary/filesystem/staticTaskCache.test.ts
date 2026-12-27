@@ -205,6 +205,48 @@ it("restores a real lint report across cold, warm, and fresh consumer checkouts"
   );
 });
 
+it("restores the generated skill without touching hand-written skills", async () => {
+  const root = await createTestTempDirectory("rea-skill-cache-");
+  const cache = await createTestTempDirectory("rea-skill-cache-store-");
+  const source = join(root, ".agents/skills/reverse-engineer-anything");
+  const generated = join(root, "skills/reverse-engineer-anything/SKILL.md");
+  const handWritten = join(root, "skills/port-project/SKILL.md");
+  for (const directory of [source, dirname(generated), dirname(handWritten)])
+    await mkdir(directory, { recursive: true });
+  await symlink(
+    join(repository, "node_modules"),
+    join(root, "node_modules"),
+    "junction",
+  );
+  await writeTaskFixture(root, ["artifacts:skills"], {
+    "artifacts:skills":
+      "node --eval \"fs.copyFileSync('.agents/skills/reverse-engineer-anything/SKILL.md','skills/reverse-engineer-anything/SKILL.md')\"",
+  });
+  await writeFile(
+    join(root, ".gitignore"),
+    "node_modules/\n.cache/\n.turbo/\n/skills/reverse-engineer-anything/\n",
+  );
+  await writeFile(join(source, "SKILL.md"), "generated\n");
+  await writeFile(handWritten, "first text\n");
+  await workflowGit(root, ["init", "--initial-branch=main"]);
+  await workflowGit(root, ["add", "."]);
+  await workflowGit(root, ["commit", "-m", "test: seed skill cache"]);
+
+  const cold = runTurbo(root, "artifacts:skills", cache);
+  expect(cold.error).toBeUndefined();
+  expect(cold.status, cold.stderr).toBe(0);
+  expect(await readFile(generated, "utf8")).toBe("generated\n");
+
+  await writeFile(handWritten, "newer text\n");
+  await rm(generated);
+  const warm = runTurbo(root, "artifacts:skills", cache);
+  expect(warm.error).toBeUndefined();
+  expect(warm.status, warm.stderr).toBe(0);
+  expect(warm.stdout).toMatch(/Cached:\s+1 cached/u);
+  expect(await readFile(generated, "utf8")).toBe("generated\n");
+  expect(await readFile(handWritten, "utf8")).toBe("newer text\n");
+});
+
 it.each(["workflow", "action manifest"])(
   "invalidates Knip for GitHub %s entrypoints and module contents",
   async (kind) => {
