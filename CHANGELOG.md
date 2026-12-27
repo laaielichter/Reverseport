@@ -1,5 +1,23 @@
 # Changelog
 
+## [1.41.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.40.0...reverseport-1.41.0) (2026-12-27)
+
+
+### Features
+
+* **apicheck:** know the Godot 4.8 API ([#276](https://github.com/laaielichter/Reverseport/issues/276)) ([d2af6b8](https://github.com/laaielichter/Reverseport/commit/d2af6b873555a09bc4408499ed7029dc076ca641))
+* **draft:** translate GDScript set/get properties to C# properties ([#273](https://github.com/laaielichter/Reverseport/issues/273)) ([3f1f31a](https://github.com/laaielichter/Reverseport/commit/3f1f31a8ec384b64c8ed6e78d304714c79126c60))
+* **graph:** add focus and depth to re_graph ([#275](https://github.com/laaielichter/Reverseport/issues/275)) ([e767a2b](https://github.com/laaielichter/Reverseport/commit/e767a2bbe4b2df4873d6b8cbf025e790b9f4cd47))
+* **graph:** show what a file or folder needs to move as a whole ([#271](https://github.com/laaielichter/Reverseport/issues/271)) ([e999ef7](https://github.com/laaielichter/Reverseport/commit/e999ef7852a2b4820c3b6719160b354159b66ee4))
+* **port:** translate GDScript to TypeScript for three.js, checked against Godot 4.8 ([#274](https://github.com/laaielichter/Reverseport/issues/274)) ([1281ea9](https://github.com/laaielichter/Reverseport/commit/1281ea91b03bd00f98efc060ac2d969f71a6d354))
+* **port:** tweens, keys and mouse events in three.js ports ([#277](https://github.com/laaielichter/Reverseport/issues/277)) ([c0a4baa](https://github.com/laaielichter/Reverseport/commit/c0a4baab2546c2c3b24b24dbc9ff92c407de8128))
+
+
+### Bug Fixes
+
+* **build:** keep hand-written skills out of the build cache ([#279](https://github.com/laaielichter/Reverseport/issues/279)) ([d4071a5](https://github.com/laaielichter/Reverseport/commit/d4071a5608781e518e409f4dce255b197fe9c713))
+* **draft:** mark a C# setter whose body declares its own value ([#278](https://github.com/laaielichter/Reverseport/issues/278)) ([17f9d05](https://github.com/laaielichter/Reverseport/commit/17f9d05cb7458caffc94a0287d4ad9ae22b95746))
+
 ## [1.40.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.39.0...reverseport-1.40.0) (2026-12-25)
 
 
