@@ -168,7 +168,7 @@
         {
           "mode": "dependencyOutputs",
           "globs": [
-            "skills/**",
+            "skills/reverse-engineer-anything/**",
             "docs/public/product-catalog.json",
             "docs/verification/managed-conformance-manifest.json",
             "docs/verification/managed-conformance-ledger.json"
@@ -196,7 +196,7 @@
         "scripts/lib/verifier-source-loader.mjs",
         ".agents/skills/reverse-engineer-anything/**"
       ],
-      "outputs": ["skills/**"]
+      "outputs": ["skills/reverse-engineer-anything/**"]
     },
     "artifacts:product-catalog": {
       "dependsOn": ["compile"],
