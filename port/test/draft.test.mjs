@@ -268,7 +268,7 @@ test('nothing is dropped: what cannot be translated stays in place with a PORT m
   const { content: c, markers } = gd(`
 extends Node
 
-var hp := 10:
+static var hp := 10:
 	set(value):
 		hp = max(value, 0)
 var mystery = compute()
@@ -282,7 +282,7 @@ func run(data):
 		print("line"))
 	return data
 `);
-  assert.match(c, /public int Hp = 10; \/\/ PORT: property hp has a setter or getter/);
+  assert.match(c, /public static int Hp = 10; \/\/ PORT: property hp has a setter or getter/);
   assert.match(c, /\/\/ set\(value\):\n\s+\/\/ hp = max\(value, 0\)/, 'the setter body is kept as a comment');
   assert.match(c, /public Variant Mystery = Compute\(\); \/\/ PORT: type of mystery could not be inferred/);
   assert.match(c, /public Variant Run\(Variant data\) \/\/ PORT: return type of run\(\) is not declared/);
@@ -507,3 +507,82 @@ func kind(v, ok: bool) -> String:
     assert.ok(balanced(c));
   });
 }
+
+test('Godot C#: GDScript properties with set/get become C# properties with backing fields (#174)', () => {
+  const { content: c, markers } = gd(`
+extends Node
+
+signal health_changed(value: int)
+
+var health: int = 10:
+	set(value):
+		health = clamp(value, 0, 10)
+		health_changed.emit(health)
+	get:
+		return health
+
+var speed: float = 2.0: set = _set_speed
+
+func _set_speed(v: float) -> void:
+	speed = max(v, 0.0)
+`);
+  assert.match(c, /private int _health = 10;\n\s+public int Health\n\s+\{\n\s+get\n\s+\{\n\s+return _health;\n\s+\}\n\s+set\n\s+\{\n\s+_health = Mathf\.Clamp\(value, 0, 10\);\n\s+EmitSignal\(SignalName\.HealthChanged, _health\);\n\s+\}\n\s+\}/);
+  assert.match(c, /private float _speed = 2\.0f;\n\s+public float Speed\n\s+\{\n\s+get => _speed;\n\s+set => SetSpeed\(value\);\n\s+\}/);
+  assert.match(c, /private void SetSpeed\(float v\)\n\s+\{\n\s+_speed = Mathf\.Max\(v, 0\.0f\);\n\s+\}/);
+  assert.equal(markers.length, 0, JSON.stringify(markers));
+  assert.ok(balanced(c));
+});
+
+test('Godot C#: property setter renames parameter, scopes self.prop, handles single accessors and export (#174)', () => {
+  const { content: c, markers } = gd(`
+extends Node
+
+@export_range(0, 100) var armor: int = 20:
+	set(new_val):
+		self.armor = clamp(new_val, 0, 100)
+
+var label: String = "ok":
+	get:
+		return label.to_upper()
+
+var ratio: float: get = _get_ratio, set = _set_ratio
+var health: int = 5:
+	set(v):
+		health = v + _health
+var _health: int = 1
+
+func _set_ratio(v: float) -> void:
+	ratio = clamp(v, 0.0, 1.0)
+
+func _get_ratio() -> float:
+	return ratio
+`);
+  assert.match(c, /private int _armor = 20;\n\s+\[Export\(PropertyHint\.Range, "0,100"\)\]\n\s+public int Armor\n\s+\{\n\s+get => _armor;\n\s+set\n\s+\{\n\s+this\._armor = Mathf\.Clamp\(value, 0, 100\);\n\s+\}\n\s+\}/);
+  assert.match(c, /private string _label = "ok";\n\s+public string Label\n\s+\{\n\s+get\n\s+\{\n\s+return _label\.ToUpper\(\);\n\s+\}\n\s+set => _label = value;\n\s+\}/);
+  assert.match(c, /private float _ratio;\n\s+public float Ratio\n\s+\{\n\s+get => GetRatio\(\);\n\s+set => SetRatio\(value\);\n\s+\}/);
+  assert.match(c, /private void SetRatio\(float v\)\n\s+\{\n\s+_ratio = Mathf\.Clamp\(v, 0\.0f, 1\.0f\);\n\s+\}/);
+  assert.match(c, /private float GetRatio\(\)\n\s+\{\n\s+return _ratio;\n\s+\}/);
+  assert.match(c, /private int _healthBacking = 5;\n\s+public int Health\n\s+\{\n\s+get => _healthBacking;\n\s+set\n\s+\{\n\s+_healthBacking = value \+ _health;\n\s+\}\n\s+\}/, 'backing field avoids colliding with an existing _health member');
+  assert.doesNotMatch(c, /newVal/);
+  assert.equal(markers.length, 0, JSON.stringify(markers));
+  assert.ok(balanced(c));
+});
+
+test('Godot C#: unsupported property forms keep the PORT marker and Unity is left unchanged (#174)', () => {
+  const missing = gd(`
+extends Node
+var speed: float = 2.0: set = _missing_setter
+`);
+  assert.match(missing.content, /public float Speed = 2\.0f; \/\/ PORT: property speed has a setter or getter/);
+  assert.equal(missing.markers.length, 1);
+
+  const unity = gd(`
+extends Node
+var hp: int = 10:
+	set(value):
+		hp = max(value, 0)
+`, { to: 'unity' });
+  assert.match(unity.content, /public int hp = 10; \/\/ PORT: property hp has a setter or getter/);
+  assert.match(unity.content, /\/\/ set\(value\):\n\s+\/\/ hp = max\(value, 0\)/);
+  assert.equal(unity.markers.length, 1);
+});
