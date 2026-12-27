@@ -815,10 +815,12 @@ export function ex(e, ctx) {
     }
     case 'await': return exAwait(e, ctx);
     case 'lambda': {
-      const saved = ctx.locals;
-      ctx.locals = new Set([...saved, ...e.params.map(p => p.name)]);
+      const saved = { locals: ctx.locals, deltaName: ctx.deltaName };
+      ctx.locals = new Set([...saved.locals, ...e.params.map(p => p.name)]);
+      // A lambda parameter hides an outer one that is written another way (a setter's value, _process's delta).
+      if (e.params.some(p => p.name === ctx.deltaName)) ctx.deltaName = null;
       const body = ex(e.body, ctx);
-      ctx.locals = saved;
+      Object.assign(ctx, saved);
       return `(${e.params.map(p => (p.type ? `${csType(p.type, ctx)} ${camel(p.name)}` : camel(p.name))).join(', ')}) => ${body}`;
     }
     case 'bin': {
@@ -1187,6 +1189,18 @@ function parseVarDecl(text) {
   return { name: m[1], type: type || null, init: init || null, hasColon, inlineAcc };
 }
 
+/** Does a setter body declare its own `value`? C# has already given that name to the parameter of every setter. */
+function declaresValue(nodes) {
+  let found = false;
+  walkNodes(nodes, n => {
+    const text = n.text.replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'/g, '""');
+    const names = [...text.matchAll(/\b(?:var|for)\s+(\w+)/g)].map(m => m[1]);
+    for (const m of text.matchAll(/\bfunc\b[^(]*\(([^)]*)\)/g)) names.push(...m[1].split(',').map(p => /^\s*(\w+)/.exec(p)?.[1] ?? ''));
+    if (names.some(name => name && camel(name) === 'value')) found = true;
+  });
+  return found;
+}
+
 /** Parse a GDScript property's short (`set = fn`) or block (`set(v):` / `get:`) accessors, or null if unsupported. */
 function parsePropertyAccessors(decl, node, members) {
   if (decl.inlineAcc) {
@@ -1210,6 +1224,7 @@ function parsePropertyAccessors(decl, node, members) {
     let m;
     if ((m = /^set\s*\(\s*(\w+)\s*\)\s*:\s*([\s\S]*)$/.exec(child.text))) {
       if (out.set) return null;
+      if (m[1] !== 'value' && declaresValue([{ text: m[2], children: child.children }])) return null;
       out.set = { param: m[1], inline: m[2].trim(), node: child };
     } else if ((m = /^get\s*(?:\(\s*\))?\s*:\s*([\s\S]*)$/.exec(child.text))) {
       if (out.get) return null;
