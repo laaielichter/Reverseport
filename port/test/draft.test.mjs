@@ -586,3 +586,26 @@ var hp: int = 10:
   assert.match(unity.content, /\/\/ set\(value\):\n\s+\/\/ hp = max\(value, 0\)/);
   assert.equal(unity.markers.length, 1);
 });
+
+test('Godot C#: a setter that declares its own "value" stays marked, and lambda parameters keep their own name', () => {
+  const setter = body => gd(`\nextends Node\nvar a := 1:\n\tset(v):\n${body.map(l => `\t\t${l}\n`).join('')}`);
+  for (const body of [
+    ['var value = v * 2', 'a = value'],
+    ['for value in [v]:', '\ta = value'],
+    ['var f = func(value): return value + v', 'a = f.call(1)'],
+    ['match v:', '\tvar value: a = value'],
+  ]) {
+    const { content: c, markers } = setter(body);
+    assert.match(c, /public int A = 1; \/\/ PORT: property a has a setter or getter/, body[0]);
+    assert.ok(c.includes(`// ${body[0]}`), 'the source is kept as a comment');
+    assert.equal(markers.length, 1);
+  }
+  assert.match(setter(['print("var value")', 'a = v']).content, /_a = value;/, 'text is not a declaration');
+  assert.match(setter(['var f = func(v): return v + 1', 'a = f.call(2)']).content, /var f = \(v\) => v \+ 1;/, 'the lambda has its own v');
+  const named = gd('\nextends Node\nvar a := 1:\n\tset(value):\n\t\tvar f = func(value): return value + 1\n\t\ta = f.call(value)\n');
+  assert.match(named.content, /var f = \(value\) => value \+ 1;/);
+  assert.equal(named.markers.length, 0);
+  const process = gd('\nextends Node\nfunc _process(delta):\n\tvar f = func(delta): return delta + 1\n\tprint(f.call(2), delta)\n').content;
+  assert.match(process, /var f = \(delta\) => delta \+ 1;/);
+  assert.match(process, /\(float\)delta/, 'outside the lambda it is the frame time');
+});
