@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.43.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.42.0...reverseport-1.43.0) (2026-12-29)
+
+
+### Features
+
+* decompile Android and Java code to Java, and list fewer tools per session ([#286](https://github.com/laaielichter/Reverseport/issues/286)) ([712b72e](https://github.com/laaielichter/Reverseport/commit/712b72eda9af97227f3cb5a678fe39b33e719882))
+* **knowledge:** add Unity to three.js API map ([#285](https://github.com/laaielichter/Reverseport/issues/285)) ([8c3bc1c](https://github.com/laaielichter/Reverseport/commit/8c3bc1c09c56eac9305edbae18f3ac4245a4c0fc))
+
+
+### Documentation
+
+* add Polish README translation ([#284](https://github.com/laaielichter/Reverseport/issues/284)) ([7f62f99](https://github.com/laaielichter/Reverseport/commit/7f62f992dce0fa274e124f1427689279d8276a33))
+
 ## [1.42.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.41.0...reverseport-1.42.0) (2026-12-29)
 
 
