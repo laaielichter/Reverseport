@@ -53,6 +53,9 @@ routes in the main skill and cite their Evidence.
   `re_sqlite`, `re_python` (PyInstaller, `.pyc`), `re_lua`, `re_gosym` (Go and
   Rust names), `re_classes` (C++ RTTI) and `re_addressables` (Unity). They
   read names and structure; none decompiles, decrypts or runs anything.
+- `re_csharp` turns .NET assemblies and Unity Mono builds back into C# source; `re_native` lists machine code
+  (functions, texts, callers, look-alikes) with nothing installed; `re_match` compares a function you compiled with
+  the original, instruction by instruction.
 - `re_binary` also names packers, protectors, installers and compilers with
   the evidence. Detection only: nothing is unpacked, decrypted or patched.
 - `re_binary` reads PE (with .NET types and methods), ELF, Mach-O, wasm, Java

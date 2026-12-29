@@ -606,7 +606,7 @@ write:        ((a % b) + b) % b</code></pre>
     <div class="wrap split">
       <div>
         <h2>Works with the agent you already use</h2>
-        <p class="intro">Any vendor and any model size. An agent sees 103 tools, or 125 with the deep-analysis engine. A shorter list for small models is one setting away, <code>run_batch</code> does several steps in one call, long work runs as a task instead of timing out, and results over 256 KB are saved to a file instead of flooding the context.</p>
+        <p class="intro">Any vendor and any model size. An agent sees 106 tools, or 128 with the deep-analysis engine. A shorter list for small models is one setting away, <code>run_batch</code> does several steps in one call, long work runs as a task instead of timing out, and results over 256 KB are saved to a file instead of flooding the context.</p>
       </div>
       <div>
         <ul class="agents" aria-label="Agents it works with">
@@ -634,10 +634,11 @@ write:        ((a % b) + b) % b</code></pre>
         <li><span class="name">godot-port</span><p>Godot 4 to Unity, Unreal, three.js or Godot C#: signals, node paths, autoloads, physics, input and axes.</p></li>
         <li><span class="name">unity-to-godot</span><p>Unity to Godot 4: MonoBehaviours, prefabs and scenes to <code>.tscn</code>, colliders and rigidbodies.</p></li>
         <li><span class="name">port-verify</span><p>The finish line: fix what is left, then hand over with an honest list of what still needs a human.</p></li>
+        <li><span class="name">match-decompile</span><p>Native code back to C that compiles to the same machine code, with re_match as the referee.</p></li>
         <li><span class="name">proof-case</span><p>Evidence, claims that cite it, decisions with what was rejected, real tests and open unknowns.</p></li>
         <li><span class="name">troubleshoot</span><p>Unreadable scenes, packs that will not list, refused paths and MCP connection problems.</p></li>
       </ul>
-      <p class="note">The Claude Code plugin adds the <code>port-architect</code> agent, which runs a whole port from recon to hand-over, and guard hooks. The MCP server also lists these nine skills as prompts, for clients that show MCP prompts. A copied skill can be older than the tool: <code>reverseport skills get &lt;name&gt;</code> prints the one that matches your version.</p>
+      <p class="note">The Claude Code plugin adds the <code>port-architect</code> agent, which runs a whole port from recon to hand-over, and guard hooks. The MCP server also lists these ten skills as prompts, for clients that show MCP prompts. A copied skill can be older than the tool: <code>reverseport skills get &lt;name&gt;</code> prints the one that matches your version.</p>
     </div>
   </section>
 

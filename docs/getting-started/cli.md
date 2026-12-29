@@ -48,6 +48,9 @@ one tool's full schema. Options are the tool's arguments: `--key value`, with a 
 | `archive <file>`                               | `re_archive`      | `--action extract`, `--match`, `--limit`, `--out`; `.apk`/`.ipa`: `--manifest` adds the decoded manifest or the whole `Info.plist`; `.apk`: `--resource-strings N` lists string resources |
 | `binary <file>`                                | `re_binary`       | `--strings.match`, `--strings.limit`, `--names.match`; `--resources.strings true` also lists the PE string tables, `--resources.limit N`                                                  |
 | `save <file> [other]`                          | `re_save`         | A second file diffs two saves; `--action schema` writes a JSON schema and data classes. Reads GVAS, Apple property lists and Steam VDF/ACF too                                            |
+| `csharp <file> [type]` (alias `dotnet`)        | `re_csharp`       | `--member Hit`; `--action export --out <folder>`; `--action uses --match PlayerPrefs`; `--refs <folder>` with referenced assemblies                                                       |
+| `native <file> [function]` (alias `disasm`)    | `re_native`       | `--action uses --match "game over"`; `--action functions --match main`; `--action similar --against <other build>`; `--action rank`                                                       |
+| `match <original> <yours> [function]`          | `re_match`        | `--as <name in your file>`; `--context N` equal lines around a difference; `--log false`; without a function: a table of the whole file                                                   |
 | `sourcemap <file\|folder>`                     | `re_sourcemap`    | `--out <folder>`; `--write false` only lists; `--include-dependencies` also writes `node_modules` sources; `--locate.line N --locate.column N` names the original position                |
 | `secrets <path>`                               | `re_secrets`      | `--kinds url,jwt,aws_access_key`; `--match`; `--reveal` shows credential values in full (default: redacted)                                                                               |
 | `rules <path>` (alias `yara`)                  | `re_rules`        | `--action list` shows the rules, `--action check --rules my.yar` validates yours; `--packs middleware,packers`; `--tags audio`                                                            |
@@ -66,6 +69,9 @@ one tool's full schema. Options are the tool's arguments: `--key value`, with a 
 ```bash
 reverseport struct --files slot1.sav,slot2.sav,slot3.sav   # fields with evidence, record columns, a Kaitai .ksy draft
 reverseport decode ./data.win --match obj_player --asm     # GameMaker: only the player's events, with assembly
+reverseport csharp ./MyUnityGame --action export --out ./source
+reverseport native ./game --action uses --match "game over"
+reverseport match original.o mine.o spawn
 reverseport archive ./game.apk --manifest --resource-strings 50
 reverseport unreal ./Game.locres --match Menu
 reverseport sourcemap ./dist                               # the original sources of a web bundle, from its source maps
@@ -75,7 +81,8 @@ reverseport wire --hex 0a03616263                          # protobuf, MessagePa
 reverseport gosym ./server --action functions --match main.
 ```
 
-Each has a page with a real result: [unknown formats from samples](../re-struct.md), [Ren'Py](../renpy.md),
+Each has a page with a real result: [.NET and Unity Mono to C#](../csharp.md), [machine code](../native.md),
+[checking a match](../matching.md), [unknown formats from samples](../re-struct.md), [Ren'Py](../renpy.md),
 [GameMaker](../gamemaker.md), [Unreal](../unreal.md), [Android and iOS](../android-ios.md) and
 [Godot exports](../godot-pck.md#back-to-an-editable-project).
 
