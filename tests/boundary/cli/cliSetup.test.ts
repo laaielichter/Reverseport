@@ -296,8 +296,8 @@ describe("TTY setup dry run", () => {
     expect(output).toContain("Skill directory is a symbolic link.");
     expect(output).toContain(linked);
     expect(output).toContain("--skill=false");
-    expect(output).not.toContain("REA setup plan");
-    expect(output).not.toContain("Install or update the REA skill");
+    expect(output).not.toContain("ReversePort setup plan");
+    expect(output).not.toContain("Install or update the ReversePort skill");
     expect((await lstat(linked)).isSymbolicLink()).toBe(true);
     expect(await readFile(join(managed, "SKILL.md"), "utf8")).toBe(original);
     expect(await readdir(managed)).toEqual(["SKILL.md"]);
@@ -412,7 +412,7 @@ describe("interactive setup journey", () => {
   it("shows detected and absent clients without preselecting detected clients", async () => {
     const result = await runJourney(
       [
-        step("Which agents should use REA?", "\u001b[B"),
+        step("Which agents should use ReversePort?", "\u001b[B"),
         step("Not detected · configuration is still available", "\r"),
       ],
       false,
@@ -422,15 +422,15 @@ describe("interactive setup journey", () => {
     expect(result.output).toContain(
       "Not detected · configuration is still available",
     );
-    expect(result.output).toContain("Which agents should use REA?");
-    expect(result.output).not.toContain("What should REA set up?");
+    expect(result.output).toContain("Which agents should use ReversePort?");
+    expect(result.output).not.toContain("What should ReversePort set up?");
     expect(result.decision.selectedActionIds).toEqual([]);
   });
 
   it("selects an absent OpenCode client and bundles its skill", async () => {
     const result = await runJourney(
       [
-        step("Which agents should use REA?", "\u001b[B \r"),
+        step("Which agents should use ReversePort?", "\u001b[B \r"),
         step("Apply these 2 changes?", "\r"),
       ],
       false,
@@ -455,7 +455,7 @@ describe("interactive setup journey", () => {
   it("shows the launcher, backup, and path before final approval", async () => {
     const result = await runJourney(
       [
-        step("Which agents should use REA?", " \r"),
+        step("Which agents should use ReversePort?", " \r"),
         step("Apply these 2 changes?", "\r"),
       ],
       false,
@@ -478,7 +478,7 @@ describe("interactive setup journey", () => {
 
   it("treats final No as cancellation", async () => {
     const result = await runJourney([
-      step("Which agents should use REA?", " \r"),
+      step("Which agents should use ReversePort?", " \r"),
       step("Apply these 2 changes?", "\u001b[D\r"),
     ]);
     expect(result.output).toContain("Setup cancelled. No changes were made.");
@@ -488,7 +488,7 @@ describe("interactive setup journey", () => {
 
   it("restores the terminal after Ctrl-C during selection", async () => {
     const result = await runJourney([
-      step("Which agents should use REA?", "\u0003"),
+      step("Which agents should use ReversePort?", "\u0003"),
     ]);
     expect(result.output).toContain("\u001b[?25h");
     expect(result.decision.cancelled).toBe(true);
@@ -496,8 +496,8 @@ describe("interactive setup journey", () => {
 
   it("can install the skill for CLI use without an agent registration", async () => {
     const result = await runJourney([
-      step("Which agents should use REA?", "\r"),
-      step("Install the guided REA skill for CLI use?", "\u001b[D\r"),
+      step("Which agents should use ReversePort?", "\r"),
+      step("Install the guided ReversePort skill for CLI use?", "\u001b[D\r"),
       step("Apply this change?", "\r"),
     ]);
     expect(result.decision.selectedActionIds).toEqual(["install_skill"]);
@@ -507,7 +507,7 @@ describe("interactive setup journey", () => {
   it("offers Hopper separately and defaults against installing it", async () => {
     const result = await runJourney(
       [
-        step("Which agents should use REA?", " \r"),
+        step("Which agents should use ReversePort?", " \r"),
         step("Install Hopper for deep binary analysis?", "\r"),
         step("Apply these 2 changes?", "\r"),
       ],
@@ -535,10 +535,10 @@ describe("interactive setup journey", () => {
     ]);
   });
 
-  it("preselects only a prior REA registration", async () => {
+  it("preselects only a prior ReversePort registration", async () => {
     const result = await runJourney(
       [
-        step("Which agents should use REA?", "\r"),
+        step("Which agents should use ReversePort?", "\r"),
         step("Apply these 2 changes?", "\r"),
       ],
       false,
@@ -554,7 +554,7 @@ describe("interactive setup journey", () => {
 
 describe("interactive setup completion", () => {
   it.each([
-    { npmCommand: "", userAgent: "", launcher: "rea" },
+    { npmCommand: "", userAgent: "", launcher: "reverseport" },
     {
       npmCommand: "exec",
       userAgent: "npm/10.9.0 node/v24.11.0 linux x64",
