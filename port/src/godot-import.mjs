@@ -2,9 +2,9 @@
 // lossless WebP is decoded to PNG, lossy WebP stays .webp), audio (.sample → .wav, QOA included; .oggvorbisstr/.oggstr
 // → .ogg, .mp3str → .mp3) and translations (.translation → .csv).
 // The layouts are taken from Godot's source; each section names the file and the fields it relies on. What cannot
-// be converted without guessing (Basis Universal, ASTC, BPTC, ...) is reported with its format and size and left.
+// be converted without guessing (Basis Universal, PVRTC, ...) is reported with its format and size and left.
 import { RPError } from './util.mjs';
-import { decodeTexture, encodePng } from './texture.mjs';
+import { decodeHdr, decodeTexture, encodeHdr, encodePng } from './texture.mjs';
 import { decodeWebp } from './webp.mjs';
 
 /** Extensions of imported resources this module handles (or reports). */
@@ -47,7 +47,8 @@ const RAW_PICK = {
   RG8: (s, o) => [s[o], s[o + 1], 0, 255], RGB8: (s, o) => [s[o], s[o + 1], s[o + 2], 255], RGBA8: (s, o) => [s[o], s[o + 1], s[o + 2], s[o + 3]],
 };
 // Godot format → the id of the same block format in texture.mjs (its decoders are keyed by Unity TextureFormat).
-const BLOCK_DECODER = { DXT1: 10, DXT5: 12, RGTC_R: 26, RGTC_RG: 27, ETC: 34, ETC2_RGB8: 45, ETC2_RGBA8: 47 };
+const BLOCK_DECODER = { DXT1: 10, DXT3: 11, DXT5: 12, RGTC_R: 26, RGTC_RG: 27, BPTC_RGBA: 25, ETC: 34, ETC2_R11: 41, ETC2_RG11: 43, ETC2_RGB8: 45, ETC2_RGB8A1: 46, ETC2_RGBA8: 47, ETC2_RA_AS_RG: 47, DXT5_RA_AS_RG: 12, ASTC_4x4: 54, ASTC_6x6: 56, ASTC_8x8: 57 };
+const HDR_DECODER = { RF: 18, RGF: 19, RGBF: 'RGBFloat', RGBAF: 20, RH: 15, RGH: 16, RGBH: 'RGBHalf', RGBAH: 17, RGBE9995: 22, BPTC_RGBF: 'BC6H_SIGNED', BPTC_RGBFU: 24, ASTC_4x4_HDR: 66, ASTC_6x6_HDR: 68, ASTC_8x8_HDR: 69 };
 
 /** Level 0 of a Godot Image → RGBA rows (top-down, as Godot stores them), or null when the format is not decoded here. */
 export function godotImageToRgba(data, name, w, h) {
@@ -63,6 +64,8 @@ export function godotImageToRgba(data, name, w, h) {
   const rgba = decodeTexture(data, BLOCK_DECODER[name], w, h, { flip: false });
   // texture.mjs shows BC4 as grey; Godot's RGTC_R is a red channel, like R8.
   if (rgba && name === 'RGTC_R') for (let i = 0; i < rgba.length; i += 4) { rgba[i + 1] = 0; rgba[i + 2] = 0; }
+  // Two channels kept in red and alpha, where these formats are most precise.
+  if (rgba && /_RA_AS_RG$/.test(name)) for (let i = 0; i < rgba.length; i += 4) { rgba[i + 1] = rgba[i + 3]; rgba[i + 2] = 0; rgba[i + 3] = 255; }
   return rgba;
 }
 
@@ -129,6 +132,8 @@ function imageOutput(img) {
   }
   if (img.dataFormat === 'basis_universal') return { reason: `Basis Universal (${img.payload?.length ?? 0} bytes, ${where}): not transcoded here, the file is left as it is` };
   if (img.dataFormat !== 'image') return { reason: `data format ${img.dataFormat} is not known` };
+  const hdr = HDR_DECODER[img.format] && decodeHdr(img.payload, HDR_DECODER[img.format], img.width, img.height, { flip: false });
+  if (hdr) return { ext: '.hdr', data: encodeHdr(hdr, img.width, img.height), how: `decoded ${img.format} to Radiance .hdr (no alpha)${img.mipmaps ? ', largest mip level' : ''}` };
   const rgba = godotImageToRgba(img.payload, img.format, img.width, img.height);
   if (!rgba) return { reason: `${where} (${img.payload.length} bytes): this pixel format is not decoded here, the file is left as it is` };
   return { ext: '.png', data: encodePng(rgba, img.width, img.height), how: `decoded ${img.format}${img.mipmaps ? ', largest mip level' : ''}` };

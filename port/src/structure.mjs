@@ -9,8 +9,9 @@
  * nodes: Map id → { id, order, stmts: [], end }.
  * end: { k:'goto', to } | { k:'if', c, t, f } | { k:'switch', e, cases:[{ v:[…], to }], def } | { k:'stop' } | { k:'multi', to:[…] }
  * `multi` belongs to a node whose statements jump by themselves (a try statement).
+ * goCase: the language can jump from one case into another; without it such a case moves behind the switch.
  */
-export function structure(nodes, entry, { not }) {
+export function structure(nodes, entry, { not, goCase = true }) {
   const succ = n => {
     const e = n.end;
     switch (e.k) {
@@ -99,7 +100,7 @@ export function structure(nodes, entry, { not }) {
       const joins = own.filter(k => preds.get(k).length > 1), lastJoin = Math.max(-1, ...joins.map(k => nodes.get(k).order)), inside = new Set();
       const targets = new Set(e.cases.map(c => c.to));
       const late = own.filter(k => !targets.has(k) && k !== e.def);
-      for (const k of joins) if (targets.has(k) && k !== e.def && (late.length || nodes.get(k).order !== lastJoin) && preds.get(k).every(p => p === id || own.some(o => o !== k && targets.has(o) && dom(o, p) && !(loops.get(o)?.has(p))))) inside.add(k);
+      if (goCase) for (const k of joins) if (targets.has(k) && k !== e.def && (late.length || nodes.get(k).order !== lastJoin) && preds.get(k).every(p => p === id || own.some(o => o !== k && targets.has(o) && dom(o, p) && !(loops.get(o)?.has(p))))) inside.add(k);
       for (let again = true; again;) { again = false; for (const k of inside) if (!preds.get(k).every(p => p === id || own.some(o => o !== k && (preds.get(o).length === 1 || inside.has(o)) && dom(o, p)))) { inside.delete(k); again = true; } }
       for (const c of e.cases) { if (c.to === e.def) continue; (byTarget.get(c.to) ?? byTarget.set(c.to, []).get(c.to)).push(...c.v); }
       out.push({ s: 'switch', e: e.e, cases: [...byTarget].sort((x, y) => (nodes.get(x[0])?.order ?? 0) - (nodes.get(y[0])?.order ?? 0)).map(([to, v]) => { if (!inside.has(to)) return { v, body: branch(to) }; used.add(to); return { v, body: emit(to), id: to }; }), def: branch(e.def) });
