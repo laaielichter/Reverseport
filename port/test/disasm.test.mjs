@@ -63,7 +63,7 @@ const bash = '/bin/bash', od = process.platform === 'linux' && process.arch === 
 test('a whole program reads the same as with objdump', { skip: od ? false : 'needs GNU objdump on x86-64 Linux' }, () => {
   const run = (...a) => spawnSync('objdump', a, { encoding: 'utf8', maxBuffer: 1 << 30 }).stdout.split('\n'), head = run('-h', bash).find(l => /\s\.text\s/.test(l)).trim().split(/\s+/);
   const buf = fs.readFileSync(bash), va = parseInt(head[3], 16), off = parseInt(head[5], 16);
-  const norm = s => s.replace(/#.*$/, '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().replace(/, ?/g, ',').replace(/^(data16 |cs |ds |es |ss |rex\.\w+ |rex |addr32 |notrack )+/, '').replace(/^((?:bnd )?(?:j\w+|call|loop\w*|xbegin)) ([0-9a-f]+)$/, '$1 0x$2').replace(/\{[^}]*\}/g, '');
+  const norm = s => s.split('#')[0].split(' <')[0].replace(/\s+/g, ' ').trim().replace(/, ?/g, ',').replace(/^(data16 |cs |ds |es |ss |rex\.\w+ |rex |addr32 |notrack )+/, '').replace(/^((?:bnd )?(?:j\w+|call|loop\w*|xbegin)) ([0-9a-f]+)$/, '$1 0x$2').replace(/\{[^}]*\}/g, '');
   let n = 0, wrong = 0, next = null; const lengths = [];
   for (const l of run('-d', '-M', 'intel', '--no-show-raw-insn', '-w', '-j', '.text', bash)) {
     const m = /^\s*([0-9a-f]+):\t(.*)$/.exec(l); if (!m) continue;
