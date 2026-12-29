@@ -568,23 +568,83 @@ func _get_ratio() -> float:
   assert.ok(balanced(c));
 });
 
-test('Godot C#: unsupported property forms keep the PORT marker and Unity is left unchanged (#174)', () => {
-  const missing = gd(`
+test('Godot C# and Unity: unsupported property forms keep the PORT marker (#174)', () => {
+  for (const to of ['godot-csharp', 'unity']) {
+    const missing = gd(`
 extends Node
 var speed: float = 2.0: set = _missing_setter
-`);
-  assert.match(missing.content, /public float Speed = 2\.0f; \/\/ PORT: property speed has a setter or getter/);
-  assert.equal(missing.markers.length, 1);
+`, { to });
+    assert.match(missing.content, to === 'unity'
+      ? /public float speed = 2\.0f; \/\/ PORT: property speed has a setter or getter/
+      : /public float Speed = 2\.0f; \/\/ PORT: property speed has a setter or getter/);
+    assert.equal(missing.markers.length, 1);
+  }
+});
 
-  const unity = gd(`
+test('Unity: GDScript properties with set/get become C# properties with serialized backing fields', () => {
+  const { content: c, markers } = gd(`
 extends Node
-var hp: int = 10:
-	set(value):
-		hp = max(value, 0)
+
+@export_range(0, 100) var armor: int = 20:
+	set(new_val):
+		self.armor = clamp(new_val, 0, 100)
+
+@export_multiline var bio: String = "":
+	get:
+		return bio
+
+@export var _secret: int = 3:
+	get:
+		return _secret
+
+var speed: float = 2.0: set = _set_speed
+var ratio: float: get = _get_ratio, set = _set_ratio
+var hp: int = 5:
+	set(v):
+		hp = v + _hp
+var _hp: int = 1
+
+func _set_speed(v: float) -> void:
+	speed = max(v, 0.0)
+
+func _set_ratio(v: float) -> void:
+	ratio = clamp(v, 0.0, 1.0)
+
+func _get_ratio() -> float:
+	return ratio
 `, { to: 'unity' });
-  assert.match(unity.content, /public int hp = 10; \/\/ PORT: property hp has a setter or getter/);
-  assert.match(unity.content, /\/\/ set\(value\):\n\s+\/\/ hp = max\(value, 0\)/);
-  assert.equal(unity.markers.length, 1);
+  assert.match(c, /\[Range\(0f, 100f\)\]\n\s+\[SerializeField\] private int _armor = 20;\n\s+public int armor\n\s+\{\n\s+get => _armor;\n\s+set\n\s+\{\n\s+this\._armor = Mathf\.Clamp\(value, 0, 100\);\n\s+\}\n\s+\}/);
+  assert.match(c, /\[TextArea\]\n\s+\[SerializeField\] private string _bio = "";\n\s+public string bio\n\s+\{\n\s+get\n\s+\{\n\s+return _bio;\n\s+\}\n\s+set => _bio = value;\n\s+\}/);
+  assert.match(c, /\[SerializeField\] private int _secretBacking = 3;\n\s+private int _secret\n\s+\{\n\s+get\n\s+\{\n\s+return _secretBacking;\n\s+\}\n\s+set => _secretBacking = value;\n\s+\}/);
+  assert.match(c, /private float _speed = 2\.0f;\n\s+public float speed\n\s+\{\n\s+get => _speed;\n\s+set => SetSpeed\(value\);\n\s+\}/);
+  assert.match(c, /private float _ratio;\n\s+public float ratio\n\s+\{\n\s+get => GetRatio\(\);\n\s+set => SetRatio\(value\);\n\s+\}/);
+  assert.match(c, /private void SetSpeed\(float v\)\n\s+\{\n\s+_speed = Mathf\.Max\(v, 0\.0f\);\n\s+\}/);
+  assert.match(c, /private void SetRatio\(float v\)\n\s+\{\n\s+_ratio = Mathf\.Clamp\(v, 0\.0f, 1\.0f\);\n\s+\}/);
+  assert.match(c, /private float GetRatio\(\)\n\s+\{\n\s+return _ratio;\n\s+\}/);
+  assert.match(c, /private int _hpBacking = 5;\n\s+public int hp\n\s+\{\n\s+get => _hpBacking;\n\s+set\n\s+\{\n\s+_hpBacking = value \+ _hp;\n\s+\}\n\s+\}/);
+  assert.doesNotMatch(c, /newVal/);
+  assert.doesNotMatch(c, /\[Export/);
+  assert.equal(markers.length, 0, JSON.stringify(markers));
+  assert.ok(balanced(c));
+
+  const initState = gd(`
+extends Node
+var hp: int = 5
+var mirror: int = hp:
+	get:
+		return mirror
+`, { to: 'unity' });
+  assert.match(initState.content, /move it to Awake\(\)/);
+
+  const blocked = gd(`
+extends Node
+var a := 1:
+	set(v):
+		var value = v * 2
+		a = value
+`, { to: 'unity' });
+  assert.match(blocked.content, /public int a = 1; \/\/ PORT: property a has a setter or getter/);
+  assert.equal(blocked.markers.length, 1);
 });
 
 test('Godot C#: a setter that declares its own "value" stays marked, and lambda parameters keep their own name', () => {
