@@ -115,3 +115,71 @@ test('Unity hints and leftover checks require identifiable receivers and calls',
     assert.ok(ids('animator.SetFloat("speed",1);').includes('animation-params'));
   }
 });
+
+test('all shipped API maps have unique ids and valid regexes', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const mapsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'knowledge', 'maps');
+  for (const f of fs.readdirSync(mapsDir).filter(x => x.endsWith('.json')).sort()) {
+    const m = JSON.parse(fs.readFileSync(path.join(mapsDir, f), 'utf8'));
+    assert.ok(m.from && m.to && m.title && Array.isArray(m.entries), `${f}: missing metadata`);
+    const ids = new Set();
+    for (const e of m.entries) {
+      assert.ok(e.id && e.topic && e.from && e.to, `${f}: incomplete entry ${JSON.stringify(e)}`);
+      assert.ok(!ids.has(e.id), `${f}: duplicate id ${e.id}`);
+      ids.add(e.id);
+      if (e.pattern) assert.doesNotThrow(() => new RegExp(e.pattern, 'gm'), `${f}:${e.id} pattern`);
+      if (e.leftover) assert.doesNotThrow(() => new RegExp(e.leftover, 'gm'), `${f}:${e.id} leftover`);
+    }
+  }
+});
+
+test('Unity -> three.js map covers core calls and reports on unity-mini plans', async () => {
+  const path = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+  const { portMapTool, apiHits, leftovers } = await import('../src/knowledge.mjs');
+  const { simulate } = await import('../src/plan.mjs');
+  const map = portMapTool({ from: 'unity', to: 'threejs' });
+  assert.equal(map.from, 'unity');
+  assert.equal(map.to, 'threejs');
+  assert.ok(map.entries.length >= 20, `expected >=20 entries, got ${map.entries.length}`);
+
+  const source = [
+    'public class Player : MonoBehaviour {', // 1 monobehaviour
+    '  void Update() {',                     // 2 update
+    '    float dt = Time.deltaTime;',        // 3 time
+    '    transform.position += Vector3.forward * dt;', // 4 transform-position, vector3-math
+    '    var q = Quaternion.Euler(0, 90, 0);', // 5 quaternion-euler
+    '    if (Input.GetKey(KeyCode.Space)) rb.AddForce(Vector3.up);', // 6 input-legacy, rigidbody
+    '    Physics.Raycast(transform.position, Vector3.forward, out var hit, 5f);', // 7 raycast
+    '    audioSource.PlayOneShot(jumpClip);', // 8 audio-source
+    '    animator.SetTrigger("Jump");',      // 9 animator
+    '    Debug.Log(Mathf.Clamp(dt, 0f, 1f));', // 10 debug-log, mathf
+    '  }',
+    '}',
+  ].join('\n');
+  const hits = apiHits(source, 'unity', 'threejs');
+  const lineOf = id => hits.find(h => h.id === id)?.lines?.[0];
+  for (const [id, line] of [
+    ['monobehaviour', 1],
+    ['update', 2],
+    ['time', 3],
+    ['transform-position', 4],
+    ['quaternion-euler', 5],
+    ['input-legacy', 6],
+    ['raycast', 7],
+    ['audio-source', 8],
+    ['animator', 9],
+    ['debug-log', 10],
+    ['mathf', 10],
+  ]) {
+    assert.equal(lineOf(id), line, `${id} expected on line ${line}`);
+  }
+  assert.deepEqual(leftovers('Config.SetBool("ok", true); Resources.Loading();', 'unity', 'threejs'), []);
+  assert.ok(leftovers('Debug.Log("hi");', 'unity', 'threejs').some(l => l.id === 'debug-log'));
+
+  const fixture = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'fixtures', 'unity-mini');
+  const plan = await simulate({ source: fixture, to: 'threejs' });
+  assert.equal(plan.apiMap, 'unity->threejs');
+});
