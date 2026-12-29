@@ -53,7 +53,8 @@ routes in the main skill and cite their Evidence.
   `re_sqlite`, `re_python` (PyInstaller, `.pyc`), `re_lua`, `re_gosym` (Go and
   Rust names), `re_classes` (C++ RTTI) and `re_addressables` (Unity). They
   read names and structure; none decompiles, decrypts or runs anything.
-- `re_csharp` turns .NET assemblies and Unity Mono builds back into C# source; `re_native` lists machine code
+- `re_csharp` turns .NET assemblies and Unity Mono builds back into C# source; `re_java` turns
+  Android apps, `.jar`, `.class` and `.dex` files back into Java; `re_native` lists machine code
   (functions, texts, callers, look-alikes) with nothing installed; `re_match` compares a function you compiled with
   the original, instruction by instruction.
 - `re_binary` also names packers, protectors, installers and compilers with

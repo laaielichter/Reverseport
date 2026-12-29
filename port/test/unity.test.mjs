@@ -45,7 +45,7 @@ test('LZ4 and LZMA decoders: literal runs, overlapping matches, a real encoder\'
   assert.throws(() => lzmaDecode(props, data.subarray(0, data.length >> 1), text.length), { code: 'BAD_FORMAT' });
 });
 
-test('textures: DXT1, RGBA32 and ETC2 decode upside-up; ASTC and BC7 become .astc and .dds files', () => {
+test('textures: DXT1, RGBA32 and ETC2 decode upside-up; ASTC and BC7 become PNG files', () => {
   const dxt = Buffer.from([0x00, 0xf8, 0x1f, 0x00, 0x55, 0x55, 0xff, 0xff]); // rows 0-1 index 1 (blue), rows 2-3 index 3
   const img = decodeTexture(dxt, 10, 4, 4);
   assert.deepEqual([...img.subarray(0, 4)], [85, 0, 170, 255], 'top row is the last stored row (index 3: one third red, two thirds blue)');
@@ -55,14 +55,9 @@ test('textures: DXT1, RGBA32 and ETC2 decode upside-up; ASTC and BC7 become .ast
   assert.equal(decodeTexture(Buffer.alloc(4), 4, 4, 4), null, 'too little data');
   const png = readPng(encodePng(Buffer.from([255, 0, 0, 255, 0, 255, 0, 128]), 2, 1));
   assert.deepEqual([png.width, png.height, ...png.rgba], [2, 1, 255, 0, 0, 255, 0, 255, 0, 128]);
-  const astc = textureFile(Buffer.alloc(16 * 4), 54, 8, 8);
-  assert.equal(astc.ext, '.astc');
-  assert.equal(astc.data.readUInt32LE(0), 0x5ca1ab13);
-  assert.deepEqual([astc.data[4], astc.data[5], astc.data.readUIntLE(7, 3), astc.data.readUIntLE(10, 3)], [4, 4, 8, 8]);
-  const dds = textureFile(Buffer.alloc(16), 25, 4, 4);
-  assert.equal(dds.ext, '.dds');
-  assert.equal(dds.data.toString('latin1', 84, 88), 'DX10');
-  assert.equal(dds.data.readUInt32LE(128), 98, 'DXGI_FORMAT_BC7_UNORM');
+  const astc = textureFile(Buffer.concat(Array(4).fill(Buffer.from('fcfdffffffffffff80800000ffffffff', 'hex'))), 54, 8, 8);
+  assert.deepEqual([astc.ext, ...readPng(astc.data).rgba.subarray(0, 4)], ['.png', 128, 0, 255, 255], 'an ASTC block of one colour');
+  assert.equal(textureFile(Buffer.alloc(16), 25, 4, 4).ext, '.png');
   assert.equal(textureFile(Buffer.alloc(8), 28, 4, 4).ext, '.tex', 'crunched: raw');
 });
 

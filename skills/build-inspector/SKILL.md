@@ -32,6 +32,8 @@ re_archive {file:"Master.bank"} / {file:"Init.bnk"}  → FMOD events + FSB5 samp
 re_archive {file:"Game.pak"}                         → Unreal: entries, compression, stored/Zlib extract; encrypted = listed only
 re_unreal  {file:"<x>.uasset"}                       → Unreal: names, imports, exports; also .utoc file list, .locres texts, GVAS .sav
 re_archive {file:"game.apk"} / {file:"game.ipa"}     → Android manifest (package, versions, permissions, ABIs) / iOS Info.plist
+re_java    {file:"game.apk"}                         → the app's own classes and where it starts; type/member → its Java;
+                                                       action:"uses" → who uses a name or text; action:"export" → .java files
 re_archive {file:"Build/game.data.br"}              → Unity WebGL: data files, StreamingAssets, IL2CPP metadata; Emscripten .data via its loader .js
 re_archive {file:"game.swf"}                         → Flash: stage, AS2/AS3, classes, symbols, images/sounds/ABC extract
 re_archive {file:"<Game>_Data/data.unity3d"}             → Unity build: objects by class and name, scenes, C# scripts in use (+ counts)
@@ -57,8 +59,8 @@ re_binary  {file:"Game.exe"}                         → arch, imports (graphics
 Godot exports store imported resources (`.ctex`, `.scn`, `.res` under `.godot/imported/`) rather than the original
 files; scripts may be compiled or encrypted. Encrypted packs are reported as such — use the project source instead.
 Unity bundles (LZ4/LZMA) and serialized files unpack without Unity. Player builds strip type trees: names, scripts in
-use, TextAssets, audio and textures still come out, other objects extract as raw bytes (bundles give JSON). ASTC and BC7
-textures are written as `.astc`/`.dds`, crunched textures as raw bytes. Encrypted bundles and Unreal paks with an
+use, TextAssets, audio and textures still come out, other objects extract as raw bytes (bundles give JSON). Textures,
+BC7 and ASTC included, become PNG and HDR ones `.hdr`; crunched textures stay raw bytes. Encrypted bundles and Unreal paks with an
 encrypted index are listed only.
 
 Only extract builds the user made or has the right to inspect. To recover a lost project, prefer backups and version

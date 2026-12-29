@@ -122,6 +122,7 @@ function plan(state, tool, args, { phase, why, scope = { label: '', root: state.
 }
 
 const csharpArgs = (file, dir) => ({ file, action: 'export', out: path.join(dir, 'csharp', `${safeName(path.basename(file))}-${sha256(Buffer.from(file)).slice(0, 6)}`) });
+const javaArgs = (file, dir) => ({ file, action: 'export', out: path.join(dir, 'java', `${safeName(path.basename(file))}-${sha256(Buffer.from(file)).slice(0, 6)}`) });
 const FRAMEWORK = /^(System|Mono|mscorlib|netstandard|Microsoft|Windows|Unity|UnityEngine|Newtonsoft|nunit|Accessibility|PresentationCore|PresentationFramework|WindowsBase)\b/i;
 // What to run on which file. cap: how many files of that kind a normal run examines; the rest is deferred (deep:true).
 const EXE_EXT = new Set(['.exe', '.dll', '.so', '.dylib', '.x86_64', '.x86', '.arm64', '.elf', '.sys', '.node', '.dex', '.class', '.pyd', '.xbe', '.nro', '.nso']);
@@ -185,6 +186,8 @@ async function follow(state, dir, step, r, opts) {
     if (engines.some(e => e.id === 'unity')) next('re_refs', { path: scope.root }, { phase: 'data', why: 'Unity project: broken GUID references and missing .meta files' });
   }
   if (step.tool === 're_archive' && step.args.action !== 'extract') {
+    // An app is read as Java; a library only when it is what the person asked about.
+    if (scope.depth === 0 && (r.types ?? []).some(t => ['.dex', '.class'].includes(t.ext) || (t.ext === '.jar' && /\.aar$/i.test(step.args.file)) || (t.ext === '.apk' && /\.(xapk|apks|apkm)$/i.test(step.args.file))) && (r.android || state.targetKind === 'file')) next('re_java', javaArgs(step.args.file, dir), { phase: 'code', why: `${rel(scope, step.args.file)}: Java or Kotlin code, so its source can be read` });
     const unpackable = ['godot-pck', 'zip', 'asar', 'renpy-rpa', 'rpa', 'tar', 'tar.gz', 'apk', 'jar', 'ipa'].includes(r.format);
     const encrypted = r.encryptedDirectory === true;
     if (unpackable && !encrypted && opts.unpack && scope.depth < MAX_DEPTH && (r.totalEntries ?? 0) > 0) {
@@ -214,8 +217,12 @@ async function follow(state, dir, step, r, opts) {
   if (step.tool === 're_csharp' && r.out && r.files > 0 && scope.depth < MAX_DEPTH) {
     plan(state, 're_scan', { path: r.out }, { phase: 'identify', why: `the C# of ${rel(scope, step.args.file)}`, scope: { label: `${rel(scope, step.args.file)}!`, root: r.out, depth: scope.depth + 1 }, from: step.id });
   }
+  if (step.tool === 're_java' && r.out && r.files > 0 && scope.depth < MAX_DEPTH) {
+    plan(state, 're_scan', { path: r.out }, { phase: 'identify', why: `the Java of ${rel(scope, step.args.file)}`, scope: { label: `${rel(scope, step.args.file)}!`, root: r.out, depth: scope.depth + 1 }, from: step.id });
+  }
   if (step.tool === 're_binary') {
     const file = step.args.file;
+    if (scope.depth === 0 && ['dex', 'java-class'].includes(r.binary?.format) && state.targetKind === 'file') next('re_java', javaArgs(file, dir), { phase: 'code', why: `${rel(scope, file)}: Java bytecode, so its source can be read` });
     const names = (r.detected ?? []).map(d => `${d.name} ${d.kind}`).join(' | ');
     const fmt = r.binary?.format;
     if (/\b(go|golang|rust|rustc|cargo)\b/i.test(names) || r.hints?.language && /go|rust/i.test(r.hints.language)) next('re_gosym', { file }, { phase: 'code', why: `${rel(scope, file)}: Go or Rust markers, so function names and modules can be read`, speculative: true });
@@ -316,6 +323,12 @@ const EXTRACT = {
     const file = c.step.args.file, q = r.quality ?? {};
     return [{ kind: 'source-recovered', subject: `csharp:${c.rel(file)}`, statement: `${c.rel(file)}: ${plural(r.files ?? 0, 'C# file')} (${plural(r.lines ?? 0, 'line')}) written to ${r.out}; ${q.methods ?? 0} methods, ${q.notRebuilt ?? 0} not rebuilt`, file, detail: { folder: r.out, quality: q } },
       ...(q.notRebuilt ? [{ kind: 'limitation', subject: `csharp-partial:${c.rel(file)}`, statement: `${plural(q.notRebuilt, 'method')} of ${c.rel(file)} could not be rebuilt as C#; the files keep their IL as comments.`, file }] : [])];
+  },
+  re_java(r, c) {
+    const file = c.step.args.file, q = r.quality ?? {};
+    return [{ kind: 'source-recovered', subject: `java:${c.rel(file)}`, statement: `${c.rel(file)}: ${plural(r.files ?? 0, 'Java file')} (${plural(r.lines ?? 0, 'line')}) written to ${r.out}; ${q.methods ?? 0} methods, ${q.notRebuilt ?? 0} not rebuilt${r.libraryTypesLeftOut ? `; ${r.libraryTypesLeftOut} library types left out` : ''}`, file, detail: { folder: r.out, quality: q, ...(r.startsAt ? { startsAt: r.startsAt } : {}) } },
+      ...(r.notes ?? []).filter(n => /^This is an? /.test(n)).map(n => ({ kind: 'engine', subject: `app-runtime:${c.rel(file)}`, statement: n, file, confidence: 'inferred' })),
+      ...(q.notRebuilt ? [{ kind: 'limitation', subject: `java-partial:${c.rel(file)}`, statement: `${plural(q.notRebuilt, 'method')} of ${c.rel(file)} could not be rebuilt as Java; the files keep their bytecode as comments.`, file }] : [])];
   },
   re_graph(r, c) {
     return [{ kind: 'structure', subject: `graph:${c.scope.label}`, statement: `${c.scope.label || 'The target'}: ${plural(r.fileCount ?? 0, 'source file')}, ${plural(r.edgeCount ?? 0, 'dependency', 'dependencies')}, ${plural((r.cycleCount ?? r.cycles?.length) ?? 0, 'cycle')}; port order starts ${(r.portOrder ?? []).slice(0, 5).join(', ') || '(none)'}`, detail: { fileCount: r.fileCount ?? (r.portOrder ?? []).length, entryPoints: (r.entryPoints ?? []).slice(0, 10), portOrder: (r.portOrder ?? []).slice(0, 30), mostUsed: (r.mostUsed ?? []).slice(0, 8).map(f => f.file) } }];

@@ -46,6 +46,7 @@ plaats van setup, niet ernaast:
 | Unity             | De C# van een Mono-build, IL2CPP-types en -methodes, asset bundles (textures, meshes, audio), Addressables   |
 | Unreal            | `.pak`-bestanden, tabellen uit `.uasset` en `.umap`, IoStore-lijsten, teksten en saves                       |
 | Ren'Py, GameMaker | Gecompileerde scripts terug naar `.rpy` en `.gml`                                                            |
+| Android en Java   | Java-broncode uit `.apk`, `.dex`, `.jar` en `.class`, zonder Java of JADX ([uitleg](java.md))                |
 | Android en iOS    | Het manifest en de resources van een `.apk`, de `Info.plist` van een `.ipa`                                  |
 | .NET              | C#-broncode uit `.dll` en `.exe`, zonder .NET SDK ([uitleg](csharp.md))                                      |
 | Executables       | Functies met leesbare listings, wie een tekst gebruikt ([uitleg](native.md)); packer, compiler, imports      |
@@ -86,7 +87,7 @@ Voor een lange port: [laat een agent in stappen werken](agent-porting.md) (Engel
 
 ## Tools en skills
 
-ReversePort heeft 104 eigen tools. Een agent ziet er 106, of 128 met de engine voor diepe analyse. Tien skills leren de
+ReversePort heeft 105 eigen tools. Een agent ziet er 74, of 96 met de engine voor diepe analyse; `re_discover` vindt de rest. Tien skills leren de
 agent welke tool de volgende is. [Alle tools](tool-overview.md) · [Skills](agent-skills.md) ·
 [Commandoregel](getting-started/cli.md) (Engels) ·
 [Changelog](https://github.com/laaielichter/reverseport/blob/main/CHANGELOG.md)

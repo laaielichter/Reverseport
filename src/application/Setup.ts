@@ -479,7 +479,7 @@ const installSkillAction = async (
   appliedActions: string[],
   skillClientIds: readonly string[],
 ): Promise<SetupSkillInstallError | undefined> => {
-  const label = "REA reverse-engineering skill";
+  const label = "ReversePort reverse-engineering skill";
   emitProgress(options, {
     actionId: "install_skill",
     label,

@@ -23,7 +23,7 @@ reverseport investigate ./Build
 3. **Follow.** A result plans more steps. A pack is unpacked into the investigation folder and scanned as a target
    of its own, so a Godot `.pck` becomes a project with a dependency graph and a port order; compiled Godot scripts
    and binary scenes go through `re_decode` first. A .NET assembly, such as the `Assembly-CSharp.dll` of a Unity Mono
-   build, is written as C# by [`re_csharp`](csharp.md) and scanned as source. A Go or Rust binary goes to `re_gosym`, a larger native binary to `re_classes`, source maps to `re_sourcemap` and then a scan of the
+   build, is written as C# by [`re_csharp`](csharp.md) and scanned as source; the code of an `.apk`, `.dex` or `.jar` is written as Java by [`re_java`](java.md). A Go or Rust binary goes to `re_gosym`, a larger native binary to `re_classes`, source maps to `re_sourcemap` and then a scan of the
    recovered tree.
 4. **Record.** Findings go into the notebook. The same fact from another step is stored once; when two different
    tools report it, it is marked `corroborated`.
@@ -108,15 +108,15 @@ its value, and a route that ends in `port_plan` on the unpacked project.
 
 Everything is in `workspace/investigations/<id>/` (the workspace is `~/.reverseport`, or `REVERSEPORT_HOME`):
 
-| File                        | What it holds                                                                   |
-| --------------------------- | ------------------------------------------------------------------------------- |
-| `investigation.json`        | The plan (every step with its status and reason) and every finding              |
-| `steps/S003-re_binary.json` | The complete result of that step, with the tool name and arguments that made it |
-| `DOSSIER.md`                | The report, rewritten after every run                                           |
-| `dossier.json`              | The same as data: stack, route, limitations, findings                           |
-| `unpacked/`, `decoded/`     | What was unpacked or decoded from packs in the target                           |
-| `sourcemaps/`, `csharp/`    | Sources recovered from source maps, C# from .NET assemblies                     |
-| `il2cpp/`                   | C# skeletons from IL2CPP metadata                                               |
+| File                              | What it holds                                                                                |
+| --------------------------------- | -------------------------------------------------------------------------------------------- |
+| `investigation.json`              | The plan (every step with its status and reason) and every finding                           |
+| `steps/S003-re_binary.json`       | The complete result of that step, with the tool name and arguments that made it              |
+| `DOSSIER.md`                      | The report, rewritten after every run                                                        |
+| `dossier.json`                    | The same as data: stack, route, limitations, findings                                        |
+| `unpacked/`, `decoded/`           | What was unpacked or decoded from packs in the target                                        |
+| `sourcemaps/`, `csharp/`, `java/` | Sources recovered from source maps, C# from .NET assemblies, Java from Android and Java code |
+| `il2cpp/`                         | C# skeletons from IL2CPP metadata                                                            |
 
 A finding:
 
@@ -191,7 +191,7 @@ The route is chosen from the findings, most direct first:
 - a source tree (the target itself, or one unpacked or decoded from a pack) → `port_plan {source, to}`;
 - recovered sources from source maps → `re_scan` on that folder;
 - an IL2CPP build → names survive but method bodies are native code, so `re_blueprint` from the class skeleton;
-- .NET assemblies that were not exported yet → `re_csharp`;
+- .NET assemblies that were not exported yet → `re_csharp`; Android or Java code → `re_java`;
 - only native code → [`re_native`](native.md), the deep-analysis engine (`open_binary`) or a clean-room `re_blueprint`;
 - protection or encryption → reported and never bypassed.
 

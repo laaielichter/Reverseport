@@ -167,7 +167,7 @@ async function zipDataStart(abs, entry) {
 }
 
 /** One zip entry in memory, for the small metadata files (manifest, resource table, Info.plist). */
-async function readZipEntry(abs, entry, maxBytes) {
+export async function readZipEntry(abs, entry, maxBytes) {
   if (entry.encrypted) throw new RPError('BAD_FORMAT', `${entry.path} is encrypted`);
   if (![0, 8].includes(entry.method)) throw new RPError('BAD_FORMAT', `${entry.path} uses compression method ${entry.method}, which is not read`);
   if (entry.size > maxBytes || entry.compressedSize > maxBytes) throw new RPError('TOO_LARGE', `${entry.path} is ${entry.size} bytes, over the ${Math.round(maxBytes / MiB)} MiB that is read into memory`);
@@ -461,7 +461,8 @@ export async function archiveTool({ file, action = 'list', match, limit = 500, o
     const inside = test => arc.entries.some(e => test.test(e.path));
     const then = tool => `extract (action "extract"), then ${tool} on the extracted `;
     if (!summary.next) {
-      if (inside(/\.(js|mjs|cjs|css)\.map$/i)) summary.next = `Source maps inside: ${then('re_sourcemap')}folder rebuilds the original sources.`;
+      if (arc.format === 'zip' && inside(/^classes\d*\.dex$|\.class$|^classes\.jar$/)) summary.next = `Java code inside: re_java ${JSON.stringify({ file: arc.abs })} reads it as Java without unpacking: types, one type or method, who uses a name or text, or an export of everything.`;
+      else if (inside(/\.(js|mjs|cjs|css)\.map$/i)) summary.next = `Source maps inside: ${then('re_sourcemap')}folder rebuilds the original sources.`;
       else if (inside(/(^|\/)aa\/catalog[^/]*\.json$/i)) summary.next = `A Unity Addressables catalog inside: ${then('re_addressables')}folder maps keys to assets and bundles.`;
       else if (inside(/\.wasm$/i)) summary.next = `WebAssembly inside: ${then('re_wasm')}.wasm file reads its functions and strings.`;
       else if (inside(/\.(luac|ljbc)$/i)) summary.next = `Compiled Lua inside: ${then('re_lua')}files reads functions, constants and globals.`;

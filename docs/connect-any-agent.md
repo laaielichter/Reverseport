@@ -109,17 +109,21 @@ tool profile changes. Over HTTP the endpoint answers with JSON only, so a stream
 
 Every agent can reach every tool. What changes is how much is listed up front:
 
-| Profile              | Lists                                                                                   | Tools                              | For                                                |
-| -------------------- | --------------------------------------------------------------------------------------- | ---------------------------------- | -------------------------------------------------- |
-| `compact`            | 15 ReversePort tools for recon and porting + 6 engine essentials, one-line descriptions | 25 tools (17 without the engine)   | small or older models, small context windows       |
-| `standard` (default) | all 104 ReversePort tools + 20 core engine tools                                        | 128 tools (106 without the engine) | most agents                                        |
-| `full`               | every tool                                                                              | over 200 tools                     | large-context agents whose client allows that many |
+| Profile              | Lists                                                                                   | Tools                            | For                                                |
+| -------------------- | --------------------------------------------------------------------------------------- | -------------------------------- | -------------------------------------------------- |
+| `compact`            | 16 ReversePort tools for recon and porting + 6 engine essentials, one-line descriptions | 26 tools (18 without the engine) | small or older models, small context windows       |
+| `standard` (default) | 72 ReversePort tools + 20 core engine tools                                             | 96 tools (74 without the engine) | most agents                                        |
+| `full`               | every tool                                                                              | over 200 tools                   | large-context agents whose client allows that many |
+
+`standard` leaves out 33 ReversePort tools for one narrow job: glTF, translation and WebAssembly linking. `re_discover`
+finds them, and they work by name or through `run_batch`. A shorter list costs less context and fits clients that stop at
+100 tools.
 
 The counts include `set_tool_profile` and `run_batch`, and with the engine `engine_tools` and `engine_call`.
 `reverseport tools --profile compact` prints the list itself.
 
-Some clients cap the number of tools (Cursor has used about 40, VS Code and OpenAI 128, Windsurf 100). Pick
-`compact` for a tight cap. Set the profile with `REVERSEPORT_PROFILE`, or let the agent switch at any time with
+Some clients cap the number of tools (Cursor has used about 40, VS Code and OpenAI 128, Windsurf 100). `standard` stays
+under 100; pick `compact` for a tighter cap. Set the profile with `REVERSEPORT_PROFILE`, or let the agent switch at any time with
 `set_tool_profile`. A tool left out of the list still works when called by name; with the engine,
 `engine_tools {query}` finds any other engine tool and `engine_call {tool, arguments}` calls it.
 `REVERSEPORT_TOOLS=all|port|name,glob*` picks the listed tools exactly.

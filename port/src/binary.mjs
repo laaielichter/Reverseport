@@ -905,6 +905,7 @@ export async function inspectBinary({ file, strings = {}, names = {}, maxTypes =
     else if (kind?.id === 'pyc') result.next = `re_python ${call} for the functions, names and constants.`;
     else if (kind?.id === 'sqlite') result.next = `re_sqlite ${call} for the schema and rows.`;
     else if (info?.dotnet && !info.dotnet.warning) result.next = `re_csharp ${call} for the C# source: types, one type or member, who uses a name, or an export of everything.`;
+    else if (kind?.id === 'dex' || kind?.id === 'java-class' || info?.format === 'dex' || info?.format === 'java-class') result.next = `re_java ${call} for the Java source: types, one type or method, who uses a name, or an export of everything.`;
     else if (made('PyInstaller')) result.next = `re_python ${call} lists and extracts the Python scripts and modules packed in this executable.`;
     else if (made('Go') || made('Rust')) result.next = `re_gosym ${call} for the ${made('Go') ? 'Go version, modules and every function name' : 'Rust compiler, crates and demangled symbols'}.`;
     else if (['pe', 'elf', 'macho'].includes(info?.format) && ['x86', 'x86-64', 'arm64', 'mips'].includes(info.arch) && !(result.detected ?? []).some(d => ['packer', 'protector', 'installer'].includes(d.kind))) result.next = `re_native ${call} for its functions; with action "uses" and part of a text or an import it finds the code behind it.`;
