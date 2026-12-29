@@ -356,7 +356,7 @@ body.demo-only .demo-stage .term-body { min-height: 0; height: 676px; }
       <div class="news">
         <div>
           <h3>Android and Java, back to Java</h3>
-          <p class="tag">1.42</p>
+          <p class="tag">1.43</p>
           <ul>
             <li><code>re_java</code> turns <code>.apk</code>, <code>.dex</code>, <code>.jar</code> and <code>.class</code> files into Java source and keeps an app's own code apart from its libraries. <a href="#code">See an example.</a></li>
             <li>Agents see 74 tools at the start instead of 106. <code>re_discover</code> finds the rest.</li>
@@ -364,10 +364,18 @@ body.demo-only .demo-stage .term-body { min-height: 0; height: 676px; }
         </div>
         <div>
           <h3>More textures, and HDR</h3>
-          <p class="tag">1.42</p>
+          <p class="tag">1.43</p>
           <ul>
             <li>BC7 and ASTC textures from Unity and Godot become PNG files. HDR images become <code>.hdr</code> files that keep values above 1.</li>
             <li><code>setup</code> now ends with what it changed and what to try first.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>.NET and Unity, back to C#</h3>
+          <p class="tag"><a href="https://github.com/laaielichter/Reverseport/releases/tag/reverseport-1.42.0">1.42 · release notes</a></p>
+          <ul>
+            <li><code>re_csharp</code> turns .NET and Unity Mono assemblies back into C#, with nothing to install.</li>
+            <li>GDScript properties with <code>set</code> and <code>get</code> become C# properties in Unity drafts, by <a href="https://github.com/rogal01">@rogal01</a>.</li>
           </ul>
         </div>
         <div>
@@ -376,14 +384,6 @@ body.demo-only .demo-stage .term-body { min-height: 0; height: 676px; }
           <ul>
             <li>Compare glTF exports, check WebAssembly linking and localized labels, and set separate screenshot budgets for named critical regions.</li>
             <li>These checks flag differences; they do not prove rendered equivalence, translation quality or runtime behavior.</li>
-          </ul>
-        </div>
-        <div>
-          <h3>Same results after a port</h3>
-          <p class="tag">1.38</p>
-          <ul>
-            <li><code>port_equiv</code> finds lines that compile in the new language and give other results. <a href="#equivalence">See a real run.</a></li>
-            <li><code>re_apicheck</code> now also checks three.js code, r105 to r188, for removed and invented names.</li>
           </ul>
         </div>
       </div>
