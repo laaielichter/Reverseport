@@ -124,13 +124,13 @@ Dostajesz też szkic Kaitai Struct. Wynik to hipoteza — im więcej próbek, ty
 
 ## Portowanie
 
-| Trasa                                | Konwertowane automatycznie                                | Pisze Twój agent          |
-| ------------------------------------ | --------------------------------------------------------- | ------------------------- |
-| Godot → Unity lub Godot C#           | Sceny, transformacje, zasoby i pierwszy szkic skryptów C# | Przegląd i linie `PORT:`  |
-| Godot → Unreal lub three.js          | Sceny, transformacje i zasoby                             | Kod, z mapą API           |
-| Unity → Godot                        | Sceny, prefaby, materiały i zasoby                        | Kod, z mapą API           |
-| Godot 3 → 4, RPG Maker → Godot       | Większość projektu                                        | To, co wskazuje raport    |
-| Unity → Unreal, język na język       | Transformacje (Unity → Unreal)                            | Kod                       |
+| Trasa                          | Konwertowane automatycznie                                | Pisze Twój agent         |
+| ------------------------------ | --------------------------------------------------------- | ------------------------ |
+| Godot → Unity lub Godot C#     | Sceny, transformacje, zasoby i pierwszy szkic skryptów C# | Przegląd i linie `PORT:` |
+| Godot → Unreal lub three.js    | Sceny, transformacje i zasoby                             | Kod, z mapą API          |
+| Unity → Godot                  | Sceny, prefaby, materiały i zasoby                        | Kod, z mapą API          |
+| Godot 3 → 4, RPG Maker → Godot | Większość projektu                                        | To, co wskazuje raport   |
+| Unity → Unreal, język na język | Transformacje (Unity → Unreal)                            | Kod                      |
 
 Port, który się kompiluje, nadal może działać błędnie. Te narzędzia to sprawdzają:
 
@@ -163,14 +163,14 @@ Każde wydanie znajdziesz w [changelogu](../CHANGELOG.md).
 
 ## Porównanie
 
-|                          | ReversePort                                             | Serwer pod jeden disassembler | Ręcznie                |
-| ------------------------ | ------------------------------------------------------- | ----------------------------- | ---------------------- |
-| Najlepszy do             | Gier, buildów i portowania                              | Głębokiej pracy w IDA/Ghidra  | Pojedynczego pytania   |
-| Formaty gier i mobilne   | Wbudowane                                               | Poza zakresem                 | Jedno narzędzie/format |
-| Dekompilacja natywna     | Przez narzędzie, które masz zainstalowane               | Najgłębsza w swoim narzędziu  | Własne okno narzędzia  |
-| Nieznane formaty plików  | Układ z przykładowych plików                            | Podgląd hex                   | Edytor hex             |
-| Portowanie               | Plan, mapy API, szkice, konwersja scen i weryfikacja    | Poza zakresem                 | Przepisanie i testy    |
-| Dowody                   | Zapisane dowody dla każdego twierdzenia                 | Zależy od agenta              | Własne notatki         |
+|                         | ReversePort                                          | Serwer pod jeden disassembler | Ręcznie                |
+| ----------------------- | ---------------------------------------------------- | ----------------------------- | ---------------------- |
+| Najlepszy do            | Gier, buildów i portowania                           | Głębokiej pracy w IDA/Ghidra  | Pojedynczego pytania   |
+| Formaty gier i mobilne  | Wbudowane                                            | Poza zakresem                 | Jedno narzędzie/format |
+| Dekompilacja natywna    | Przez narzędzie, które masz zainstalowane            | Najgłębsza w swoim narzędziu  | Własne okno narzędzia  |
+| Nieznane formaty plików | Układ z przykładowych plików                         | Podgląd hex                   | Edytor hex             |
+| Portowanie              | Plan, mapy API, szkice, konwersja scen i weryfikacja | Poza zakresem                 | Przepisanie i testy    |
+| Dowody                  | Zapisane dowody dla każdego twierdzenia              | Zależy od agenta              | Własne notatki         |
 
 Jeśli cały dzień siedzisz w IDA albo Ghidrze, dedykowany serwer dla tego narzędzia zejdzie głębiej. Silnik głębokiej
 analizy wewnątrz ReversePort to [REA](https://github.com/morluto/rea); bez formatów gier i portowania samo REA też jest
