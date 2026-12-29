@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.42.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.41.0...reverseport-1.42.0) (2026-12-29)
+
+
+### Features
+
+* decompile .NET to C#, read machine code and check matches with nothing to install ([#282](https://github.com/laaielichter/Reverseport/issues/282)) ([4454e46](https://github.com/laaielichter/Reverseport/commit/4454e4608643701e30c6d41d21474e9370c444fc))
+* **draft:** translate GDScript set/get properties for Unity ([#281](https://github.com/laaielichter/Reverseport/issues/281)) ([963f5fd](https://github.com/laaielichter/Reverseport/commit/963f5fdb6f6db8a627a9e1931d38067ed79578e1))
+
+
+### Bug Fixes
+
+* **graph:** reject closure and focus used together ([#280](https://github.com/laaielichter/Reverseport/issues/280)) ([93ce265](https://github.com/laaielichter/Reverseport/commit/93ce265211210106b7351c8a413f487df483b44e))
+
 ## [1.41.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.40.0...reverseport-1.41.0) (2026-12-27)
 
 
