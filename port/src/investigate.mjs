@@ -121,10 +121,14 @@ function plan(state, tool, args, { phase, why, scope = { label: '', root: state.
   return step;
 }
 
+const csharpArgs = (file, dir) => ({ file, action: 'export', out: path.join(dir, 'csharp', `${safeName(path.basename(file))}-${sha256(Buffer.from(file)).slice(0, 6)}`) });
+const javaArgs = (file, dir) => ({ file, action: 'export', out: path.join(dir, 'java', `${safeName(path.basename(file))}-${sha256(Buffer.from(file)).slice(0, 6)}`) });
+const FRAMEWORK = /^(System|Mono|mscorlib|netstandard|Microsoft|Windows|Unity|UnityEngine|Newtonsoft|nunit|Accessibility|PresentationCore|PresentationFramework|WindowsBase)\b/i;
 // What to run on which file. cap: how many files of that kind a normal run examines; the rest is deferred (deep:true).
 const EXE_EXT = new Set(['.exe', '.dll', '.so', '.dylib', '.x86_64', '.x86', '.arm64', '.elf', '.sys', '.node', '.dex', '.class', '.pyd', '.xbe', '.nro', '.nso']);
 const ROUTES = [
   { tool: 're_il2cpp', phase: 'code', cap: 1, why: 'IL2CPP metadata: the class and method names of a Unity build', test: f => /(^|\/)global-metadata\.dat$/i.test(f.rel), args: (f, dir) => ({ file: f.abs, limit: 200, out: path.join(dir, 'il2cpp', `${safeName(path.basename(path.resolve(f.abs, '../../..')))}-${sha256(Buffer.from(f.abs)).slice(0, 6)}`) }) },
+  { tool: 're_csharp', phase: 'code', cap: 2, why: 'the game code of a Unity Mono build: back to C#', test: f => /(^|\/)Assembly-CSharp(-firstpass)?\.dll$/i.test(f.rel), args: (f, dir) => csharpArgs(f.abs, dir) },
   { tool: 're_addressables', phase: 'data', cap: 1, why: 'Addressables catalog: which key loads which asset from which bundle', test: f => /(^|\/)aa\/(catalog[^/]*\.(json|bin)|settings\.json)$/i.test(f.rel), args: f => ({ path: f.abs }) },
   { tool: 're_archive', phase: 'unpack', cap: 4, why: 'pack or archive: what the build carries', test: f => /\.(pck|pak|utoc|zip|apk|jar|ipa|asar|rpa|unity3d|bundle|assetbundle|swf|wad|unitypackage|bank|bnk|fsb)$/i.test(f.rel) || /(^|\/)(data\.win|game\.unx|game\.ios|game\.droid|globalgamemanagers|level0|sharedassets0\.assets)$/i.test(f.rel), args: f => ({ file: f.abs, limit: 200 }) },
   { tool: 're_binary', phase: 'identify', cap: 4, why: 'executable or library: format, imports, runtime, packer and protection markers', test: f => EXE_EXT.has(f.ext) || f.exeMagic, args: f => ({ file: f.abs }) },
@@ -182,6 +186,8 @@ async function follow(state, dir, step, r, opts) {
     if (engines.some(e => e.id === 'unity')) next('re_refs', { path: scope.root }, { phase: 'data', why: 'Unity project: broken GUID references and missing .meta files' });
   }
   if (step.tool === 're_archive' && step.args.action !== 'extract') {
+    // An app is read as Java; a library only when it is what the person asked about.
+    if (scope.depth === 0 && (r.types ?? []).some(t => ['.dex', '.class'].includes(t.ext) || (t.ext === '.jar' && /\.aar$/i.test(step.args.file)) || (t.ext === '.apk' && /\.(xapk|apks|apkm)$/i.test(step.args.file))) && (r.android || state.targetKind === 'file')) next('re_java', javaArgs(step.args.file, dir), { phase: 'code', why: `${rel(scope, step.args.file)}: Java or Kotlin code, so its source can be read` });
     const unpackable = ['godot-pck', 'zip', 'asar', 'renpy-rpa', 'rpa', 'tar', 'tar.gz', 'apk', 'jar', 'ipa'].includes(r.format);
     const encrypted = r.encryptedDirectory === true;
     if (unpackable && !encrypted && opts.unpack && scope.depth < MAX_DEPTH && (r.totalEntries ?? 0) > 0) {
@@ -208,13 +214,21 @@ async function follow(state, dir, step, r, opts) {
     const inner = { label: `${scope.label}sourcemap!`, root: r.sourcesFolder, depth: scope.depth + 1 };
     plan(state, 're_scan', { path: r.sourcesFolder }, { phase: 'identify', why: 'the source tree recovered from the source maps', scope: inner, from: step.id });
   }
+  if (step.tool === 're_csharp' && r.out && r.files > 0 && scope.depth < MAX_DEPTH) {
+    plan(state, 're_scan', { path: r.out }, { phase: 'identify', why: `the C# of ${rel(scope, step.args.file)}`, scope: { label: `${rel(scope, step.args.file)}!`, root: r.out, depth: scope.depth + 1 }, from: step.id });
+  }
+  if (step.tool === 're_java' && r.out && r.files > 0 && scope.depth < MAX_DEPTH) {
+    plan(state, 're_scan', { path: r.out }, { phase: 'identify', why: `the Java of ${rel(scope, step.args.file)}`, scope: { label: `${rel(scope, step.args.file)}!`, root: r.out, depth: scope.depth + 1 }, from: step.id });
+  }
   if (step.tool === 're_binary') {
     const file = step.args.file;
+    if (scope.depth === 0 && ['dex', 'java-class'].includes(r.binary?.format) && state.targetKind === 'file') next('re_java', javaArgs(file, dir), { phase: 'code', why: `${rel(scope, file)}: Java bytecode, so its source can be read` });
     const names = (r.detected ?? []).map(d => `${d.name} ${d.kind}`).join(' | ');
     const fmt = r.binary?.format;
     if (/\b(go|golang|rust|rustc|cargo)\b/i.test(names) || r.hints?.language && /go|rust/i.test(r.hints.language)) next('re_gosym', { file }, { phase: 'code', why: `${rel(scope, file)}: Go or Rust markers, so function names and modules can be read`, speculative: true });
     if (/pyinstaller/i.test(names)) next('re_python', { file }, { phase: 'code', why: `${rel(scope, file)}: a PyInstaller executable, so its modules can be listed` });
     if (r.embeddedPck || /godot/i.test(`${names} ${r.hints?.engine ?? ''}`)) next('re_archive', { file, limit: 200 }, { phase: 'unpack', why: `${rel(scope, file)}: may carry an embedded Godot pack`, speculative: true });
+    if (r.binary?.dotnet && !r.binary.dotnet.warning && (r.binary.dotnet.typeCount ?? 0) > 1 && (r.binary.dotnet.methodCount ?? 0) > 0 && (state.targetKind === 'file' || !FRAMEWORK.test(path.basename(file)))) next('re_csharp', csharpArgs(file, dir), { phase: 'code', why: `${rel(scope, file)}: a .NET assembly, so its C# can be read` });
     // Native code that is neither .NET nor one of the above: C++ class names survive in RTTI.
     if (['pe', 'elf', 'macho'].includes(fmt) && !r.binary?.dotnet && !/pyinstaller|\bgo\b|golang/i.test(names) && (r.size ?? 0) >= 64 * 1024) next('re_classes', { file }, { phase: 'code', why: `${rel(scope, file)}: native code, so C++ class names may survive in RTTI`, speculative: true });
   }
@@ -304,6 +318,17 @@ const EXTRACT = {
     const file = c.step.args.file;
     return [{ kind: 'code-inventory', subject: c.rel(file), statement: `IL2CPP metadata v${r.metadataVersion}: ${plural(r.types ?? 0, 'type')} (${r.gameTypes ?? 0} of the game), ${plural(r.methods ?? 0, 'method')}, ${r.stringLiterals?.count ?? 0} string literals`, file, detail: { assemblies: (r.assemblies ?? []).slice(0, 12), behaviours: (r.behaviours?.items ?? r.behaviours ?? []).slice?.(0, 15), written: (r.written ?? []).slice(0, 5) } },
       { kind: 'engine', subject: 'unity', statement: 'Unity with the IL2CPP scripting backend (global-metadata.dat)', file, confidence: 'inferred' }];
+  },
+  re_csharp(r, c) {
+    const file = c.step.args.file, q = r.quality ?? {};
+    return [{ kind: 'source-recovered', subject: `csharp:${c.rel(file)}`, statement: `${c.rel(file)}: ${plural(r.files ?? 0, 'C# file')} (${plural(r.lines ?? 0, 'line')}) written to ${r.out}; ${q.methods ?? 0} methods, ${q.notRebuilt ?? 0} not rebuilt`, file, detail: { folder: r.out, quality: q } },
+      ...(q.notRebuilt ? [{ kind: 'limitation', subject: `csharp-partial:${c.rel(file)}`, statement: `${plural(q.notRebuilt, 'method')} of ${c.rel(file)} could not be rebuilt as C#; the files keep their IL as comments.`, file }] : [])];
+  },
+  re_java(r, c) {
+    const file = c.step.args.file, q = r.quality ?? {};
+    return [{ kind: 'source-recovered', subject: `java:${c.rel(file)}`, statement: `${c.rel(file)}: ${plural(r.files ?? 0, 'Java file')} (${plural(r.lines ?? 0, 'line')}) written to ${r.out}; ${q.methods ?? 0} methods, ${q.notRebuilt ?? 0} not rebuilt${r.libraryTypesLeftOut ? `; ${r.libraryTypesLeftOut} library types left out` : ''}`, file, detail: { folder: r.out, quality: q, ...(r.startsAt ? { startsAt: r.startsAt } : {}) } },
+      ...(r.notes ?? []).filter(n => /^This is an? /.test(n)).map(n => ({ kind: 'engine', subject: `app-runtime:${c.rel(file)}`, statement: n, file, confidence: 'inferred' })),
+      ...(q.notRebuilt ? [{ kind: 'limitation', subject: `java-partial:${c.rel(file)}`, statement: `${plural(q.notRebuilt, 'method')} of ${c.rel(file)} could not be rebuilt as Java; the files keep their bytecode as comments.`, file }] : [])];
   },
   re_graph(r, c) {
     return [{ kind: 'structure', subject: `graph:${c.scope.label}`, statement: `${c.scope.label || 'The target'}: ${plural(r.fileCount ?? 0, 'source file')}, ${plural(r.edgeCount ?? 0, 'dependency', 'dependencies')}, ${plural((r.cycleCount ?? r.cycles?.length) ?? 0, 'cycle')}; port order starts ${(r.portOrder ?? []).slice(0, 5).join(', ') || '(none)'}`, detail: { fileCount: r.fileCount ?? (r.portOrder ?? []).length, entryPoints: (r.entryPoints ?? []).slice(0, 10), portOrder: (r.portOrder ?? []).slice(0, 30), mostUsed: (r.mostUsed ?? []).slice(0, 8).map(f => f.file) } }];
@@ -539,9 +564,10 @@ function summarise(state) {
   for (const f of recovered) if (f.detail?.folder && !trees.some(t => t.root === f.detail.folder)) route.push({ why: `Recovered sources (${f.id}) are in ${f.detail.folder}`, call: call('re_scan', { path: f.detail.folder }) });
   const il2cpp = state.findings.find(f => f.kind === 'code-inventory' && f.source.tool === 're_il2cpp');
   if (il2cpp) route.push({ why: `IL2CPP build (${il2cpp.id}): names survive, method bodies are native code. Rebuild from the class skeleton rather than translate.`, call: call('re_blueprint', { name: path.basename(state.target), engine: 'unity', ...(state.to ? { target: state.to } : {}) }) });
-  const dotnet = state.findings.filter(f => f.kind === 'code-inventory' && f.source.tool === 're_binary');
-  if (dotnet.length) route.push({ why: `.NET assemblies (${dotnet.slice(0, 4).map(cite).join(', ')}) decompile to readable C# with the deep-analysis engine (inspect_managed_artifact).` });
-  if (!bestSource && !il2cpp && !dotnet.length && of('binary').length) route.push({ why: `Only compiled code was found (${of('binary').slice(0, 3).map(cite).join(', ')}): read it with the deep-analysis engine (open_binary), or plan a clean-room rebuild.`, call: call('re_blueprint', { name: path.basename(state.target), ...(state.to ? { target: state.to } : {}) }) });
+  const read = new Set(state.steps.filter(s => s.tool === 're_csharp' && s.status === 'done').map(s => s.args.file));
+  const dotnet = state.findings.filter(f => f.kind === 'code-inventory' && f.source.tool === 're_binary'), unread = dotnet.filter(f => !read.has(f.source.file) && (f.detail?.types?.length ?? 2) > 1);
+  if (unread.length) route.push({ why: `.NET assemblies (${unread.slice(0, 4).map(cite).join(', ')}) can be read as C#`, ...(unread[0].source.file ? { call: call('re_csharp', { file: unread[0].source.file }) } : {}) });
+  if (!bestSource && !il2cpp && !dotnet.length && of('binary').length) route.push({ why: `Only compiled code was found (${of('binary').slice(0, 3).map(cite).join(', ')}): read it with re_native (listings, who uses a text) or with the deep-analysis engine (open_binary, pseudocode), or plan a clean-room rebuild.`, call: call('re_blueprint', { name: path.basename(state.target), ...(state.to ? { target: state.to } : {}) }) });
   if (state.to && engines.size) { const from = ['godot', 'unity', 'unreal'].find(e => engines.has(e)); if (from && from !== engineKey(state.to)) route.push({ why: `API and convention map for this pair`, call: call('port_map', { from, to: state.to }) }); }
   if (of('protection').length) route.push({ why: `Protection or encryption was found (${of('protection').slice(0, 3).map(cite).join(', ')}). It is reported, never bypassed: port from the owner's source or rebuild clean-room.` });
   return { stack, limitations, route };

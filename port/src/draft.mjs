@@ -1281,21 +1281,19 @@ function declare(nodes, ctx) {
       ctx.members.set(m[2], { kind: 'func', cs: cs ?? m[2], returns: sig?.[4]?.trim() ?? null });
     } else if ((m = /^class\s+(\w+)/.exec(t))) ctx.members.set(m[1], { kind: 'class', cs: m[1] });
   }
-  if (ctx.d !== 'unity') {
-    const used = new Set([...ctx.members.values()].map(m => m.cs));
-    for (const [name, mem] of ctx.members) {
-      if (mem.kind !== 'var' || !mem.prop || mem.static || mem.onready) continue;
-      const accessors = parsePropertyAccessors(mem.prop, mem.node, ctx.members);
-      if (!accessors) continue;
-      mem.accessors = accessors;
-      mem.backing = backingName(name, used);
-      if (accessors.kind === 'short') {
-        for (const fn of [accessors.setFn, accessors.getFn]) {
-          if (!fn) continue;
-          const fnMem = ctx.members.get(fn);
-          fnMem.backingProps ??= [];
-          if (!fnMem.backingProps.includes(name)) fnMem.backingProps.push(name);
-        }
+  const used = new Set([...ctx.members.values()].map(m => m.cs));
+  for (const [name, mem] of ctx.members) {
+    if (mem.kind !== 'var' || !mem.prop || mem.static || mem.onready) continue;
+    const accessors = parsePropertyAccessors(mem.prop, mem.node, ctx.members);
+    if (!accessors) continue;
+    mem.accessors = accessors;
+    mem.backing = backingName(name, used);
+    if (accessors.kind === 'short') {
+      for (const fn of [accessors.setFn, accessors.getFn]) {
+        if (!fn) continue;
+        const fnMem = ctx.members.get(fn);
+        fnMem.backingProps ??= [];
+        if (!fnMem.backingProps.includes(name)) fnMem.backingProps.push(name);
       }
     }
   }
@@ -1449,17 +1447,28 @@ function exportHint(ann, gdType) {
 }
 
 function emitProperty(n, name, mem, { gdType, type, cs, access, exportAnn, value, tree }, ctx, em, ind) {
+  const unity = ctx.d === 'unity';
   const acc = mem.accessors;
   const backing = mem.backing;
-  if (tree && usesInstance(tree, ctx)) ctx.mark(`initializer of ${name} reads instance state: move it to the constructor or _Ready()`);
-  em.push(ind, `private ${type} ${backing}${value ? ` = ${value}` : ''};`);
-  if (exportAnn) {
-    const range = exportAnn.name === 'export_range' ? exportAnn.args.slice(1, -1).replace(/\s+/g, '').replace(/"/g, '') : null;
-    const hint = range !== null ? `(PropertyHint.Range, "${range}")` : exportHint(exportAnn, gdType);
-    if (exportAnn.name !== 'export' && !hint) ctx.mark(`@${exportAnn.name}${exportAnn.args}: add the matching PropertyHint`);
-    em.push(ind, `[Export${hint ?? ''}]`);
+  if (tree && usesInstance(tree, ctx)) ctx.mark(`initializer of ${name} reads instance state: move it to ${unity ? 'Awake()' : 'the constructor or _Ready()'}`);
+  if (unity) {
+    if (exportAnn) {
+      const range = exportAnn.name === 'export_range' ? /^\(\s*(-?[\d.]+)\s*,\s*(-?[\d.]+)/.exec(exportAnn.args) : null;
+      if (range) em.push(ind, `[Range(${range[1]}f, ${range[2]}f)]`);
+      else if (exportAnn.name === 'export_multiline') em.push(ind, '[TextArea]');
+      em.push(ind, `[SerializeField] private ${type} ${backing}${value ? ` = ${value}` : ''};`);
+    } else em.push(ind, `private ${type} ${backing}${value ? ` = ${value}` : ''};`);
+    em.push(ind, `${access} ${type} ${cs}`);
+  } else {
+    em.push(ind, `private ${type} ${backing}${value ? ` = ${value}` : ''};`);
+    if (exportAnn) {
+      const range = exportAnn.name === 'export_range' ? exportAnn.args.slice(1, -1).replace(/\s+/g, '').replace(/"/g, '') : null;
+      const hint = range !== null ? `(PropertyHint.Range, "${range}")` : exportHint(exportAnn, gdType);
+      if (exportAnn.name !== 'export' && !hint) ctx.mark(`@${exportAnn.name}${exportAnn.args}: add the matching PropertyHint`);
+      em.push(ind, `[Export${hint ?? ''}]`);
+    }
+    em.push(ind, `${exportAnn ? 'public' : access} ${type} ${cs}`);
   }
-  em.push(ind, `${exportAnn ? 'public' : access} ${type} ${cs}`);
   em.push(ind, '{');
   for (const child of n.children) if (!child.blank && !child.text && child.comment) em.push(ind + 1, csComment(child.comment));
   const saved = { cs: mem.cs, locals: ctx.locals, types: new Map(ctx.types), deltaName: ctx.deltaName, deltaExpr: ctx.deltaExpr };

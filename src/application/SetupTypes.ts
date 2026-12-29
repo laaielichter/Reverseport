@@ -169,7 +169,9 @@ export interface SetupResult {
 }
 
 /** Whether the requested setup actions still need approval or human repair. */
-export const isSetupFailure = (result: SetupResult): boolean => {
+export const isSetupFailure = (
+  result: Pick<SetupResult, "status">,
+): boolean => {
   const status = result.status;
   switch (status) {
     case "planned":

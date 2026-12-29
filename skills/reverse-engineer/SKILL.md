@@ -29,10 +29,11 @@ re_scan {path}                 → engine/stack (+ version), languages + lines, 
 If `re_scan` says the path is a file: executables/libraries → `re_binary`, packs/archives → `re_archive`, anything
 else → `re_probe`.
 
-When the answer lives in compiled code (a function's logic, who calls what, a string's use, Android/.NET/Electron
-internals), go deep with the engine tools on the same server: `open_binary` → `search_procedures` /
-`search_strings` → `procedure_pseudo_code`, `xrefs`, `procedure_callers`; `inspect_managed_artifact` for .NET,
-`inspect_android_package` for APKs, `analyze_javascript_application` for Electron/web bundles. For other targets
+When the answer lives in compiled code, start with what needs no setup: `re_csharp` gives the C# of .NET assemblies and
+Unity Mono builds, `re_java` the Java of Android apps and `.jar` files, `re_native` lists machine code with names, texts and constants and finds who uses a text or import. For
+pseudocode, and for Electron internals, go deep with the engine tools on the same server: `open_binary` → `search_procedures` /
+`search_strings` → `procedure_pseudo_code`, `xrefs`, `procedure_callers`; `inspect_managed_artifact` for .NET metadata,
+`inspect_android_package` for signing, resources and devices, `analyze_javascript_application` for Electron/web bundles. For other targets
 (firmware, WebAssembly, Android, web runtime) use `engine_tools {query}`; keep the evidence they return and cite it.
 
 ## 2. Structure
@@ -63,6 +64,17 @@ re_decode {path}                       → Godot .gdc/.scn/.ctex/.sample/.transl
 re_unreal {file}                       → Unreal .uasset/.umap names, imports, exports; .utoc file list; .locres texts; GVAS save
 re_struct {files:[a,b,c]} or {path, match:"*.sav"} → the layout of an unknown format from 2+ samples: constants,
                                          lengths, record counts + columns, checksums, text, and a Kaitai .ksy draft
+```
+
+Code back from a build (nothing to install, nothing is run):
+
+```text
+re_csharp {file, type?, member?}       → .NET / Unity Mono → C#; quality says what could not be rebuilt (never guessed)
+re_csharp {file, action:"uses", match} → which methods use a name or text; action:"export" → one .cs per type
+re_java {file, type?, member?}         → .apk, .dex, .jar, .class → Java; the same actions (uses, export) and the same quality field
+re_native {file, action:"uses", match} → which function uses this text, import or address, also without names
+re_native {file, function}             → annotated listing: calls, callers, texts, float constants; similar, rank
+re_match {target, candidate, function} → does your rewritten function compile to the same machine code? (skill match-decompile)
 ```
 
 What the build holds besides its engine (none of these decompiles, decrypts or runs anything):

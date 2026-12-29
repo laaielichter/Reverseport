@@ -381,13 +381,13 @@ const setupPlan = (input: {
         kind: "install_skill",
         label:
           client === "claude_code"
-            ? "REA skill for Claude Code"
-            : "REA reverse-engineering skill",
+            ? "ReversePort skill for Claude Code"
+            : "ReversePort reverse-engineering skill",
         target: path,
         detail:
           client === "claude_code"
-            ? "Install or update the REA skill in Claude Code's personal skill directory."
-            : "Install or update the bundled REA reverse-engineering skill and on-demand references.",
+            ? "Install or update the ReversePort skill in Claude Code's personal skill directory."
+            : "Install or update the bundled ReversePort reverse-engineering skill and on-demand references.",
         external: false,
         operation: "install",
       }))
@@ -471,5 +471,5 @@ const clientConfigurationDetail = (
       : " The HOPPER_LAUNCHER_PATH value shown above is the current fallback; if this plan installs Hopper, REA will replace it with the launcher path reported by that installation."
     : "";
   const persistence = registrationPersistenceDetail(client);
-  return `Add the REA MCP registration for ${client.displayName ?? client.name}; preserve unrelated configuration. The backup path reflects the configuration inspected for this plan; if that file changes before execution, setup will select a recovery path for its current contents. Command: ${command.map((part) => JSON.stringify(part)).join(" ")}.${launchDetail(command)}${environmentDetail}${hopperDetail}${persistence === undefined ? "" : ` ${persistence}`}`;
+  return `Add the ReversePort MCP registration for ${client.displayName ?? client.name}; preserve unrelated configuration. The backup path reflects the configuration inspected for this plan; if that file changes before execution, setup will select a recovery path for its current contents. Command: ${command.map((part) => JSON.stringify(part)).join(" ")}.${launchDetail(command)}${environmentDetail}${hopperDetail}${persistence === undefined ? "" : ` ${persistence}`}`;
 };

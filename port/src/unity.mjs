@@ -7,7 +7,7 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import { RPError, readAt, statOrNull, MiB } from './util.mjs';
 import { lz4Block, lzmaDecode } from './decompress.mjs';
-import { TEXTURE_FORMATS, DECODABLE, chainBytes, textureFile } from './texture.mjs';
+import { TEXTURE_FORMATS, chainBytes, textureExt, textureFile } from './texture.mjs';
 import { meshToObj } from './mesh.mjs';
 
 /** Unity class ids → class names (the ids Unity writes in YAML as !u!<id> and in binary object tables). */
@@ -650,7 +650,7 @@ async function inventory(files, resource, resolveExternal) {
       if (o.classId === 49) { kind = 'text'; ext = '.txt'; }
       else if (o.classId === 83) { kind = 'audio'; ext = '.fsb'; }
       else if (o.classId === 43 && o.tree) { kind = 'mesh'; ext = '.obj'; }
-      else if (o.classId === 28 && info.format) { kind = 'texture'; ext = DECODABLE.has(info.format) ? '.png' : textureFile(Buffer.alloc(0), info.format, 1, 1).ext; }
+      else if (o.classId === 28 && info.format) { kind = 'texture'; ext = textureExt(info.format); }
       let base = safeName(info.name || (o.classId === 114 && script?.className) || String(o.pathId)) || String(o.pathId);
       let rel = `${prefix}${cls}/${base}${ext}`;
       if (seen.has(rel.toLowerCase())) { base = `${base}~${o.pathId}`; rel = `${prefix}${cls}/${base}${ext}`; }

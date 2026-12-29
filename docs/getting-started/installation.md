@@ -144,7 +144,8 @@ health diagnostics and canonical tool catalog details. Pair
 `--all-detected` when the broad scope is intended. Without a scope flag,
 `--yes` is limited to existing ReversePort-owned registrations; it does not select all
 detected clients. An unapproved actual apply reports `needs_confirmation` and
-exits 1. Installing missing Hopper non-interactively additionally requires
+exits 1. Without `--json` or `--format` the answer is short: the outcome, the agents
+found and the next step. Installing missing Hopper non-interactively additionally requires
 `--install-hopper`:
 
 ```bash
@@ -1879,7 +1880,7 @@ terminal, run the package at this release:
 <!-- x-release-please-start-version -->
 
 ```bash
-npx -y reverseport@1.41.0 doctor --provider ghidra --json
+npx -y reverseport@1.43.0 doctor --provider ghidra --json
 ```
 
 <!-- x-release-please-end -->

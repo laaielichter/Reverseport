@@ -242,7 +242,7 @@ export function parseArsc(buf, { limit = 0 } = {}) {
   let global = null;
   const packages = [];
   const values = new Map(); // resource id → { type, data, isDefault }
-  const names = new Map();
+  const names = new Map(), kinds = new Map(); // resource id → its name; package and type id → type name
   const put = (id, type, data, isDefault) => { const old = values.get(id); if (!old || (isDefault && !old.isDefault)) values.set(id, { type, data, isDefault }); };
   for (let p = top.headerSize; p + 8 <= top.end;) {
     const c = chunkAt(buf, p, top.end);
@@ -267,6 +267,7 @@ export function parseArsc(buf, { limit = 0 } = {}) {
           let isDefault = true;
           for (let k = q + 24; k < cfgEnd; k++) if (buf[k] !== 0) { isDefault = false; break; }
           const typeName = typePool?.get(typeId - 1) ?? `type${typeId}`;
+          kinds.set(((id & 0xff) << 8 | (typeId & 0xff)) >>> 0, typeName);
           const set = seen.get(typeName) ?? new Set(); seen.set(typeName, set);
           const sparse = !!(tflags & 1), off16 = !!(tflags & 2);
           const slot = sparse ? 4 : off16 ? 2 : 4;
@@ -306,7 +307,7 @@ export function parseArsc(buf, { limit = 0 } = {}) {
     const f = formatValue(v.type, v.data, global);
     return v.type === 0x03 ? f.value : f.kind === 'int' || f.kind === 'bool' || f.kind === 'float' ? f.value : f.text;
   };
-  const out = { packages, globalStrings: global.count, resources: values.size, resolve, nameOf: id => names.get(toId(id)) ?? null };
+  const out = { packages, globalStrings: global.count, resources: values.size, resolve, nameOf: id => names.get(toId(id)) ?? null, typeOf: id => kinds.get(toId(id) >>> 16) ?? null };
   if (limit > 0) {
     const strings = [];
     let total = 0;

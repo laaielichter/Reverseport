@@ -107,17 +107,21 @@ tool-profiel verandert. Via HTTP antwoordt het endpoint alleen met JSON; vraag d
 
 Elke agent kan elke tool bereiken. Wat verandert, is hoeveel er vooraf wordt weergegeven:
 
-| Profiel              | Toont                                                                                           | Tools                            | Voor                                                                   |
-| -------------------- | ----------------------------------------------------------------------------------------------- | -------------------------------- | ---------------------------------------------------------------------- |
-| `compact`            | 13 ReversePort-tools voor verkennen en porten + 6 essentiële engine-tools, korte beschrijvingen | 23 tools (15 zonder de engine)   | kleine of oudere modellen, kleine contextvensters                      |
-| `standard` (default) | alle 101 ReversePort-tools + 20 kern-engine-tools                                               | 125 tools (103 zonder de engine) | de meeste agents                                                       |
-| `full`               | elke tool                                                                                       | meer dan 200 tools               | agents met grote contextvensters waarvan de client dit aantal toestaat |
+| Profiel              | Toont                                                                                           | Tools                          | Voor                                                                   |
+| -------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------ | ---------------------------------------------------------------------- |
+| `compact`            | 16 ReversePort-tools voor verkennen en porten + 6 essentiële engine-tools, korte beschrijvingen | 26 tools (18 zonder de engine) | kleine of oudere modellen, kleine contextvensters                      |
+| `standard` (default) | 72 ReversePort-tools + 20 kern-engine-tools                                                     | 96 tools (74 zonder de engine) | de meeste agents                                                       |
+| `full`               | elke tool                                                                                       | meer dan 200 tools             | agents met grote contextvensters waarvan de client dit aantal toestaat |
+
+`standard` laat 33 ReversePort-tools voor één klein onderwerp weg: glTF, vertalingen en het koppelen van WebAssembly.
+`re_discover` vindt ze, en ze werken op naam of via `run_batch`. Een kortere lijst kost minder context en past bij clients
+die bij 100 tools stoppen.
 
 De aantallen tellen `set_tool_profile` en `run_batch` mee, en met de engine ook `engine_tools` en `engine_call`.
 `reverseport tools --profile compact` toont de lijst zelf.
 
-Sommige clients beperken het aantal tools (Cursor heeft ongeveer 40 gebruikt, VS Code en OpenAI 128, Windsurf 100). Kies
-`compact` voor een strikte limiet. Stel het profiel in met `REVERSEPORT_PROFILE`, of laat de agent op elk moment wisselen
+Sommige clients beperken het aantal tools (Cursor heeft ongeveer 40 gebruikt, VS Code en OpenAI 128, Windsurf 100). `standard`
+blijft onder de 100; kies `compact` voor een strengere limiet. Stel het profiel in met `REVERSEPORT_PROFILE`, of laat de agent op elk moment wisselen
 met `set_tool_profile`. Een tool die niet in de lijst staat, werkt nog steeds als je hem bij naam aanroept; met de
 engine vindt `engine_tools {query}` elke andere engine-tool en roept `engine_call {tool, arguments}` hem aan.
 `REVERSEPORT_TOOLS=all|port|name,glob*` selecteert exact de vermelde tools.
