@@ -117,6 +117,19 @@ test('graph focus: dependsOn, usedBy, depth, cycle, portFirst, mermaid and path 
   const capped = await graphTool({ path: mini, focus: 'actors/player.gd', depth: 2, limit: 1 });
   assert.equal(capped.focus.usedBy.length, 1);
   assert.equal(capped.focus.usedByTruncated, true);
+
+  for (const both of ['actors/player.gd', ['actors/player.gd']]) {
+    await assert.rejects(
+      () => graphTool({ path: mini, closure: both, focus: 'actors/player.gd' }),
+      err => err.code === 'INVALID_ARGUMENT' && /closure.*focus/i.test(err.message),
+    );
+  }
+  for (const empty of [[], [''], ['  '], '  ']) {
+    const res = await graphTool({ path: mini, closure: empty, focus: 'actors/player.gd', depth: 1 });
+    assert.equal(res.focus.file, 'actors/player.gd');
+  }
+  const blankFocus = await graphTool({ path: mini, closure: 'actors/player.gd', focus: '  ' });
+  assert.ok(blankFocus.closure);
 });
 
 test('graph: Unity GUIDs and C# type references', async () => {
