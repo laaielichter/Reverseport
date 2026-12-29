@@ -124,7 +124,7 @@ export function inlineInto([o, k], v, r) {
   let state = 0, blocked = false;
   const before = e => { if (!stable || fx.vars.size) { const w = own(e); if (clash(fx, w)) blocked = true; } };
   // The effect of one node without its children, which were walked already.
-  const own = e => { const bare = { ...e }; for (const key of KIDS[e.k] ?? []) bare[key.replace('*', '')] = key.endsWith('*') ? [] : null; const w = effects(bare.k === 'assign' || bare.k === 'compound' || bare.k === 'incdec' ? { k: 'const' } : bare); if (['assign', 'compound', 'incdec'].includes(e.k)) { if (e.l.k === 'var') w.writes.add(e.l.v); else w.impure = true; } return w; };
+  const own = e => { const bare = { ...e }; for (const key of KIDS[e.k] ?? []) { if (key.endsWith('*')) bare[key.slice(0, -1)] = []; else bare[key] = null; } const w = effects(bare.k === 'assign' || bare.k === 'compound' || bare.k === 'incdec' ? { k: 'const' } : bare); if (['assign', 'compound', 'incdec'].includes(e.k)) { if (e.l.k === 'var') w.writes.add(e.l.v); else w.impure = true; } return w; };
   const walk = (e, maybe) => {
     if (!e || state || blocked) return;
     if (isV(e, v)) { if (maybe && !stable) blocked = true; else state = 1; return; }

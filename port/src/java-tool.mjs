@@ -253,6 +253,6 @@ async function run({ file, action, type, member, match, libraries = false, out, 
   const s = dec.source(top);
   // An inner type stands in the file of its outer type: start reading there.
   let from = skip;
-  if (name !== top) { const at = s.text.split('\n').findIndex(l => new RegExp(`\\b(class|interface|enum|record) ${dec.place(name).simple.replace(/\$/g, '\\$')}\\b`).test(l)); if (at > 0 && offset === undefined) from = at; }
+  if (name !== top) { const at = s.text.split('\n').findIndex(l => new RegExp(`\\b(class|interface|enum|record) ${dec.place(name).simple.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(l)); if (at > 0 && offset === undefined) from = at; }
   return done({ type: typeName(a, name), ...(name !== top ? { inFileOf: dotted(top) } : {}), quality: quality(s.stats), ...(s.failures.length ? { notRebuilt: s.failures.slice(0, 40) } : {}), ...lines(s.text, from, max) });
 }
