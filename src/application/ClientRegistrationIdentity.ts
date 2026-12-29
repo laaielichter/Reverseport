@@ -62,6 +62,24 @@ export const withoutPackageRunnerIdentity = (
     ),
   );
 
+/**
+ * The package runner whose download cache holds this entrypoint, if any. npm
+ * and Bun may empty that cache at any time. Registering `npx reverseport`
+ * instead would not be safer: it starts whatever copy the opened project has
+ * in its own node_modules, and that project may be the untrusted subject.
+ */
+export const packageRunnerCache = (
+  entrypoint: string,
+): PackageRunner | undefined => {
+  const segments = entrypoint.split(/[/\\]/u);
+  const packages = segments.lastIndexOf("node_modules");
+  if (packages < 1) return undefined;
+  if (segments[packages - 2] === "_npx") return "npx";
+  return segments[packages - 1]?.startsWith("bunx-") === true
+    ? "bunx"
+    : undefined;
+};
+
 /** Bind the selected REA entrypoint to the runtime already executing setup. */
 export const currentClientRegistrationCommand = (
   selection: {

@@ -1,8 +1,8 @@
-// Unity texture formats → RGBA pixels → PNG, hand-written (no dependencies). Decodes the formats games ship most:
-// uncompressed 8-bit layouts, BC1/BC3/BC4/BC5 (DXT, desktop) and ETC1/ETC2/ETC2+EAC alpha (mobile). Formats it
-// cannot decode (ASTC, BC6H/BC7, crunched, PVRTC) are written as a container another tool opens (.astc, .dds) or as
-// raw bytes, and the result says which.
+// Unity texture formats → pixels → PNG, or Radiance .hdr for colours beyond 0…1, hand-written (no dependencies).
+// Decodes the uncompressed layouts, BC1 to BC7 (desktop), ETC1, ETC2 and EAC, and ASTC (mobile). What it cannot decode
+// (crunched, PVRTC, ATC) is written as raw bytes, and the result says so.
 import zlib from 'node:zlib';
+import { astc, bc6h, bc7, half } from './texture-blocks.mjs';
 
 /** Unity TextureFormat ids → name. */
 export const TEXTURE_FORMATS = {
@@ -89,18 +89,19 @@ const EAC_MOD = [[-3, -6, -9, -15, 2, 5, 8, 14], [-3, -7, -10, -13, 2, 6, 9, 12]
   [-2, -6, -8, -10, 1, 5, 7, 9], [-2, -5, -8, -10, 1, 4, 7, 9], [-2, -4, -8, -10, 1, 3, 7, 9], [-2, -5, -7, -10, 1, 4, 6, 9],
   [-3, -4, -7, -10, 2, 3, 6, 9], [-1, -2, -3, -10, 0, 1, 2, 9], [-4, -6, -8, -9, 3, 5, 7, 8], [-3, -5, -7, -9, 2, 4, 6, 8]];
 
-/** ETC1 / ETC2 RGB block (8 bytes) into `tile` (16 RGBA pixels, row-major), alpha 255. */
-function etc2(d, o, tile) {
+/** ETC1 / ETC2 RGB block (8 bytes) into `tile` (16 RGBA pixels, row-major), alpha 255. punch: the format with 1-bit alpha, where the bit that selects individual mode marks blocks with holes. */
+function etc2(d, o, tile, punch = false) {
   const b = i => d[o + i];
   let j = (b(6) << 8) | b(7), k = (b(4) << 8) | b(5);
   const put = (slot, r, g, bl) => { tile[slot * 4] = r; tile[slot * 4 + 1] = g; tile[slot * 4 + 2] = bl; tile[slot * 4 + 3] = 255; };
+  const holes = punch && !(b(3) & 2);
   const app = (c, m) => [clamp(c[0] + m), clamp(c[1] + m), clamp(c[2] + m)];
   const sub = (c, code, flip) => {
     const table = ETC_SUB[flip];
-    for (let i = 0; i < 16; i++, j >>= 1, k >>= 1) { const s = table[i]; const m = ETC1_MOD[code[s]][j & 1]; put(ORDER[i], ...app(c[s], k & 1 ? -m : m)); }
+    for (let i = 0; i < 16; i++, j >>= 1, k >>= 1) { const s = table[i]; if (holes && !(j & 1)) { if (k & 1) tile.fill(0, ORDER[i] * 4, ORDER[i] * 4 + 4); else put(ORDER[i], ...c[s]); continue; } const m = ETC1_MOD[code[s]][j & 1]; put(ORDER[i], ...app(c[s], k & 1 ? -m : m)); }
   };
   const code = [b(3) >> 5, (b(3) >> 2) & 7], flip = b(3) & 1;
-  if (!(b(3) & 2)) { // individual
+  if (!punch && !(b(3) & 2)) { // individual
     const c = [[(b(0) & 0xf0) | (b(0) >> 4), (b(1) & 0xf0) | (b(1) >> 4), (b(2) & 0xf0) | (b(2) >> 4)],
       [(b(0) & 0x0f) | ((b(0) << 4) & 0xf0), (b(1) & 0x0f) | ((b(1) << 4) & 0xf0), (b(2) & 0x0f) | ((b(2) << 4) & 0xf0)]];
     return sub(c, code, flip);
@@ -108,7 +109,7 @@ function etc2(d, o, tile) {
   const r = b(0) & 0xf8, g = b(1) & 0xf8, bl = b(2) & 0xf8;
   const delta = x => ((x << 3) & 0x18) - ((x << 3) & 0x20);
   const dr = delta(b(0)), dg = delta(b(1)), db = delta(b(2));
-  const set4 = colors => { k <<= 1; for (let i = 0; i < 16; i++, j >>= 1, k >>= 1) put(ORDER[i], ...colors[(k & 2) | (j & 1)]); };
+  const set4 = colors => { k <<= 1; for (let i = 0; i < 16; i++, j >>= 1, k >>= 1) { const n = (k & 2) | (j & 1); if (holes && n === 2) tile.fill(0, ORDER[i] * 4, ORDER[i] * 4 + 4); else put(ORDER[i], ...colors[n]); } };
   if (r + dr < 0 || r + dr > 255) { // T mode
     const c0 = [((b(0) << 3) & 0xc0) | ((b(0) << 4) & 0x30) | ((b(0) >> 1) & 0xc) | (b(0) & 3), (b(1) & 0xf0) | (b(1) >> 4), (b(1) & 0x0f) | ((b(1) << 4) & 0xf0)];
     const c1 = [(b(2) & 0xf0) | (b(2) >> 4), (b(2) & 0x0f) | ((b(2) << 4) & 0xf0), (b(3) & 0xf0) | (b(3) >> 4)];
@@ -152,17 +153,25 @@ function eacAlpha(d, o, tile) {
   for (let i = 0; i < 16; i++, l >>= 3n) tile[ORDER_REV[i] * 4 + 3] = clamp(base + mult * table[Number(l & 7n)]);
 }
 
-function blocks(data, w, h, bytes, decode) {
-  const out = Buffer.alloc(w * h * 4);
-  const tile = new Uint8Array(64);
-  const bw = Math.ceil(w / 4), bh = Math.ceil(h / 4);
+/** One EAC channel (8 bytes) of 11 bits, as bytes into channel `c` of `tile`. */
+function eacChannel(d, o, tile, c) {
+  const base = d[o] * 8 + 4, mult = (d[o + 1] >> 4) * 8 || 1, table = EAC_MOD[d[o + 1] & 0xf];
+  let l = d.readBigUInt64BE(o);
+  for (let i = 0; i < 16; i++, l >>= 3n) { const v = base + mult * table[Number(l & 7n)]; tile[ORDER_REV[i] * 4 + c] = (v < 0 ? 0 : v > 2047 ? 2047 : v) >> 3; }
+}
+
+/** Every block of the image through `decode(offset, tile)`; tiles are ew × eh pixels. */
+function blocks(data, w, h, bytes, decode, ew = 4, eh = ew, Pixels = Buffer) {
+  const out = Pixels === Buffer ? Buffer.alloc(w * h * 4) : new Pixels(w * h * 4);
+  const tile = Pixels === Buffer ? new Uint8Array(ew * eh * 4) : new Pixels(ew * eh * 4);
+  const bw = Math.ceil(w / ew), bh = Math.ceil(h / eh);
   for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
     decode((by * bw + bx) * bytes, tile);
-    for (let y = 0; y < 4; y++) {
-      const py = by * 4 + y; if (py >= h) break;
-      for (let x = 0; x < 4; x++) {
-        const px = bx * 4 + x; if (px >= w) break;
-        const t = (y * 4 + x) * 4, p = (py * w + px) * 4;
+    for (let y = 0; y < eh; y++) {
+      const py = by * eh + y; if (py >= h) break;
+      for (let x = 0; x < ew; x++) {
+        const px = bx * ew + x; if (px >= w) break;
+        const t = (y * ew + x) * 4, p = (py * w + px) * 4;
         out[p] = tile[t]; out[p + 1] = tile[t + 1]; out[p + 2] = tile[t + 2]; out[p + 3] = tile[t + 3];
       }
     }
@@ -177,6 +186,7 @@ function raw(data, w, h, pick, bpp) {
 }
 
 const nib = v => (v & 15) * 17;
+const opaque = t => { for (let i = 0; i < 64; i += 4) { t[i] = t[i + 1] = t[i + 2] = 0; t[i + 3] = 255; } };
 const DECODERS = {
   1: (d, w, h) => raw(d, w, h, (s, o) => [0, 0, 0, s[o]], 1),
   2: (d, w, h) => raw(d, w, h, (s, o) => { const v = s.readUInt16LE(o); return [nib(v >> 8), nib(v >> 4), nib(v), nib(v >> 12)]; }, 2),
@@ -191,15 +201,51 @@ const DECODERS = {
   62: (d, w, h) => raw(d, w, h, (s, o) => [s[o], s[o + 1], 0, 255], 2),
   63: (d, w, h) => raw(d, w, h, (s, o) => [s[o], 0, 0, 255], 1),
   10: (d, w, h) => blocks(d, w, h, 8, (o, t) => bc1(d, o, t, true)),
+  11: (d, w, h) => blocks(d, w, h, 16, (o, t) => { bc1(d, o + 8, t, false); for (let i = 0; i < 16; i++) t[i * 4 + 3] = (d[o + (i >> 1)] >> 4 * (i & 1) & 15) * 17; }),
   12: (d, w, h) => blocks(d, w, h, 16, (o, t) => { bc1(d, o + 8, t, false); const a = alphaBlock(d, o); for (let i = 0; i < 16; i++) t[i * 4 + 3] = a[i]; }),
   26: (d, w, h) => blocks(d, w, h, 8, (o, t) => { const v = alphaBlock(d, o); for (let i = 0; i < 16; i++) t.set([v[i], v[i], v[i], 255], i * 4); }),
   27: (d, w, h) => blocks(d, w, h, 16, (o, t) => { const r = alphaBlock(d, o), g = alphaBlock(d, o + 8); for (let i = 0; i < 16; i++) t.set([r[i], g[i], 0, 255], i * 4); }),
+  25: (d, w, h) => blocks(d, w, h, 16, (o, t) => bc7(d, o, t)),
   34: (d, w, h) => blocks(d, w, h, 8, (o, t) => etc2(d, o, t)),
   45: (d, w, h) => blocks(d, w, h, 8, (o, t) => etc2(d, o, t)),
+  41: (d, w, h) => blocks(d, w, h, 8, (o, t) => { opaque(t); eacChannel(d, o, t, 0); }),
+  43: (d, w, h) => blocks(d, w, h, 16, (o, t) => { opaque(t); eacChannel(d, o, t, 0); eacChannel(d, o + 8, t, 1); }),
+  46: (d, w, h) => blocks(d, w, h, 8, (o, t) => etc2(d, o, t, true)),
   47: (d, w, h) => blocks(d, w, h, 16, (o, t) => { etc2(d, o + 8, t); eacAlpha(d, o, t); }),
 };
 
-export const DECODABLE = new Set(Object.keys(DECODERS).map(Number));
+for (let id = 48; id <= 59; id++) { const e = ASTC_DIM(id); DECODERS[id] = (d, w, h) => blocks(d, w, h, 16, (o, t) => astc(d, o, e, e, t), e); }
+
+// Formats with colours beyond 0…1, as floats.
+const floats = (d, w, h, bpp, pick) => { const out = new Float32Array(w * h * 4); for (let i = 0; i < w * h; i++) out.set(pick(d, i * bpp), i * 4); return out; };
+const h16 = (d, o) => half(d.readUInt16LE(o)), f32 = (d, o) => d.readFloatLE(o);
+const HDR_DECODERS = {
+  15: (d, w, h) => floats(d, w, h, 2, (s, o) => [h16(s, o), 0, 0, 1]), 16: (d, w, h) => floats(d, w, h, 4, (s, o) => [h16(s, o), h16(s, o + 2), 0, 1]),
+  17: (d, w, h) => floats(d, w, h, 8, (s, o) => [h16(s, o), h16(s, o + 2), h16(s, o + 4), h16(s, o + 6)]),
+  18: (d, w, h) => floats(d, w, h, 4, (s, o) => [f32(s, o), 0, 0, 1]), 19: (d, w, h) => floats(d, w, h, 8, (s, o) => [f32(s, o), f32(s, o + 4), 0, 1]),
+  20: (d, w, h) => floats(d, w, h, 16, (s, o) => [f32(s, o), f32(s, o + 4), f32(s, o + 8), f32(s, o + 12)]),
+  22: (d, w, h) => floats(d, w, h, 4, (s, o) => { const v = s.readUInt32LE(o), m = 2 ** ((v >>> 27) - 24); return [(v & 511) * m, (v >>> 9 & 511) * m, (v >>> 18 & 511) * m, 1]; }),
+  24: (d, w, h) => blocks(d, w, h, 16, (o, t) => bc6h(d, o, t), 4, 4, Float32Array),
+  BC6H_SIGNED: (d, w, h) => blocks(d, w, h, 16, (o, t) => bc6h(d, o, t, true), 4, 4, Float32Array),
+  RGBHalf: (d, w, h) => floats(d, w, h, 6, (s, o) => [h16(s, o), h16(s, o + 2), h16(s, o + 4), 1]),
+  RGBFloat: (d, w, h) => floats(d, w, h, 12, (s, o) => [f32(s, o), f32(s, o + 4), f32(s, o + 8), 1]),
+};
+for (let id = 66; id <= 71; id++) { const e = ASTC_DIM(id); HDR_DECODERS[id] = (d, w, h) => blocks(d, w, h, 16, (o, t) => astc(d, o, e, e, t, true), e, e, Float32Array); }
+const HDR_BYTES = { BC6H_SIGNED: (w, h) => levelBytes(24, w, h), RGBHalf: (w, h) => w * h * 6, RGBFloat: (w, h) => w * h * 12 };
+
+/** The extension textureFile gives a format. */
+export const textureExt = format => (DECODERS[format] ? '.png' : HDR_DECODERS[format] ? '.hdr' : '.tex');
+
+/** Level 0 as float RGBA rows, for formats with colours beyond 0…1; null for the others. Rows as in decodeTexture. */
+export function decodeHdr(data, format, w, h, { flip = true } = {}) {
+  const dec = HDR_DECODERS[format], need = dec && (HDR_BYTES[format] ? HDR_BYTES[format](w, h) : levelBytes(format, w, h));
+  if (!dec || data.length < need) return null;
+  const rgba = dec(data, w, h);
+  if (!flip) return rgba;
+  const row = w * 4, out = new Float32Array(rgba.length);
+  for (let y = 0; y < h; y++) out.set(rgba.subarray(y * row, (y + 1) * row), (h - 1 - y) * row);
+  return out;
+}
 
 /**
  * Decode level 0 of `data` into top-down RGBA rows (Unity stores rows bottom-up). Returns null when unsupported.
@@ -236,29 +282,34 @@ export function encodePng(rgba, w, h) {
   return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]);
 }
 
-/**
- * A texture as a file: PNG when decodable; otherwise a container another tool reads (.astc for ASTC, .dds for
- * BC6H/BC7) or the raw level-0 bytes. Returns { ext, data, decoded, note? }.
- */
+/** Float RGBA rows → a Radiance .hdr file, which Godot, Unity, Unreal, Blender and three.js import. It has no alpha. */
+export function encodeHdr(rgba, w, h) {
+  const parts = [Buffer.from(`#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y ${h} +X ${w}\n`, 'latin1')], line = [0, 1, 2, 3].map(() => Buffer.alloc(w)), rle = w >= 8 && w < 32768;
+  const fit = v => (v > 0 ? Math.min(v, 65504) : 0); // also turns NaN into 0
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const p = (y * w + x) * 4, r = fit(rgba[p]), g = fit(rgba[p + 1]), b = fit(rgba[p + 2]), max = Math.max(r, g, b);
+      if (max < 1e-32) { for (const c of line) c[x] = 0; continue; }
+      const e = Math.floor(Math.log2(max)) + 1, k = 256 / 2 ** e;
+      line[0][x] = Math.min(255, r * k); line[1][x] = Math.min(255, g * k); line[2][x] = Math.min(255, b * k); line[3][x] = e + 128;
+    }
+    if (!rle) { const flat = Buffer.alloc(w * 4); for (let x = 0; x < w; x++) for (let c = 0; c < 4; c++) flat[x * 4 + c] = line[c][x]; parts.push(flat); continue; }
+    parts.push(Buffer.from([2, 2, w >> 8, w & 255]));
+    for (const c of line) {
+      let from = 0; const literal = to => { while (from < to) { const n = Math.min(128, to - from); parts.push(Buffer.from([n]), Buffer.from(c.subarray(from, from + n))); from += n; } };
+      for (let x = 0; x < w;) { let n = 1; while (x + n < w && n < 127 && c[x + n] === c[x]) n++; if (n >= 4) { literal(x); parts.push(Buffer.from([128 + n, c[x]])); from = x + n; } x += n; }
+      literal(w);
+    }
+  }
+  return Buffer.concat(parts);
+}
+
+/** A texture as a file: PNG, .hdr for colours beyond 0…1, or the raw level-0 bytes. Returns { ext, data, decoded, note? }. */
 export function textureFile(data, format, w, h) {
   const rgba = decodeTexture(data, format, w, h);
   if (rgba) return { ext: '.png', data: encodePng(rgba, w, h), decoded: true };
   const name = TEXTURE_FORMATS[format] ?? `format ${format}`;
-  if (isAstc(format)) {
-    const d = ASTC_DIM(format), head = Buffer.alloc(16);
-    head.writeUInt32LE(0x5ca1ab13, 0); head[4] = d; head[5] = d; head[6] = 1;
-    head.writeUIntLE(w, 7, 3); head.writeUIntLE(h, 10, 3); head.writeUIntLE(1, 13, 3);
-    const size = levelBytes(format, w, h);
-    return { ext: '.astc', data: Buffer.concat([head, data.subarray(0, size)]), decoded: false, note: `${name}: written as .astc (decode with astcenc -d, or any ASTC-aware viewer); the image is stored upside down.` };
-  }
-  if (format === 24 || format === 25) {
-    const head = Buffer.alloc(148);
-    head.write('DDS ', 0, 'latin1');
-    head.writeUInt32LE(124, 4); head.writeUInt32LE(0x1 | 0x2 | 0x4 | 0x1000 | 0x80000, 8); head.writeUInt32LE(h, 12); head.writeUInt32LE(w, 16);
-    head.writeUInt32LE(levelBytes(format, w, h), 20); head.writeUInt32LE(1, 28);
-    head.writeUInt32LE(32, 76); head.writeUInt32LE(0x4, 80); head.write('DX10', 84, 'latin1'); head.writeUInt32LE(0x1000, 108);
-    head.writeUInt32LE(format === 25 ? 98 : 95, 128); head.writeUInt32LE(3, 132); head.writeUInt32LE(1, 140);
-    return { ext: '.dds', data: Buffer.concat([head, data.subarray(0, levelBytes(format, w, h))]), decoded: false, note: `${name}: written as .dds (DX10 header); the image is stored upside down.` };
-  }
+  const hdr = decodeHdr(data, format, w, h);
+  if (hdr) return { ext: '.hdr', data: encodeHdr(hdr, w, h), decoded: true, note: `${name}: written as Radiance .hdr, because its colours go beyond what a PNG holds; alpha is not kept.` };
   return { ext: '.tex', data, decoded: false, note: `${name}: not decoded here; the raw texture bytes are written (${/Crunched/.test(name) ? 'Unity crunch data needs a crunch decoder' : 'decode with a tool that reads this format'}).` };
 }

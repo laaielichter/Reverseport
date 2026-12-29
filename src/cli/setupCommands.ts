@@ -15,6 +15,7 @@ import {
 } from "../config/mcpToolFamilies.js";
 import { isUpdateFailure } from "../application/UpdateFailure.js";
 import {
+  conciseSetupResult,
   confirmInteractiveSetup,
   renderSetupDryRun,
   renderInteractiveSetupResult,
@@ -115,7 +116,7 @@ const registerDoctorCommand = (
   environment: Readonly<NodeJS.ProcessEnv>,
 ): void => {
   cli.command(CLI_COMMANDS.doctor, {
-    description: "Check whether REA is ready",
+    description: "Check whether ReversePort is ready",
     options: z.object({
       target: z.string().optional().describe("Optional app path to check"),
       client: z
@@ -240,16 +241,14 @@ const runSetupCommand = async (
           confirmInteractiveSetup(actions, options.accessible, context)
       : undefined,
   );
-  if (interactive) renderInteractiveSetupResult(result, environment);
-  else if (
-    options.dryRun &&
-    !input.formatExplicit &&
-    hasInteractiveTerminal()
-  ) {
-    if (result.status === "planned") renderSetupDryRun(result.plannedActions);
+  // The command result itself is only printed for agents, so a person at a
+  // terminal needs the outcome here, also with --yes or --dry-run.
+  if (interactive || showsProgress(input)) {
+    if (options.dryRun && result.status === "planned")
+      renderSetupDryRun(result);
     else renderInteractiveSetupResult(result, environment);
   }
-  return result;
+  return input.formatExplicit ? result : conciseSetupResult(result);
 };
 
 const setupRunOptions = (
@@ -285,7 +284,9 @@ const setupRunOptions = (
     ...(options.toolFamilies === undefined
       ? {}
       : { toolFamilies: options.toolFamilies }),
-    ...(interactive ? { onProgress: renderSetupProgress } : {}),
+    ...(interactive || showsProgress(input)
+      ? { onProgress: renderSetupProgress }
+      : {}),
     ...(hasSelectedClients && !options.allDetected
       ? {
           readinessScope: {
@@ -309,6 +310,10 @@ const setupIsInteractive = (
   !options.dryRun &&
   !formatExplicit &&
   hasInteractiveTerminal();
+
+/** A person at a terminal who approved or planned setup with a flag. */
+const showsProgress = (input: { readonly formatExplicit: boolean }): boolean =>
+  !input.formatExplicit && hasInteractiveTerminal();
 
 const hasInteractiveTerminal = (): boolean =>
   process.stdin.isTTY === true &&

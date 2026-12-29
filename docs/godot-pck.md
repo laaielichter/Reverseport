@@ -162,14 +162,14 @@ ReversePort's own tools go further, without Godot installed:
    and a sparse bundle is listed with its files left next to the pack.
 2. `re_decode` on the extracted folder turns what the export stores back into files you can edit.
 
-| In the export                                            | Written by `re_decode`                                                                      | Reported and left                                          |
-| -------------------------------------------------------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `.gdc` (Godot 3 bytecode v10–13, Godot 4.3+ tokens)      | `.gd` with indentation                                                                      | Encrypted scripts (`.gde`)                                 |
-| `.scn`, `.res` (also compressed, RSCC), `project.binary` | `.tscn`, `.tres`, `project.godot`                                                           | RSCC with FastLZ                                           |
-| `.ctex`, `.stex` textures                                | PNG: stored PNG copied, lossless WebP decoded; raw 8-bit, DXT1/5, RGTC and ETC/ETC2 decoded | Basis Universal, ASTC and BPTC; lossy WebP kept as `.webp` |
-| `.sample`                                                | WAV (PCM, IMA ADPCM and QOA decoded, loop points kept)                                      |                                                            |
-| `.oggvorbisstr`, `.oggstr`, `.mp3str`                    | OGG, MP3                                                                                    |                                                            |
-| `.translation`                                           | CSV for the keys that can be matched                                                        | Texts without a key, listed apart                          |
+| In the export                                            | Written by `re_decode`                                                                                                          | Reported and left                           |
+| -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `.gdc` (Godot 3 bytecode v10–13, Godot 4.3+ tokens)      | `.gd` with indentation                                                                                                          | Encrypted scripts (`.gde`)                  |
+| `.scn`, `.res` (also compressed, RSCC), `project.binary` | `.tscn`, `.tres`, `project.godot`                                                                                               | RSCC with FastLZ                            |
+| `.ctex`, `.stex` textures                                | PNG: stored PNG copied, lossless WebP decoded; raw 8-bit, DXT1/3/5, RGTC, ETC/ETC2, BPTC and ASTC decoded; HDR images as `.hdr` | Basis Universal; lossy WebP kept as `.webp` |
+| `.sample`                                                | WAV (PCM, IMA ADPCM and QOA decoded, loop points kept)                                                                          |                                             |
+| `.oggvorbisstr`, `.oggstr`, `.mp3str`                    | OGG, MP3                                                                                                                        |                                             |
+| `.translation`                                           | CSV for the keys that can be matched                                                                                            | Texts without a key, listed apart           |
 
 In a folder, the `.import` files give every converted file its original name and place, and are written beside it, so
 Godot re-imports it with the same uid and the scenes that name it by uid open without warnings. Translation keys are stored

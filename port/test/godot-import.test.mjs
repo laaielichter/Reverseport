@@ -139,12 +139,10 @@ test('.ctex with a WebP payload that does not decode as lossless: the embedded f
   await t.done();
 });
 
-test('Basis Universal, BPTC, ASTC and DXT3 are reported with format and size, and nothing is written', async () => {
+test('Basis Universal and formats that are not decoded are reported with format and size, and nothing is written', async () => {
   const cases = [
     ['basis.ctex', buildCtex({ width: 64, height: 32, dataFormat: 3, format: 5, payloads: [Buffer.alloc(40)] }), /Basis Universal \(40 bytes, 64x32/],
-    ['bptc.ctex', buildCtex({ width: 4, height: 4, dataFormat: 0, format: 22, payloads: [Buffer.alloc(16)] }), /4x4 BPTC_RGBA \(16 bytes\)/],
-    ['astc.ctex', buildCtex({ width: 8, height: 8, dataFormat: 0, format: 35, payloads: [Buffer.alloc(64)] }), /8x8 ASTC_4x4 \(64 bytes\)/],
-    ['dxt3.ctex', buildCtex({ width: 4, height: 4, dataFormat: 0, format: 18, payloads: [Buffer.alloc(16)] }), /4x4 DXT3/],
+    ['signed.ctex', buildCtex({ width: 4, height: 4, dataFormat: 0, format: 27, payloads: [Buffer.alloc(8)] }), /4x4 ETC2_R11S \(8 bytes\)/],
   ];
   for (const [name, data, want] of cases) {
     const t = await decodeOne(name, data);
@@ -153,6 +151,14 @@ test('Basis Universal, BPTC, ASTC and DXT3 are reported with format and size, an
     assert.match(t.r.notConverted[0].reason, want);
     assert.equal(t.r.notConverted[0].bytes, data.length);
     assert.deepEqual(await fs.readdir(path.join(t.dir, 'out')).catch(() => []), []);
+    await t.done();
+  }
+});
+
+test('BPTC, ASTC and DXT3 become PNG files, HDR images .hdr files', async () => {
+  for (const [format, size, bytes, ext] of [[22, 4, 16, 'png'], [35, 8, 64, 'png'], [47, 6, 16, 'png'], [18, 4, 16, 'png'], [23, 4, 16, 'hdr'], [36, 4, 16, 'hdr'], [15, 1, 8, 'hdr']]) {
+    const t = await decodeOne('art.ctex', buildCtex({ width: size, height: size, dataFormat: 0, format, payloads: [Buffer.alloc(bytes)] }));
+    assert.deepEqual([t.r.decoded, t.r.files[0].decoded], [1, `art.${ext}`], GODOT_IMAGE_FORMATS[4][format]);
     await t.done();
   }
 });

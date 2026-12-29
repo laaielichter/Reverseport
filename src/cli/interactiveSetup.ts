@@ -16,7 +16,12 @@ import type {
   SetupResult,
 } from "../application/SetupTypes.js";
 import { SUPPORTED_CLIENT_DEFINITIONS } from "../application/SupportedClients.js";
-import { invokingPackageRunner } from "../application/ClientRegistrationIdentity.js";
+import {
+  invokingPackageRunner,
+  packageRunnerCache,
+} from "../application/ClientRegistrationIdentity.js";
+import { PRODUCT_IDENTITY } from "../identity.js";
+import { CURRENT_ENTRYPOINT_PATH } from "../process/CurrentEntrypointPath.js";
 
 const clientDisplayNames: ReadonlyMap<string, string> = new Map(
   SUPPORTED_CLIENT_DEFINITIONS.map(({ name, displayName }) => [
@@ -38,7 +43,7 @@ export const confirmInteractiveSetup = async (
   context?: SetupConfirmationContext,
 ): Promise<SetupConfirmationDecision> => {
   if (context?.stage === "select" || context === undefined) {
-    intro("REA setup", promptStreams);
+    intro("ReversePort setup", promptStreams);
     writeLine(
       "│  Understand local apps and binaries from your terminal or agent.",
     );
@@ -83,8 +88,14 @@ export const renderSetupProgress = (event: SetupProgressEvent): void => {
 };
 
 /** Show the resolved dry-run plan to a human at an interactive terminal. */
-export const renderSetupDryRun = (actions: readonly SetupAction[]): void => {
-  intro("REA setup plan", promptStreams);
+export const renderSetupDryRun = (result: SetupResult): void => {
+  const actions = result.plannedActions;
+  intro("ReversePort setup plan", promptStreams);
+  if (actions.length === 0) {
+    renderDetectedSummary(result.clientStates);
+    outro(`${NOTHING_PLANNED} No changes were made.`, promptStreams);
+    return;
+  }
   renderPreflight(actions);
   outro("Dry run complete. No changes were made.", promptStreams);
 };
@@ -100,10 +111,12 @@ export const renderInteractiveSetupResult = (
       .map(([client]) => clientDisplayNames.get(client) ?? client);
     const readyClients = readyAgentClients(result, changedClients);
     renderReadyCapabilities(result, readyClients, environment);
+    const advice = cacheAdvice();
+    if (advice !== undefined) writeLine(`!  ${advice}`);
     outro(
       changedClients.length === 0
-        ? "REA is ready for local app analysis."
-        : `Restart ${changedClients.join(", ")} to load REA.`,
+        ? "ReversePort is ready."
+        : `Restart ${changedClients.join(", ")} to load ReversePort.`,
       promptStreams,
     );
     return;
@@ -116,6 +129,68 @@ export const renderInteractiveSetupResult = (
     `Run \`${cliInvocation(environment)} doctor\` for the remaining checks.`,
     promptStreams,
   );
+};
+
+/** Why a plan can be empty, for people and for agents. */
+const NOTHING_PLANNED =
+  "Nothing to change. Add --all-detected or --client <name> to choose agents.";
+
+/**
+ * What an agent needs from a setup run without an explicit output format: the
+ * outcome and the next step. The state of every supported client and the full
+ * readiness report stay available in the structured formats.
+ */
+export const conciseSetupResult = (
+  result: SetupResult,
+  entrypoint = CURRENT_ENTRYPOINT_PATH,
+) => {
+  const advice =
+    result.status === "ready" ? cacheAdvice(entrypoint) : undefined;
+  const changed = Object.entries(result.clients)
+    .filter(([, client]) => client.status === "configured")
+    .map(([client]) => clientDisplayNames.get(client) ?? client);
+  const { clientStates, doctor, ...outcome } = result;
+  return {
+    ...outcome,
+    detectedAgents: clientStates
+      .filter(({ detected }) => detected)
+      .map(({ client, configured }) => ({ name: client.name, configured })),
+    ...(result.status === "ready" ||
+    result.status === "planned" ||
+    result.status === "cancelled"
+      ? {}
+      : { doctor }),
+    next: conciseNextStep(result, changed),
+    ...(advice === undefined ? {} : { advice }),
+    details:
+      "Add --json for every supported agent and the full readiness report.",
+  };
+};
+
+const conciseNextStep = (
+  result: SetupResult,
+  changed: readonly string[],
+): string => {
+  switch (result.status) {
+    case "ready":
+      return changed.length === 0
+        ? "ReversePort is ready. No agent registration had to change."
+        : `Restart ${humanList(changed)} to load ReversePort. Then ask: "Which engine made the game in /path/to/build, and what is inside?"`;
+    case "planned":
+      return result.plannedActions.length === 0
+        ? NOTHING_PLANNED
+        : "Run the same command with --yes instead of --dry-run to apply this plan.";
+    case "cancelled":
+      return "Nothing was changed.";
+    case "needs_confirmation":
+      return "Review plannedActions, then run the same command with --yes to apply them.";
+    case "needs_human":
+      return result.remediation ?? "Run reverseport doctor.";
+    default: {
+      const exhaustive: never = result.status;
+      return exhaustive;
+    }
+  }
 };
 
 const selectSetupActions = async (
@@ -140,7 +215,7 @@ const selectSetupActions = async (
     else {
       const included = await confirm({
         ...promptStreams,
-        message: "Install the guided REA skill for CLI use?",
+        message: "Install the guided ReversePort skill for CLI use?",
         initialValue: false,
         vertical: accessible,
       });
@@ -164,7 +239,7 @@ const selectSetupActions = async (
 
 const clientHint = (state: SetupClientState): string =>
   state.configured
-    ? "REA already configured · selected from existing configuration"
+    ? "ReversePort already configured · selected from existing configuration"
     : state.status === "invalid"
       ? "Existing configuration needs repair before setup"
       : state.detected
@@ -178,7 +253,7 @@ const selectClients = async (
   if (states.length === 0) return [];
   const selection = await multiselect({
     ...promptStreams,
-    message: "Which agents should use REA?",
+    message: "Which agents should use ReversePort?",
     options: states.map((state) => ({
       value: state.client.name,
       label: clientDisplayNames.get(state.client.name) ?? state.client.name,
@@ -236,7 +311,7 @@ const renderKeyboardHelp = (accessible: boolean): void => {
 
 const cliInvocation = (environment: Readonly<NodeJS.ProcessEnv>): string => {
   const runner = invokingPackageRunner(environment);
-  return runner === undefined ? "rea" : `${runner} reverseport`;
+  return runner === undefined ? "reverseport" : `${runner} reverseport`;
 };
 
 const renderReadyCapabilities = (
@@ -260,6 +335,20 @@ const renderReadyCapabilities = (
     writeLine(
       `│  Try in ${firstClient}: "Explain how a feature works in /path/to/app and show the evidence."`,
     );
+};
+
+/**
+ * Registrations made from a package runner's cache stop working when that
+ * cache is emptied. Undefined when this copy is a lasting installation.
+ */
+const cacheAdvice = (
+  entrypoint = CURRENT_ENTRYPOINT_PATH,
+): string | undefined => {
+  const runner =
+    entrypoint === undefined ? undefined : packageRunnerCache(entrypoint);
+  return runner === undefined
+    ? undefined
+    : `This copy is in ${runner === "npx" ? "npm" : "Bun"}'s cache, which can be emptied. To keep it, run: ${runner === "npx" ? "npm install --global" : "bun add --global"} ${PRODUCT_IDENTITY.packageName} && ${PRODUCT_IDENTITY.packageName} setup`;
 };
 
 const readyAgentClients = (
@@ -311,7 +400,7 @@ const renderPreflight = (actions: readonly SetupAction[]): void => {
   }
   writeLine("│");
   writeLine(
-    "│  REA will preserve unrelated configuration and will not install or upgrade Node.js, npm, Homebrew, Java, or Ghidra.",
+    "│  ReversePort will preserve unrelated configuration and will not install or upgrade Node.js, npm, Homebrew, Java, or Ghidra.",
   );
 };
 
