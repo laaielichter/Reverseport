@@ -82,7 +82,8 @@ public class Sample {
     }
     int locked(int n) { synchronized (lock) { if (n > 3) return seen; seen += n; } return seen * 2; }
     synchronized long mixed(byte b, char c, short s, long l, float f, double d) {
-        long x = b + c * 2L - s; x <<= 3; x ^= l >>> 5; b += 7; c++; s *= 2;
+        final byte seven = 7; final short two = 2; // same bytecode as += 7, without a cast that nobody sees
+        long x = b + c * 2L - s; x <<= 3; x ^= l >>> 5; b += seven; c++; s *= two;
         return x + b + c + s + (long) (f / 3) + (int) d + (f < d ? 1 : 0) + (Double.isNaN(d) || d >= 2.5 ? 10 : 20);
     }
     static int sum(int... v) { int t = 0; for (int x : v) t += x; return t; }
