@@ -109,6 +109,7 @@ How far each reader was tested:
 | Godot → **Godot C#**  | agent, with API map              | automatic (script paths swapped)             | unchanged   | .csproj, project.godot             |
 | Godot 3 → **4**       | converted copy                   | converted                                    | unchanged   | project.godot                      |
 | Unity → **Godot**     | agent (GDScript), with API map   | automatic → `.tscn`                          | Z-mirror    | project.godot                      |
+| Unity → **three.js**  | agent (TypeScript), with API map | —                                            | Z-mirror    | —                                  |
 | Unity → **Unreal**    | agent, with API map              | —                                            | axes + ×100 | .uproject, module                  |
 | RPG Maker → **Godot** | events run by an interpreter     | maps drawn from the tilesets                 | —           | Godot 4 project, database autoload |
 | any → **language**    | agent                            | —                                            | —           | —                                  |
