@@ -30,7 +30,7 @@ npx reverseport setup
 
 [Website](https://laaielichter.github.io/Reverseport/) · [Quick start](#quick-start) · [What it reads](#what-it-reads) · [Porting](#porting) · [How it compares](#how-it-compares) · [FAQ](#faq) · [Docs](#documentation)
 
-**English** · [Nederlands](docs/README.nl.md)
+**English** · [Nederlands](docs/README.nl.md) · [Polski](docs/README.pl.md)
 
 </div>
 
@@ -264,7 +264,7 @@ and it never sends your targets anywhere. Commercial tools such as IDA and Hoppe
 - [Proof cases, guard hooks and memory](docs/proof-and-memory.md): `re_case`, the Claude Code hooks, the optional Stashpad link and context cost.
 - [Challenge self-check](bench/README.md): programs with known answers (from rea-lab) and what `re_binary` reveals.
 - [Rated by agents](AGENT-RATINGS.md): independent agent reviews, round by round, and what is still open.
-- [Nederlands](docs/README.nl.md) · [AGENTS.md](AGENTS.md) for contributors · [CONTRIBUTING.md](CONTRIBUTING.md)
+- [Nederlands](docs/README.nl.md) · [Polski](docs/README.pl.md) · [AGENTS.md](AGENTS.md) for contributors · [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## Star history
 
