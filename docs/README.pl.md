@@ -52,7 +52,8 @@ npx reverseport setup
 ```
 
 Wybierz swoich agentów, sprawdź zmiany i je zatwierdź. Instalator robi kopię zapasową obecnej konfiguracji. Po wszystkim
-uruchom agenta ponownie. Wspierane są Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode oraz
+uruchom agenta ponownie. Aby ReversePort nie działał z tymczasowej pamięci podręcznej npm, zainstaluj go najpierw przez
+`npm install --global reverseport` i uruchom `reverseport setup`. Wspierane są Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode oraz
 [więcej agentów](getting-started/installation.md#supported-agents). Dla dowolnego innego agenta zobacz
 [Podłącz dowolnego agenta](connect-any-agent.md): MCP, HTTP, formaty OpenAI, Anthropic i Gemini albo shell. Działa też
 [ręczna rejestracja MCP](getting-started/installation.md#mcp-registry).
@@ -81,16 +82,35 @@ Własne narzędzia ReversePort działają od razu po sklonowaniu. Do silnika gł
 | Cel               | Co dostajesz                                                                                                      |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------- |
 | Godot 3 do 4.8    | `.pck`, także wewnątrz `.exe`, z powrotem do edytowalnego projektu: skrypty, sceny, tekstury, audio i tłumaczenia |
-| Unity             | Asset bundle i `.assets` (tekstury, meshe, audio), typy i metody IL2CPP, Addressables, `.unitypackage`            |
+| Unity             | C# z builda Mono, typy i metody IL2CPP, asset bundle (tekstury z BC7, ASTC i HDR, meshe, audio), Addressables     |
 | Unreal            | Pliki `.pak`, tabele `.uasset` i `.umap`, listy plików IoStore, teksty i zapisy                                   |
 | Ren'Py, GameMaker | Skompilowane skrypty z powrotem do `.rpy` i `.gml`                                                                |
+| Android i Java    | Kod Java z `.apk`, `.dex`, `.jar` i `.class`, bez Javy i bez JADX                                                 |
 | Android i iOS     | Manifest i zasoby z `.apk`, `Info.plist` z `.ipa`                                                                 |
-| Pliki wykonywalne | Packer, instalator i kompilator, importy, informacje o wersji, nazwy z Go, Rust i C++                             |
+| .NET              | Kod C# z `.dll` i `.exe`, bez .NET SDK                                                                            |
+| Pliki wykonywalne | Funkcje z opisanym listingiem, kto używa danego tekstu; packer, kompilator, importy, nazwy z Go, Rust i C++       |
 | Web i dane        | Oryginalne źródła z source map, WebAssembly, SQLite, protobuf, zapisany ruch HAR i kontrakty OpenAPI              |
 | Nieznany format   | Układ pliku wywnioskowany z dwóch lub więcej przykładowych plików                                                 |
 
-[Wszystkie formaty — co jest odczytywane, a co tylko zgłaszane](capabilities.md). Do dekompilacji kodu natywnego
-ReversePort korzysta z zainstalowanej u Ciebie Ghidry, Hoppera, IDA albo JADX.
+[Wszystkie formaty — co jest odczytywane, a co tylko zgłaszane](capabilities.md). Do pseudokodu z kodu natywnego
+ReversePort korzysta z zainstalowanej u Ciebie Ghidry, Hoppera albo IDA.
+
+### Kod z powrotem, bez instalowania czegokolwiek
+
+```bash
+reverseport csharp ./MyUnityGame --action export --out ./source     # Unity Mono albo .NET → C#, jeden plik na klasę
+reverseport java game.apk --action export --out ./source            # Android albo .jar → Java, jeden plik na klasę
+reverseport native game.exe --action uses --match "game over"       # która funkcja pokazuje ten tekst?
+reverseport match original.o mine.o spawn                           # czy moja funkcja kompiluje się do tego samego kodu?
+```
+
+- **C#**: coroutines, `async`, lambdy i LINQ wracają jako kod źródłowy. Metoda, której nie da się odtworzyć, mówi o tym
+  wprost, zamiast zgadywać. [Jak to zmierzono](csharp.md)
+- **Java i Android**: lambdy, enumy, klasy wewnętrzne, `switch` i typy generyczne wracają jako kod źródłowy, a własny kod
+  aplikacji jest oddzielony od bibliotek. [Jak to zmierzono](java.md)
+- **Kod maszynowy**: x86, x86-64, ARM64 i MIPS, także bez nazw. [Przewodnik](native.md)
+- **Dopasowanie**: `re_match` porównuje kod i podaje pierwszą różnicę wraz z jej typową przyczyną.
+  [Przewodnik](matching.md)
 
 ### Nieznany format z przykładów
 
@@ -153,8 +173,8 @@ agentów może współdzielić jeden plan. [Pozwól agentowi poprowadzić port](
 
 ## Narzędzia i skille
 
-ReversePort ma 101 własnych narzędzi. Agent widzi 103 narzędzia albo 125 z silnikiem głębokiej analizy; krótszą listę
-ustawisz jedną opcją. Dziewięć skilli podpowiada agentowi, po które narzędzie sięgnąć dalej.
+ReversePort ma 105 własnych narzędzi. Agent widzi 74 narzędzia albo 96 z silnikiem głębokiej analizy; resztę znajduje
+`re_discover`, a krótszą listę ustawisz jedną opcją. Dziesięć skilli podpowiada agentowi, po które narzędzie sięgnąć dalej.
 [Przegląd narzędzi](tool-overview.md) · [Skille](agent-skills.md) · [Linia poleceń](getting-started/cli.md)
 
 <a id="whats-new"></a>
@@ -163,20 +183,26 @@ Każde wydanie znajdziesz w [changelogu](../CHANGELOG.md).
 
 ## Porównanie
 
-|                         | ReversePort                                          | Serwer pod jeden disassembler | Ręcznie                |
-| ----------------------- | ---------------------------------------------------- | ----------------------------- | ---------------------- |
-| Najlepszy do            | Gier, buildów i portowania                           | Głębokiej pracy w IDA/Ghidra  | Pojedynczego pytania   |
-| Formaty gier i mobilne  | Wbudowane                                            | Poza zakresem                 | Jedno narzędzie/format |
-| Dekompilacja natywna    | Przez narzędzie, które masz zainstalowane            | Najgłębsza w swoim narzędziu  | Własne okno narzędzia  |
-| Nieznane formaty plików | Układ z przykładowych plików                         | Podgląd hex                   | Edytor hex             |
-| Portowanie              | Plan, mapy API, szkice, konwersja scen i weryfikacja | Poza zakresem                 | Przepisanie i testy    |
-| Dowody                  | Zapisane dowody dla każdego twierdzenia              | Zależy od agenta              | Własne notatki         |
+|                          | ReversePort                                             | Serwer pod jeden disassembler | Ręcznie                |
+| ------------------------ | ------------------------------------------------------- | ----------------------------- | ---------------------- |
+| Najlepszy do             | Gier, buildów i portowania                              | Głębokiej pracy w IDA/Ghidra  | Pojedynczego pytania   |
+| Formaty gier i mobilne   | Wbudowane                                               | Poza zakresem                 | Jedno narzędzie/format |
+| C# z .NET i Unity        | Wbudowane                                               | Wymaga narzędzia .NET         | ILSpy albo dnSpyEx     |
+| Java z aplikacji Android | Wbudowane                                               | Wymaga JADX                   | JADX                   |
+| Kod natywny              | Listingi wbudowane, pseudokod przez Twoje narzędzie     | Najgłębsza w swoim narzędziu  | Własne okno narzędzia  |
+| Sprawdzanie odtworzenia  | `re_match`: ten sam kod maszynowy albo pierwsza różnica | Zależy od agenta              | objdump i diff         |
+| Nieznane formaty plików  | Układ z przykładowych plików                            | Podgląd hex                   | Edytor hex             |
+| Portowanie               | Plan, mapy API, szkice, konwersja scen i weryfikacja    | Poza zakresem                 | Przepisanie i testy    |
+| Dowody                   | Zapisane dowody dla każdego twierdzenia                 | Zależy od agenta              | Własne notatki         |
 
 Jeśli cały dzień siedzisz w IDA albo Ghidrze, dedykowany serwer dla tego narzędzia zejdzie głębiej. Silnik głębokiej
 analizy wewnątrz ReversePort to [REA](https://github.com/morluto/rea); bez formatów gier i portowania samo REA też jest
 dobrym wyborem.
 
 ## FAQ
+
+**Czy coś jest płatne?** Nie. Wszystko w ReversePort jest darmowe i na licencji MIT, bez konta i bez klucza API. Do
+pseudokodu wystarczy darmowa Ghidra; IDA i Hopper są opcjonalne.
 
 **Czy to jest legalne?** Używaj tego na oprogramowaniu, które należy do Ciebie lub masz prawo je analizować. ReversePort
 nie deszyfruje, nie łamie i nie omija DRM, anti-cheatów ani licencji. Zobacz [RESPONSIBLE-USE.md](../RESPONSIBLE-USE.md).
@@ -195,10 +221,10 @@ silników; pozostałe trasy agent pisze bezpośrednio. Następnie `port_verify` 
 uśpionej logiki (zaślepek, nieużywanych funkcji, wyciszonych ostrzeżeń), więc port, który „się kompiluje”, ale nic nie
 robi, nie zostanie oznaczony jako gotowy.
 
-**Czy potrzebuję Ghidry?** Tylko do dekompilacji natywnych binariów. ReversePort wykrywa Ghidrę, Hoppera albo IDA, ale
-nigdy ich nie instaluje. Skanowanie, paczki, skrypty Godota, Ren'Py i GameMakera, zasoby Unreala, metadane IL2CPP,
-pierwszy rzut oka na plik wykonywalny (packer, kompilator, możliwości), porównywanie buildów, wyszukiwanie, blueprinty i
-portowanie nie wymagają niczego więcej.
+**Czy potrzebuję Ghidry?** Tylko do pseudokodu z natywnych binariów. ReversePort wykrywa Ghidrę, Hoppera albo IDA, ale
+nigdy ich nie instaluje. C# z buildów .NET i Unity Mono, Java z aplikacji Android, listingi i odwołania w kodzie
+maszynowym, paczki, skrypty Godota, Ren'Py i GameMakera, zasoby Unreala, metadane IL2CPP, porównywanie buildów,
+wyszukiwanie, blueprinty i portowanie nie wymagają niczego więcej.
 
 **Czy rozpakowuje lub deszyfruje chronione pliki?** Nie. ReversePort wskazuje packer, protektor albo szyfrowanie wraz z
 dowodami i na tym kończy: nic nie jest rozpakowywane, deszyfrowane ani łatane.
@@ -288,7 +314,8 @@ Proof cases pochodzą z [Digfox](https://github.com/Devaretanmay/digfox) (MIT), 
 [rea-jev](https://github.com/juan-viox/rea-jev) (MIT); sprawdzian na wyzwaniach używa generatora i programu sprawdzającego (oracle) z
 [rea-lab](https://github.com/pablodiazjorge/rea-lab) (MIT). Komponenty stron trzecich są wymienione w
 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). Dziękujemy wszystkim, którzy pomogli:
-[@chinmayee5599](https://github.com/chinmayee5599) (wsparcie Quake PAK) i [@jay23606](https://github.com/jay23606).
+[@chinmayee5599](https://github.com/chinmayee5599) (wsparcie Quake PAK), [@jay23606](https://github.com/jay23606) i
+[@rogal01](https://github.com/rogal01) (ta polska wersja, właściwości GDScript w szkicach C#, mapa Unity → three.js).
 Podziękowania również dla zautomatyzowanych kontrybucji od [@nickstrooo-bot](https://github.com/nickstrooo-bot)
 (listowanie i wypakowywanie archiwów Quake `.pak` i Doom `.wad` oraz zmiana nazwy `rea` → `reverseport` w dokumentacji).
 
