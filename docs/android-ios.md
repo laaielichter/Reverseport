@@ -6,6 +6,7 @@ Apple property lists and Steam's text files. Nothing extra needs to be installed
 | File                                 | Tool         | What is read                                                                                                                                                |
 | ------------------------------------ | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `.apk`                               | `re_archive` | The binary `AndroidManifest.xml` decoded: package, versions, SDK levels, permissions, activities with the launcher, flags such as `debuggable`; native ABIs |
+| `.apk`, `.dex`, `.jar`               | `re_java`    | The code, back to Java: types, one method, who uses a text, or an export of everything ([guide](java.md))                                                   |
 | `resources.arsc` inside the `.apk`   | `re_archive` | Labels and the version name resolved through it; `resourceStrings` lists string resources                                                                   |
 | `.ipa`                               | `re_archive` | `Info.plist`: bundle id, version, minimum OS, URL schemes, permission texts, frameworks                                                                     |
 | Apple property list (binary and XML) | `re_save`    | Every field with type and sample, for example Unity PlayerPrefs on macOS                                                                                    |
@@ -113,8 +114,8 @@ reverseport save ./appmanifest_620.acf
 
 ## Limits
 
-- This is what the package declares, not what the code does. For classes, decompiled methods and references use
-  the deep-analysis engine with JADX or Apktool ([Android guide](guides/android/android-analysis.md)); for signing,
+- `re_archive` shows what the package declares, not what the code does. For the code use [`re_java`](java.md), or the
+  deep-analysis engine with JADX or Apktool ([Android guide](guides/android/android-analysis.md)); for signing,
   see [APK signature schemes](apk-signature.md).
 - Engine files inside the package are read by their own tools: `libil2cpp.so` with `re_binary`,
   `global-metadata.dat` with `re_il2cpp`, `data.unity3d` with `re_archive`.

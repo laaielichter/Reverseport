@@ -49,6 +49,7 @@ one tool's full schema. Options are the tool's arguments: `--key value`, with a 
 | `binary <file>`                                | `re_binary`       | `--strings.match`, `--strings.limit`, `--names.match`; `--resources.strings true` also lists the PE string tables, `--resources.limit N`                                                  |
 | `save <file> [other]`                          | `re_save`         | A second file diffs two saves; `--action schema` writes a JSON schema and data classes. Reads GVAS, Apple property lists and Steam VDF/ACF too                                            |
 | `csharp <file> [type]` (alias `dotnet`)        | `re_csharp`       | `--member Hit`; `--action export --out <folder>`; `--action uses --match PlayerPrefs`; `--refs <folder>` with referenced assemblies                                                       |
+| `java <file> [type]` (aliases `apk`, `jadx`)   | `re_java`         | `--member onCreate`; `--action export --out <folder>`; `--action uses --match "game over"`; `--libraries` also shows the libraries inside an app                                          |
 | `native <file> [function]` (alias `disasm`)    | `re_native`       | `--action uses --match "game over"`; `--action functions --match main`; `--action similar --against <other build>`; `--action rank`                                                       |
 | `match <original> <yours> [function]`          | `re_match`        | `--as <name in your file>`; `--context N` equal lines around a difference; `--log false`; without a function: a table of the whole file                                                   |
 | `sourcemap <file\|folder>`                     | `re_sourcemap`    | `--out <folder>`; `--write false` only lists; `--include-dependencies` also writes `node_modules` sources; `--locate.line N --locate.column N` names the original position                |
@@ -81,7 +82,7 @@ reverseport wire --hex 0a03616263                          # protobuf, MessagePa
 reverseport gosym ./server --action functions --match main.
 ```
 
-Each has a page with a real result: [.NET and Unity Mono to C#](../csharp.md), [machine code](../native.md),
+Each has a page with a real result: [.NET and Unity Mono to C#](../csharp.md), [Android and Java to Java](../java.md), [machine code](../native.md),
 [checking a match](../matching.md), [unknown formats from samples](../re-struct.md), [Ren'Py](../renpy.md),
 [GameMaker](../gamemaker.md), [Unreal](../unreal.md), [Android and iOS](../android-ios.md) and
 [Godot exports](../godot-pck.md#back-to-an-editable-project).

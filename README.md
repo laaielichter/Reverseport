@@ -84,25 +84,30 @@ ReversePort's own tools work right after the clone. For the deep-analysis engine
 | Unity             | The C# of a Mono build, IL2CPP types and methods, asset bundles (textures, meshes, audio), Addressables        |
 | Unreal            | `.pak` files, `.uasset` and `.umap` tables, IoStore file lists, texts and saves                                |
 | Ren'Py, GameMaker | Compiled scripts back to `.rpy` and `.gml`                                                                     |
+| Android and Java  | Java source from `.apk`, `.dex`, `.jar` and `.class`, without Java or JADX                                     |
 | Android and iOS   | The manifest and resources of an `.apk`, the `Info.plist` of an `.ipa`                                         |
 | .NET              | C# source from `.dll` and `.exe`, without a .NET SDK                                                           |
 | Executables       | Functions with annotated listings, who uses a text; packer, compiler, imports, names from Go, Rust and C++     |
 | Web and data      | Original sources from source maps, WebAssembly, SQLite, protobuf, saved HAR traffic and OpenAPI contracts      |
 | An unknown format | The layout, worked out from two or more sample files                                                           |
 
-[Every format, with what is read and what is only reported](docs/capabilities.md). For pseudocode of native code and
-Android apps, ReversePort drives the Ghidra, Hopper, IDA or JADX that you have installed.
+[Every format, with what is read and what is only reported](docs/capabilities.md). For pseudocode of native code,
+ReversePort drives the Ghidra, Hopper or IDA that you have installed.
 
 ### Code back, with nothing to install
 
 ```bash
 reverseport csharp ./MyUnityGame --action export --out ./source     # Unity Mono or .NET → C#, one file per class
+reverseport java game.apk --action export --out ./source            # Android or a .jar → Java, one file per class
 reverseport native game.exe --action uses --match "game over"       # which function shows this text? then read it
 reverseport match original.o mine.o spawn                           # does my function compile to the same code?
 ```
 
 - **C#**: coroutines, `async`, lambdas and LINQ come back as source. Newtonsoft.Json was decompiled, compiled again and gave
   the same test output. A method that cannot be rebuilt says so instead of guessing. [How it was measured](docs/csharp.md)
+- **Java and Android**: lambdas, enums, inner classes, `switch` and generics come back as source, and the app's own
+  code is separated from its libraries. The ASM library was decompiled, compiled again and then rewrote 2,676 class files
+  byte for byte like the original. [How it was measured](docs/java.md)
 - **Machine code**: x86, x86-64, ARM64 and MIPS, also without names, with texts and constants next to the instructions that use
   them. [Guide](docs/native.md)
 - **Matching**: agents often say "it matches" too early. `re_match` compares the code, names the first difference and its usual
@@ -167,8 +172,8 @@ one plan. [Let an agent run a port](docs/agent-porting.md) · [Prompts to try](d
 
 ## Tools and skills
 
-ReversePort has 104 tools of its own. An agent sees 106 tools, or 128 with the deep-analysis engine; a smaller list is one
-setting away. Ten skills teach the agent which tool comes next.
+ReversePort has 105 tools of its own. An agent sees 74 tools, or 96 with the deep-analysis engine; `re_discover` finds the
+rest, and a smaller list is one setting away. Ten skills teach the agent which tool comes next.
 [Tool overview](docs/tool-overview.md) · [Skills](docs/agent-skills.md) · [Command line](docs/getting-started/cli.md)
 
 <a id="whats-new"></a>
@@ -182,6 +187,7 @@ Every release is in the [changelog](CHANGELOG.md).
 | Best at                 | Games, builds and porting                             | Deep work in IDA or Ghidra    | One small question    |
 | Game and mobile formats | Built in                                              | Not part of the job           | One tool per format   |
 | C# from .NET and Unity  | Built in                                              | Needs a .NET tool             | ILSpy or dnSpyEx      |
+| Java from Android apps  | Built in                                              | Needs JADX                    | JADX                  |
 | Native code             | Listings built in, pseudocode through your own tool   | Deepest in its own tool       | The tool's own window |
 | Checking a rewrite      | `re_match`: same machine code or the first difference | Up to the agent               | objdump and diff      |
 | Unknown file formats    | Layout from sample files                              | Hex view                      | Hex editor            |
@@ -270,7 +276,7 @@ and it never sends your targets anywhere. Commercial tools such as IDA and Hoppe
 - [MCP contracts](docs/reference/mcp-contracts.md) and [agent prompts](docs/getting-started/mcp-prompts.md): tool results, sessions, guided investigations.
 - [Porting and rebuilds](.agents/skills/reverse-engineer-anything/references/porting-and-rebuilds.md): the recon, rebuild and port workflows.
 - [Capabilities](docs/capabilities.md): every supported target and format, what is read and what is only reported.
-- Code: [.NET and Unity Mono to C#](docs/csharp.md), [machine code](docs/native.md), [checking a match](docs/matching.md).
+- Code: [.NET and Unity Mono to C#](docs/csharp.md), [Android and Java to Java](docs/java.md), [machine code](docs/native.md), [checking a match](docs/matching.md).
 - Formats: [Godot packs and exports](docs/godot-pck.md), [Ren'Py](docs/renpy.md), [GameMaker](docs/gamemaker.md), [Unreal](docs/unreal.md), [Android and iOS](docs/android-ios.md), [unknown formats from samples](docs/re-struct.md).
 - [One investigation, start to finish](docs/investigate.md): `re_investigate`, its notebook, dossier and limits.
 - [Injection shield](docs/injection-shield.md): what it reports, what the agent sees and its limits.

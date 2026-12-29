@@ -32,6 +32,8 @@ re_archive {file:"Master.bank"} / {file:"Init.bnk"}  → FMOD events + FSB5 samp
 re_archive {file:"Game.pak"}                         → Unreal: entries, compression, stored/Zlib extract; encrypted = listed only
 re_unreal  {file:"<x>.uasset"}                       → Unreal: names, imports, exports; also .utoc file list, .locres texts, GVAS .sav
 re_archive {file:"game.apk"} / {file:"game.ipa"}     → Android manifest (package, versions, permissions, ABIs) / iOS Info.plist
+re_java    {file:"game.apk"}                         → the app's own classes and where it starts; type/member → its Java;
+                                                       action:"uses" → who uses a name or text; action:"export" → .java files
 re_archive {file:"Build/game.data.br"}              → Unity WebGL: data files, StreamingAssets, IL2CPP metadata; Emscripten .data via its loader .js
 re_archive {file:"game.swf"}                         → Flash: stage, AS2/AS3, classes, symbols, images/sounds/ABC extract
 re_archive {file:"<Game>_Data/data.unity3d"}             → Unity build: objects by class and name, scenes, C# scripts in use (+ counts)

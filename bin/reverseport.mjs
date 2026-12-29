@@ -19,7 +19,7 @@ const PORT_COMMANDS = new Set(['capture', 'har', 'openapi', 'portability',
   'compare-builds', 'crosscheck', 'report', 'lookup', 'recon', 'web', 'blueprint', 'rebuild', 'map', 'convert', 'plan', 'unit',
   'write', 'draft', 'port-scene', 'copy-assets', 'status', 'verify', 'case', 'proof', 'tools', 'serve', 'describe', 'feedback',
   'connect', 'skills', 'refs', 'guids', 'strings', 'i18n', 'l10n', 'apicheck', 'api', 'upgrade', 'godot3to4', 'save',
-  'savefile', 'shader', 'trace', 'rpgmaker', 'rpgm', 'decode', 'gdc', 'il2cpp', 'csharp', 'dotnet', 'native', 'disasm', 'match', 'sourcemap', 'sourcemaps', 'secrets', 'rules', 'yara',
+  'savefile', 'shader', 'trace', 'rpgmaker', 'rpgm', 'decode', 'gdc', 'il2cpp', 'csharp', 'dotnet', 'java', 'apk', 'jadx', 'dex', 'native', 'disasm', 'match', 'sourcemap', 'sourcemaps', 'secrets', 'rules', 'yara',
   'wasm', 'wire', 'protobuf', 'sqlite', 'python', 'pyinstaller', 'pyc', 'lua', 'luac', 'gosym', 'classes', 'rtti', 'demangle', 'addressables',
   'sbom', 'material', 'materials', 'investigate', 'investigation',
 ]);
@@ -74,6 +74,7 @@ Understand anything (no build needed)
   reverseport strings <folder>       extract translatable text (.pot/.csv); --action apply writes a translated copy
   reverseport decode <folder|file>   Godot export → .gd/.tscn/.tres, textures → PNG, audio → WAV/OGG; Ren'Py .rpyc → .rpy; GameMaker data.win → .gml
   reverseport il2cpp <global-metadata.dat>  Unity IL2CPP: classes, methods, literals, C# skeleton
+  reverseport java <app.apk|lib.jar> [type]  Android and Java code → Java, no Java or JADX needed; --action export writes a source folder
   reverseport csharp <Assembly-CSharp.dll> [type]  .NET and Unity Mono assemblies → C#, no .NET SDK needed; --action export writes a project folder
   reverseport native <file> [function]  machine code without Ghidra: functions, annotated listing, who uses a text, look-alikes
   reverseport match <original> <yours> [function]  matching decompilation: is the compiled code the same? score, first difference, hints
