@@ -4,15 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ReversePort: reverse engineer and port games and apps with your AI agent</title>
-<meta name="description" content="Open-source MCP server, CLI and Claude Code plugin. Your coding agent reads Godot, Unity, Unreal, Ren'Py and GameMaker builds, Android and iOS packages, .NET and native binaries, source maps, WebAssembly and SQLite, works out unknown file formats from samples, lists endpoints and components, compares builds and independent decompiler evidence, keeps proof, and ports games between Godot, Unity, Unreal and three.js. Runs locally.">
-<meta name="keywords" content="reverse engineering, game porting, MCP server, Claude Code plugin, Godot pck, Unity IL2CPP, Unreal uasset, Ren'Py rpyc, GameMaker GML, APK, IPA, source maps, WebAssembly, SQLite, protobuf, PyInstaller, Lua bytecode, SBOM, CycloneDX, Kaitai Struct, prompt injection, Ghidra, IDA Pro, decompiler, build diff, Godot to Unity, Godot 3 to 4, three.js, Unreal, AI agents">
+<meta name="description" content="Open-source MCP server, CLI and Claude Code plugin. Your coding agent decompiles Android apps to Java and .NET and Unity builds to C#, reads Godot, Unity, Unreal, Ren'Py and GameMaker builds, iOS packages and native binaries, source maps, WebAssembly and SQLite, works out unknown file formats from samples, lists endpoints and components, compares builds and independent decompiler evidence, keeps proof, and ports games between Godot, Unity, Unreal and three.js. Runs locally.">
+<meta name="keywords" content="reverse engineering, decompiler, Android decompiler, APK to Java, Java decompiler, DEX, JADX alternative, C# decompiler, ILSpy alternative, game porting, MCP server, Claude Code plugin, Godot pck, Unity IL2CPP, Unreal uasset, Ren'Py rpyc, GameMaker GML, APK, IPA, source maps, WebAssembly, SQLite, protobuf, PyInstaller, Lua bytecode, SBOM, CycloneDX, Kaitai Struct, prompt injection, Ghidra, IDA Pro, build diff, Godot to Unity, Godot 3 to 4, three.js, Unreal, AI agents">
 <meta name="theme-color" content="#1e4f91">
 <link rel="canonical" href="https://laaielichter.github.io/Reverseport/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="ReversePort">
 <meta property="og:locale" content="en_US">
 <meta property="og:title" content="ReversePort: reverse engineer anything, port it anywhere">
-<meta property="og:description" content="Godot, Unity, Unreal, Ren'Py and GameMaker builds, unknown formats from samples, build diffs, CrossCheck function evidence, proof cases and verified engine ports for any coding agent. Local and MIT.">
+<meta property="og:description" content="Android apps back to Java, .NET and Unity back to C#, Godot, Unreal, Ren'Py and GameMaker builds, unknown formats from samples, build diffs, CrossCheck function evidence, proof cases and verified engine ports for any coding agent. Local and MIT.">
 <meta property="og:url" content="https://laaielichter.github.io/Reverseport/">
 <meta property="og:image" content="https://laaielichter.github.io/Reverseport/og.png">
 <meta property="og:image:type" content="image/png">
@@ -21,12 +21,12 @@
 <meta property="og:image:alt" content="ReversePort: reverse engineer anything, port it anywhere">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="ReversePort: reverse engineer anything, port it anywhere">
-<meta name="twitter:description" content="Godot, Unity, Unreal, Ren'Py and GameMaker builds, unknown formats from samples, build diffs, CrossCheck function evidence, proof cases and verified engine ports for any coding agent. Local and MIT.">
+<meta name="twitter:description" content="Android apps back to Java, .NET and Unity back to C#, Godot, Unreal, Ren'Py and GameMaker builds, unknown formats from samples, build diffs, CrossCheck function evidence, proof cases and verified engine ports for any coding agent. Local and MIT.">
 <meta name="twitter:image" content="https://laaielichter.github.io/Reverseport/og.png">
 <meta name="twitter:image:alt" content="ReversePort: reverse engineer anything, port it anywhere">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"ReversePort","alternateName":"reverseport","applicationCategory":"DeveloperApplication","applicationSubCategory":"Reverse engineering and game porting","operatingSystem":"macOS, Linux, Windows","description":"Open-source MCP server, CLI and Claude Code plugin that lets coding agents reverse engineer apps, games, binaries and websites — Godot, Unity, Unreal, Ren'Py and GameMaker builds, Android and iOS packages, .NET and native code — work out unknown file formats from sample files, compare builds and independent function evidence, keep proof for every claim, and port games between Godot, Unity, Unreal, three.js and languages with parity checks.","keywords":"reverse engineering, game porting, MCP server, Claude Code plugin, Godot, Unity IL2CPP, Unreal, Ren'Py, GameMaker, Kaitai Struct, prompt injection, Ghidra, IDA Pro, decompiler, build diff","featureList":["Engine and version detection for projects and exported games","Godot .pck extraction and decoding back to an editable project","Godot imported textures, audio and translations back to PNG, WAV, OGG, MP3 and CSV","Unity IL2CPP metadata to a C# skeleton","Ren'Py .rpyc scripts back to .rpy and GameMaker GML bytecode back to .gml","Unreal .uasset tables, IoStore .utoc lists, .locres texts and GVAS saves","Android manifest and iOS Info.plist summaries","Original source tree of a web bundle from its source maps","URLs, hosts, keys and tokens in a build, with credential values redacted","Third-party components with versions and licences, as CycloneDX","WebAssembly modules, SQLite databases, protobuf, MessagePack, CBOR and BSON","PyInstaller executables, .pyc files and compiled Lua and LuaJIT bytecode","Go and Rust function names and the C++ class tree from RTTI","Unity Addressables catalogs and Unity materials to Godot StandardMaterial3D","Unknown binary formats worked out from sample files, with a Kaitai Struct draft","Injection shield: text aimed at the AI agent is flagged in every tool result","Packers, installers and compilers detected in executables, with evidence","Build comparison down to .NET types and methods","Proof cases with evidence, claims, unknowns and tests","Clean-room rebuild specs from public sources","Verified ports between Godot, Unity, Unreal and three.js","Native decompilation through your own Ghidra, Hopper or IDA","CrossCheck: retained function evidence from two to four distinct analysis providers, with explicit differences and unknowns"],"softwareRequirements":"Node.js 22.23.4 or newer","isAccessibleForFree":true,"url":"https://laaielichter.github.io/Reverseport/","downloadUrl":"https://www.npmjs.com/package/reverseport","installUrl":"https://www.npmjs.com/package/reverseport","codeRepository":"https://github.com/laaielichter/reverseport","sameAs":["https://github.com/laaielichter/reverseport","https://www.npmjs.com/package/reverseport"],"author":{"@type":"Person","name":"laaielichter","url":"https://github.com/laaielichter"},"license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"ReversePort","alternateName":"reverseport","applicationCategory":"DeveloperApplication","applicationSubCategory":"Reverse engineering and game porting","operatingSystem":"macOS, Linux, Windows","description":"Open-source MCP server, CLI and Claude Code plugin that lets coding agents reverse engineer apps, games, binaries and websites — Godot, Unity, Unreal, Ren'Py and GameMaker builds, Android and iOS packages, .NET and native code — work out unknown file formats from sample files, compare builds and independent function evidence, keep proof for every claim, and port games between Godot, Unity, Unreal, three.js and languages with parity checks.","keywords":"reverse engineering, Android decompiler, Java decompiler, C# decompiler, game porting, MCP server, Claude Code plugin, Godot, Unity IL2CPP, Unreal, Ren'Py, GameMaker, Kaitai Struct, prompt injection, Ghidra, IDA Pro, decompiler, build diff","featureList":["Android .apk and .dex and Java .jar and .class files back to Java source",".NET assemblies and Unity Mono builds back to C# source","Engine and version detection for projects and exported games","Godot .pck extraction and decoding back to an editable project","Godot imported textures, audio and translations back to PNG, WAV, OGG, MP3 and CSV","Unity IL2CPP metadata to a C# skeleton","Ren'Py .rpyc scripts back to .rpy and GameMaker GML bytecode back to .gml","Unreal .uasset tables, IoStore .utoc lists, .locres texts and GVAS saves","Android manifest and iOS Info.plist summaries","Original source tree of a web bundle from its source maps","URLs, hosts, keys and tokens in a build, with credential values redacted","Third-party components with versions and licences, as CycloneDX","WebAssembly modules, SQLite databases, protobuf, MessagePack, CBOR and BSON","PyInstaller executables, .pyc files and compiled Lua and LuaJIT bytecode","Go and Rust function names and the C++ class tree from RTTI","Unity Addressables catalogs and Unity materials to Godot StandardMaterial3D","Unknown binary formats worked out from sample files, with a Kaitai Struct draft","Injection shield: text aimed at the AI agent is flagged in every tool result","Packers, installers and compilers detected in executables, with evidence","Build comparison down to .NET types and methods","Proof cases with evidence, claims, unknowns and tests","Clean-room rebuild specs from public sources","Verified ports between Godot, Unity, Unreal and three.js","Native decompilation through your own Ghidra, Hopper or IDA","CrossCheck: retained function evidence from two to four distinct analysis providers, with explicit differences and unknowns"],"softwareRequirements":"Node.js 22.23.4 or newer","isAccessibleForFree":true,"url":"https://laaielichter.github.io/Reverseport/","downloadUrl":"https://www.npmjs.com/package/reverseport","installUrl":"https://www.npmjs.com/package/reverseport","codeRepository":"https://github.com/laaielichter/reverseport","sameAs":["https://github.com/laaielichter/reverseport","https://www.npmjs.com/package/reverseport"],"author":{"@type":"Person","name":"laaielichter","url":"https://github.com/laaielichter"},"license":"https://opensource.org/licenses/MIT","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -199,6 +199,14 @@ h2 { font-size: clamp(1.8rem, 3.2vw, 2.5rem); line-height: 1.08; letter-spacing:
 .note { color: var(--muted); font-size: 0.97rem; max-width: 44rem; margin: 28px 0 0; }
 .note code { color: var(--ink); }
 /* What's new: two releases side by side */
+.pair { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 28px; margin-top: 28px; }
+.pair figure { margin: 0; }
+.pair figcaption { font-weight: 600; margin: 0 0 10px; }
+.pair pre { background: var(--term); color: var(--term-ink); padding: 16px 18px; border-radius: 6px; overflow-x: auto; margin: 0; line-height: 1.6; }
+.pair figure:first-child pre { color: var(--term-dim); }
+.facts { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; margin: 34px 0 26px; padding: 0; }
+.facts li { color: var(--muted); border-top: 1px solid var(--line); padding-top: 14px; }
+.facts strong { color: var(--ink); font-weight: 600; }
 .news { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px; }
 .news h3 { font-size: 1.15rem; margin: 0 0 4px; }
 .news .tag { font: 500 0.85rem var(--mono); color: var(--muted); margin: 0 0 14px; }
@@ -226,7 +234,7 @@ body.demo-only .demo-stage .term { border-radius: 0; box-shadow: none; font-size
 body.demo-only .demo-stage .term-body { min-height: 0; height: 676px; }
 
 @media (max-width: 900px) {
-  .hero, .split, .honest, .news, .bytes-grid { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+  .hero, .split, .honest, .news, .pair, .facts, .bytes-grid { grid-template-columns: minmax(0, 1fr); gap: 36px; }
   .hx { grid-template-columns: 3.4em repeat(8, minmax(0, 1fr)); font-size: 12px; }
   .hx .hx-mid { display: block; }
   .hero { padding-top: 28px; padding-bottom: 64px; }
@@ -256,6 +264,7 @@ body.demo-only .demo-stage .term-body { min-height: 0; height: 676px; }
   </a>
   <nav aria-label="Main">
     <a class="hide-sm" href="#new">What's new</a>
+    <a class="hide-sm" href="#code">Decompile</a>
     <a class="hide-sm" href="#ask">What it does</a>
     <a class="hide-sm" href="#formats">Formats</a>
     <a class="hide-sm" href="#routes">Ports</a>
@@ -291,11 +300,76 @@ body.demo-only .demo-stage .term-body { min-height: 0; height: 676px; }
     </figure>
   </div>
 
+  <section id="code">
+    <div class="wrap">
+      <h2>The source code, back again</h2>
+      <p class="intro">Android apps and <code>.jar</code> files come back as Java, .NET and Unity Mono games as C#. ReversePort reads the bytecode itself: no Java, JADX, .NET SDK or ILSpy to install.</p>
+      <div class="pair">
+        <figure>
+          <figcaption>What is in the file</figcaption>
+<pre><code>public int intValue();
+   0: aload_0
+   1: getfield      value
+   4: invokestatic  Integer.parseInt
+   7: ireturn
+   8: astore_1
+   9: aload_0
+  10: getfield      value
+  13: invokestatic  Long.parseLong
+  16: l2i
+  17: ireturn
+  18: astore_2
+  19: aload_0
+  20: invokespecial asBigDecimal
+  23: invokevirtual BigDecimal.intValue
+  26: ireturn</code></pre>
+        </figure>
+        <figure>
+          <figcaption>What your agent reads</figcaption>
+<pre><code>public int intValue() {
+    try {
+        return Integer.parseInt(this.value);
+    } catch (NumberFormatException e) {
+        try {
+            return (int) Long.parseLong(this.value);
+        } catch (NumberFormatException nfe) {
+            return asBigDecimal().intValue();
+        }
+    }
+}</code></pre>
+          <p class="term-note">A method of Gson 2.11.0, from <code>reverseport java gson.jar</code>. Names of variables come from the file when it holds them.</p>
+        </figure>
+      </div>
+      <ul class="facts">
+        <li><strong>105,013 of 105,076</strong> methods rebuilt in two Android apps and five Java libraries</li>
+        <li><strong>2,676 class files</strong> rewritten byte for byte the same by the ASM library after it was decompiled and compiled again</li>
+        <li><strong>No guessing:</strong> a method that cannot be rebuilt says so, in the file and in the count</li>
+      </ul>
+      <p class="note">How it was measured, and what does not work yet: <a href="https://github.com/laaielichter/reverseport/blob/main/docs/java.md">Java and Android</a>, <a href="https://github.com/laaielichter/reverseport/blob/main/docs/csharp.md">C# and Unity</a>. For native code there are annotated listings, and pseudocode through your own Ghidra, Hopper or IDA: <a href="https://github.com/laaielichter/reverseport/blob/main/docs/native.md">machine code</a>.</p>
+    </div>
+  </section>
+
   <section id="new">
     <div class="wrap">
       <h2>What's new</h2>
       <p class="intro">Every change is in the <a href="https://github.com/laaielichter/reverseport/blob/main/CHANGELOG.md">changelog</a>.</p>
       <div class="news">
+        <div>
+          <h3>Android and Java, back to Java</h3>
+          <p class="tag">1.42</p>
+          <ul>
+            <li><code>re_java</code> turns <code>.apk</code>, <code>.dex</code>, <code>.jar</code> and <code>.class</code> files into Java source and keeps an app's own code apart from its libraries. <a href="#code">See an example.</a></li>
+            <li>Agents see 74 tools at the start instead of 106. <code>re_discover</code> finds the rest.</li>
+          </ul>
+        </div>
+        <div>
+          <h3>More textures, and HDR</h3>
+          <p class="tag">1.42</p>
+          <ul>
+            <li>BC7 and ASTC textures from Unity and Godot become PNG files. HDR images become <code>.hdr</code> files that keep values above 1.</li>
+            <li><code>setup</code> now ends with what it changed and what to try first.</li>
+          </ul>
+        </div>
         <div>
           <h3>Check ported assets and interfaces</h3>
           <p class="tag"><a href="https://github.com/laaielichter/Reverseport/releases/tag/reverseport-1.39.0">1.39 · release notes</a></p>
@@ -310,22 +384,6 @@ body.demo-only .demo-stage .term-body { min-height: 0; height: 676px; }
           <ul>
             <li><code>port_equiv</code> finds lines that compile in the new language and give other results. <a href="#equivalence">See a real run.</a></li>
             <li><code>re_apicheck</code> now also checks three.js code, r105 to r188, for removed and invented names.</li>
-          </ul>
-        </div>
-        <div>
-          <h3>Port a project in stages</h3>
-          <p class="tag">1.36</p>
-          <ul>
-            <li><code>port_simulate</code> compares targets before you start; <code>port_autopilot</code> works in small steps.</li>
-            <li>Agents can share a plan, save decisions and restore checkpoints. <a href="#agent-port">See the workflow.</a></li>
-          </ul>
-        </div>
-        <div>
-          <h3>More source projects</h3>
-          <p class="tag">1.35</p>
-          <ul>
-            <li>Zig, Dart and Nim imports and symbols, Rust and Go game libraries, and older RPG Maker projects.</li>
-            <li>These readers use patterns, not compilers. <a href="https://github.com/laaielichter/reverseport/blob/main/docs/capabilities.md#source-discovery-without-a-compiler">Details and limits.</a></li>
           </ul>
         </div>
       </div>
@@ -457,11 +515,13 @@ reverseport portability ./project --section windows</code></pre>
         <table class="routes">
           <thead><tr><th scope="col">Target</th><th scope="col">Read</th><th scope="col">Only reported</th></tr></thead>
           <tbody>
-            <tr><th scope="row">Godot</th><td><code>.pck</code> from Godot 3 to 4.8, also inside the <code>.exe</code>; scripts, scenes (also compressed) and resources back to an editable project; imported textures (lossless WebP included), audio (QOA included) and translations back to PNG, WAV, OGG, MP3 and CSV</td><td>Encrypted packs and scripts; Basis Universal, ASTC and BPTC textures; lossy WebP stays <code>.webp</code></td></tr>
-            <tr><th scope="row">Unity</th><td>Asset bundles and <code>.assets</code>: textures as PNG, meshes as OBJ, audio, scripts in use; IL2CPP <code>global-metadata.dat</code> to a C# skeleton; Addressables <code>catalog.json</code>: keys, labels, assets and bundles</td><td>Encrypted bundles and metadata; the binary <code>catalog.bin</code> of Addressables 2.x</td></tr>
+            <tr><th scope="row">Godot</th><td><code>.pck</code> from Godot 3 to 4.8, also inside the <code>.exe</code>; scripts, scenes (also compressed) and resources back to an editable project; imported textures (lossless WebP included), audio (QOA included) and translations back to PNG, WAV, OGG, MP3 and CSV</td><td>Encrypted packs and scripts; Basis Universal textures; lossy WebP stays <code>.webp</code></td></tr>
+            <tr><th scope="row">Unity</th><td>The C# of a Mono build; asset bundles and <code>.assets</code>: textures as PNG, meshes as OBJ, audio, scripts in use; IL2CPP <code>global-metadata.dat</code> to a C# skeleton; Addressables <code>catalog.json</code>: keys, labels, assets and bundles</td><td>Crunched and PVRTC textures; encrypted bundles and metadata; the binary <code>catalog.bin</code> of Addressables 2.x</td></tr>
             <tr><th scope="row">Unreal</th><td><code>.pak</code> v1–v11; <code>.uasset</code>/<code>.umap</code> names, imports and exports; IoStore <code>.utoc</code> file lists; <code>.locres</code> texts; GVAS saves</td><td>Property bodies; encrypted or Oodle-compressed data</td></tr>
             <tr><th scope="row">Ren'Py</th><td><code>.rpa</code> archives; compiled <code>.rpyc</code> back to <code>.rpy</code> (Ren'Py 6.99–8.x)</td><td>Node classes the printer does not know, as counted comment lines</td></tr>
             <tr><th scope="row">GameMaker</th><td><code>data.win</code>: names, textures, audio; GML bytecode 14–17 back to <code>.gml</code></td><td>Unsure entries stay assembly, with the reason; YYC builds</td></tr>
+            <tr><th scope="row">Android and Java</th><td><code>.apk</code>, <code>.dex</code>, <code>.jar</code> and <code>.class</code> back to Java source</td><td>Methods that cannot be rebuilt, counted; names an obfuscator removed stay short</td></tr>
+            <tr><th scope="row">.NET</th><td><code>.dll</code> and <code>.exe</code> back to C# source</td><td>Methods that cannot be rebuilt, counted</td></tr>
             <tr><th scope="row">Android and iOS</th><td><code>.apk</code>: decoded manifest, labels from <code>resources.arsc</code>, native ABIs; <code>.ipa</code>: <code>Info.plist</code>; Apple property lists</td><td>Encrypted entries</td></tr>
             <tr><th scope="row">Executables</th><td>PE, .NET, ELF, Mach-O, WebAssembly: sections, imports, strings, version info, signing; packers, installers and compilers with the evidence; Go and Rust versions, modules and function names; C++ classes from RTTI</td><td>Packers and protectors are named, not unpacked; obfuscated names and builds without RTTI</td></tr>
             <tr><th scope="row">Web bundles</th><td>Source maps (revision 3, also indexed): the original source tree and positions both ways; WebAssembly modules: imports, exports, functions, a <code>.wat</code>-like listing, direct calls</td><td>Maps without <code>sourcesContent</code> give names and positions only; maps that are not on disk are not fetched</td></tr>
@@ -651,6 +711,7 @@ write:        ((a % b) + b) % b</code></pre>
           <thead><tr><th scope="col">What</th><th scope="col">ReversePort</th><th scope="col">Disassembler MCP servers</th><th scope="col">By hand</th></tr></thead>
           <tbody>
             <tr><th scope="row">Game formats</th><td>Godot packs and imports, Unity bundles and IL2CPP, Ren'Py scripts, GameMaker GML, Unreal assets, sound banks</td><td>Not part of the job</td><td>One tool per format</td></tr>
+            <tr><th scope="row">C# and Java source</th><td>Built in, from Unity Mono, .NET, Android and <code>.jar</code> files</td><td>Needs ILSpy or JADX</td><td>ILSpy, dnSpyEx, JADX</td></tr>
             <tr><th scope="row">Mobile packages</th><td>APK manifest and resources, IPA <code>Info.plist</code>, property lists</td><td>Not part of the job</td><td>One tool per format</td></tr>
             <tr><th scope="row">Executables at a glance</th><td>Packers, installers, compilers, capabilities, version info; Go, Rust and C++ names; detection only</td><td>Their own analysis</td><td>Several tools</td></tr>
             <tr><th scope="row">Native binaries in depth</th><td>Through the Ghidra, Hopper or IDA that you have installed</td><td>Deepest inside their own tool</td><td>The tool's own UI</td></tr>

@@ -52,7 +52,8 @@ npx reverseport setup
 ```
 
 Pick your agents, review the changes and approve. Setup makes a backup of your existing configuration. Restart your
-agent afterwards. It supports Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode and
+agent afterwards. To keep ReversePort outside npm's temporary cache, install it first with `npm install --global reverseport`
+and run `reverseport setup`. It supports Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode and
 [more agents](docs/getting-started/installation.md#supported-agents). For any other agent, see
 [Connect any agent](docs/connect-any-agent.md): MCP, HTTP, the OpenAI, Anthropic and Gemini formats, or the shell.
 [Manual MCP registration](docs/getting-started/installation.md#mcp-registry) works too.
@@ -78,18 +79,18 @@ ReversePort's own tools work right after the clone. For the deep-analysis engine
 
 ## What it reads
 
-| Target            | What you get                                                                                                   |
-| ----------------- | -------------------------------------------------------------------------------------------------------------- |
-| Godot 3 to 4.8    | `.pck`, also inside the `.exe`, back to an editable project: scripts, scenes, textures, audio and translations |
-| Unity             | The C# of a Mono build, IL2CPP types and methods, asset bundles (textures, meshes, audio), Addressables        |
-| Unreal            | `.pak` files, `.uasset` and `.umap` tables, IoStore file lists, texts and saves                                |
-| Ren'Py, GameMaker | Compiled scripts back to `.rpy` and `.gml`                                                                     |
-| Android and Java  | Java source from `.apk`, `.dex`, `.jar` and `.class`, without Java or JADX                                     |
-| Android and iOS   | The manifest and resources of an `.apk`, the `Info.plist` of an `.ipa`                                         |
-| .NET              | C# source from `.dll` and `.exe`, without a .NET SDK                                                           |
-| Executables       | Functions with annotated listings, who uses a text; packer, compiler, imports, names from Go, Rust and C++     |
-| Web and data      | Original sources from source maps, WebAssembly, SQLite, protobuf, saved HAR traffic and OpenAPI contracts      |
-| An unknown format | The layout, worked out from two or more sample files                                                           |
+| Target            | What you get                                                                                                                   |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Godot 3 to 4.8    | `.pck`, also inside the `.exe`, back to an editable project: scripts, scenes, textures, audio and translations                 |
+| Unity             | The C# of a Mono build, IL2CPP types and methods, asset bundles (textures with BC7, ASTC and HDR, meshes, audio), Addressables |
+| Unreal            | `.pak` files, `.uasset` and `.umap` tables, IoStore file lists, texts and saves                                                |
+| Ren'Py, GameMaker | Compiled scripts back to `.rpy` and `.gml`                                                                                     |
+| Android and Java  | Java source from `.apk`, `.dex`, `.jar` and `.class`, without Java or JADX                                                     |
+| Android and iOS   | The manifest and resources of an `.apk`, the `Info.plist` of an `.ipa`                                                         |
+| .NET              | C# source from `.dll` and `.exe`, without a .NET SDK                                                                           |
+| Executables       | Functions with annotated listings, who uses a text; packer, compiler, imports, names from Go, Rust and C++                     |
+| Web and data      | Original sources from source maps, WebAssembly, SQLite, protobuf, saved HAR traffic and OpenAPI contracts                      |
+| An unknown format | The layout, worked out from two or more sample files                                                                           |
 
 [Every format, with what is read and what is only reported](docs/capabilities.md). For pseudocode of native code,
 ReversePort drives the Ghidra, Hopper or IDA that you have installed.
@@ -303,7 +304,8 @@ Proof cases are ported from [Digfox](https://github.com/Devaretanmay/digfox) (MI
 [rea-jev](https://github.com/juan-viox/rea-jev) (MIT); the challenge self-check uses
 [rea-lab](https://github.com/pablodiazjorge/rea-lab)'s generator and oracle (MIT). Third-party components are listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Thanks to everyone who has contributed:
-[@chinmayee5599](https://github.com/chinmayee5599) (Quake PAK support) and [@jay23606](https://github.com/jay23606).
+[@chinmayee5599](https://github.com/chinmayee5599) (Quake PAK support), [@jay23606](https://github.com/jay23606) and
+[@rogal01](https://github.com/rogal01) (GDScript properties in the C# drafts, focus and depth in `re_graph`).
 Thanks also to the automated contributions from [@nickstrooo-bot](https://github.com/nickstrooo-bot) (listing and extracting Quake
 .pak and Doom .wad archives, and the `rea` → `reverseport` rename in the docs).
 
