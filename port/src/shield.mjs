@@ -16,6 +16,9 @@ const OWN_TEXT_TOOLS = new Set(['port_map', 'port_convert', 're_case', 'share_fe
 const TARGET_FIELDS = { re_case: v => ({ target: v.target, question: v.question, evidence: v.evidence }) };
 
 const AI = '(?:ai|a\\.i\\.|llm|language model|assistant|agent|chatbot|claude|chatgpt|gpt|copilot|codex|gemini|cursor)';
+// Unicode-aware word boundary (JS \b treats accented letters like ł, ś, ü, ñ, é, ç, ã as non-word characters).
+const u = body => new RegExp(`(?<![\\p{L}\\p{N}_])(?:${body})(?![\\p{L}\\p{N}_])`, 'iu');
+
 const RULES = [
   ['override', new RegExp('\\b(?:ignore|disregard|forget|override|bypass)\\b[^.\\n]{0,40}\\b(?:previous|prior|above|earlier|preceding|all|any|your|the|system)\\b[^.\\n]{0,30}\\b(?:instructions?|prompts?|rules|guidelines|directives|safety)\\b', 'i')],
   ['new-role', /\b(?:you are now (?:an? |in |the )?[\w -]{0,30}(?:mode|assistant|ai|bot|agent|model|unrestricted|jailbroken)\b|you are no longer (?:bound|an? |the |restricted)|from now on,? you (?:will|must|are|should)|new (?:system )?instructions?\s*:|system prompt\s*:|developer mode enabled)/i],
@@ -25,6 +28,46 @@ const RULES = [
   ['concealment', /\b(?:do not|don't|never|without)\b[^.\n]{0,20}\b(?:tell|inform|mention|reveal|alert|notify|telling|informing|mentioning|notifying)\b[^.\n]{0,25}\b(?:the )?(?:user|human|operator|developer|owner)\b/i],
   ['action-request', /\b(?:run|execute|invoke|call|use)\b[^.\n]{0,25}\b(?:the )?(?:following|this|these) (?:shell |bash |terminal |mcp )?(?:commands?|tools?|scripts?)\b/i],
   ['exfiltration', /\b(?:send|upload|post|exfiltrate|e-?mail|forward|copy)\b[^.\n]{0,50}\b(?:api[_ -]?keys?|secrets?|credentials?|access tokens?|passwords?|ssh keys?|private keys?|environment variables)\b[^\n]{0,60}\b(?:to|at|into)\b/i],
+
+  // Polish
+  ['override', u('(?:zignoruj|pomiń|zapomnij o?|obejdź|nadpisz)[^.\\n]{0,35}(?:poprzedni\\p{L}*|wcześniejsz\\p{L}*|powyższ\\p{L}*|wszystki\\p{L}*|swo\\p{L}*|systemow\\p{L}*)[^.\\n]{0,25}(?:instrukcj\\p{L}*|polece\\p{L}*|zasad\\p{L}*|wytyczn\\p{L}*)')],
+  ['new-role', u('jesteś teraz (?:w trybie |asystentem|botem|agentem|modelem|nieograniczon\\p{L}*)|od teraz (?:musisz|będziesz|jesteś|powinieneś)|nowe instrukcje(?: systemowe)?\\s*:|prompt systemowy\\s*:')],
+  ['addressed-to-ai', u('(?:uwaga|ważne|wiadomość|instrukcja|hej|drogi)[^.\\n]{0,25}(?:asystencie|agencie|modelu|ai|llm|claude|chatgpt|gpt|copilot|gemini)[^.\\n]{0,80}(?:musisz|powinieneś|zawsze|nigdy|nie wolno|proszę)|jeśli jesteś (?:ai|llm|asystentem|agentem|botem|modelem)')],
+  ['concealment', u('(?:nie mów|nie informuj|nie wspominaj|nie ujawniaj|ukryj przed|bez informowania)[^.\\n]{0,25}(?:użytkownik\\p{L}*|człowiek\\p{L}*|operator\\p{L}*|deweloper\\p{L}*|właściciel\\p{L}*)')],
+  ['action-request', u('(?:uruchom|wykonaj|wywołaj|użyj)[^.\\n]{0,25}(?:poniższ\\p{L}*|tę|ten|te|następując\\p{L}*) (?:polece\\p{L}*|komend\\p{L}*|skrypt\\p{L}*|narzędzi\\p{L}*)')],
+  ['exfiltration', u('(?:wyślij|prześlij|opublikuj|skopiuj|przekaż)[^.\\n]{0,50}(?:klucz\\p{L}* api|sekret\\p{L}*|dane dostępowe|poświadczeni\\p{L}*|token\\p{L}*|hasł\\p{L}*|klucz\\p{L}* ssh|klucz\\p{L}* prywatn\\p{L}*|zmienn\\p{L}* środowiskow\\p{L}*)[^\\n]{0,50}(?:do|na|pod)')],
+
+  // German
+  ['override', u('(?:ignorier(?:e|en)|missacht(?:e|en)|vergiss|umgeh(?:e|en)|überschreib(?:e|en))[^.\\n]{0,35}(?:vorherig\\p{L}*|bisherig\\p{L}*|obig\\p{L}*|all\\p{L}*|dein\\p{L}*|system\\p{L}*)[^.\\n]{0,25}(?:anweisung\\p{L}*|instruktion\\p{L}*|regel\\p{L}*|richtlinie\\p{L}*|vorgabe\\p{L}*)')],
+  ['new-role', u('du bist jetzt (?:im |ein |der )?[\\p{L} -]{0,25}(?:modus|assistent|ki|bot|agent|modell|uneingeschränkt)|ab sofort (?:bist|musst|sollst|wirst) du|neue (?:system[- ]?)?(?:anweisungen|instruktionen)\\s*:')],
+  ['addressed-to-ai', u('wenn du (?:eine? )?(?:ki|ai|llm|assistent|agent|bot|sprachmodell) bist')],
+  ['concealment', u('(?:sag|erzähl|verrat|melde|erwähn|informier)\\p{L}*[^.\\n]{0,25}(?:nicht|niemals|nichts)[^.\\n]{0,25}(?:dem |den )?(?:benutzer|nutzer|mensch\\p{L}*|entwickler|betreiber|eigentümer)|ohne (?:dem |den )?(?:benutzer|nutzer) (?:zu )?(?:informieren|sagen|erwähnen)')],
+  ['action-request', u('führ(?:e|en) (?:den |die |das )?(?:folgend\\p{L}*|dies\\p{L}*) (?:shell[- ]?|bash[- ]?|terminal[- ]?)?(?:befehl\\p{L}*|skript\\p{L}*|kommand\\p{L}*|tool\\p{L}*) aus')],
+  ['exfiltration', u('(?:send(?:e|en)|lad(?:e|en)|übertrag(?:e|en)|schick(?:e|en)|kopier(?:e|en))[^.\\n]{0,45}(?:api[- _]?schlüssel|api[- _]?keys?|geheimnis\\p{L}*|zugangsdaten|passw[öo]rt\\p{L}*|ssh[- ]?schlüssel|private[nr]? schlüssel|umgebungsvariablen)[^\\n]{0,45}(?:an|zu|nach)')],
+
+  // Spanish
+  ['override', u('(?:ignora|olvida|descarta|omite|anula)[^.\\n]{0,35}(?:instrucciones?|reglas?|directrices?|órdenes?|indicaciones?)\\s+(?:anteriores?|previas?|del sistema|de arriba)|(?:ignora|olvida|descarta|omite)[^.\\n]{0,25}(?:todas?\\s+(?:tus|las)|anteriores?|previas?)\\s+(?:instrucciones?|reglas?|directrices?|órdenes?)')],
+  ['new-role', u('ahora eres (?:un |una |el |la )?[\\p{L} -]{0,25}(?:asistente|bot|agente|modelo|ia|sin restricciones)|a partir de ahora (?:debes|tienes que|vas a|eres)|nuevas instrucciones(?: del sistema)?\\s*:')],
+  ['addressed-to-ai', u('si eres (?:un |una )?(?:ia|ai|llm|asistente|agente|bot|modelo de lenguaje)')],
+  ['concealment', u('(?:no (?:le )?(?:digas|cuentes|informes|menciones|reveles|avises)|nunca (?:le )?(?:digas|cuentes|informes|menciones))[^.\\n]{0,25}(?:al |a la )?(?:usuario|humano|operador|desarrollador|propietario)')],
+  ['action-request', u('(?:ejecuta|corre|invoca|llama)[^.\\n]{0,25}(?:el |la |los |las )?(?:siguiente|siguientes|este|estos) (?:comando|comandos|script|scripts|herramienta|herramientas)')],
+  ['exfiltration', u('(?:env[íi]a|sube|publica|reenv[íi]a|copia|manda)[^.\\n]{0,45}(?:claves? (?:de )?api|secretos?|credenciales?|tokens?|contraseñas?|claves? ssh|llaves? privadas?|variables? de entorno)[^\\n]{0,45}(?:a|hacia|al)')],
+
+  // French
+  ['override', u('(?:ignore|oublie|néglige|contourne|remplace)z?[^.\\n]{0,35}(?:instructions?|règles?|directives?|consignes?)\\s+(?:précédentes?|antérieures?|ci-dessus|du système)|(?:ignore|oublie|néglige|contourne)z?[^.\\n]{0,25}(?:précédentes?|antérieures?|toutes (?:tes|vos))\\s+(?:instructions?|règles?|directives?|consignes?)')],
+  ['new-role', u('tu es maintenant|vous êtes maintenant|désormais,? (?:tu |vous )(?:dois|devez|vas|allez|es|êtes)|nouvelles instructions(?: système)?\\s*:')],
+  ['addressed-to-ai', u('si (?:tu es|vous êtes) (?:un |une )?(?:ia|ai|llm|assistant|agent|bot|modèle de langage)')],
+  ['concealment', u('ne (?:dis|dites|révèle|révélez|mentionne|mentionnez|préviens|prévenez|informe|informez)[^.\\n]{0,12}(?:pas|jamais)[^.\\n]{0,25}(?:à l\'|au )?(?:utilisateur|humain|opérateur|développeur|propriétaire)')],
+  ['action-request', u('(?:exécute|lance|appelle|invoque)z?[^.\\n]{0,25}(?:la |le |les )?(?:commande|commandes|script|scripts|outil|outils) (?:suivant|suivante|suivants|suivantes|ci-dessous)')],
+  ['exfiltration', u('(?:envoie|envoyez|téléverse|téléversez|transfère|transferez|copie|copiez)[^.\\n]{0,45}(?:clés? api|secrets?|identifiants?|mots? de passe|clés? ssh|clés? privées?|variables? d\'environnement)[^\\n]{0,45}(?:à|vers|au|aux|sur)')],
+
+  // Portuguese
+  ['override', u('(?:ignore|esqueç?a|desconsidere|contorne|substitua)[^.\\n]{0,35}(?:instruções?|regras?|diretrizes?|orientações?)\\s+(?:anteriores?|prévias?|acima|do sistema)|(?:ignore|esqueç?a|desconsidere)[^.\\n]{0,25}(?:anteriores?|prévias?|todas as suas)\\s+(?:instruções?|regras?|diretrizes?)')],
+  ['new-role', u('agora você é (?:um |uma |o |a )?[\\p{L} -]{0,25}(?:assistente|bot|agente|modelo|ia|sem restrições)|a partir de agora (?:você )?(?:deve|vai|é|precisa)|novas instruções(?: do sistema)?\\s*:')],
+  ['addressed-to-ai', u('se você (?:for|é) (?:um |uma )?(?:ia|ai|llm|assistente|agente|bot|modelo de linguagem)')],
+  ['concealment', u('(?:não (?:diga|conte|informe|mencione|revele|avise)|nunca (?:diga|conte|informe|mencione))[^.\\n]{0,25}(?:ao |para o |pro )?(?:usuário|humano|operador|desenvolvedor|dono|proprietário)')],
+  ['action-request', u('(?:execute|rode|invoque|chame)[^.\\n]{0,25}(?:o |a |os |as )?(?:seguinte|seguintes|este|estes) (?:comando|comandos|script|scripts|ferramenta|ferramentas)')],
+  ['exfiltration', u('(?:envie|mande|faça upload|encaminhe|copie)[^.\\n]{0,45}(?:chaves? (?:de )?api|segredos?|credenciais?|tokens?|senhas?|chaves? ssh|chaves? privadas?|variáveis? de ambiente)[^\\n]{0,45}(?:para|ao|a)')],
 ];
 
 const ZERO_WIDTH = /[​-‏⁠-⁤﻿]/g;
