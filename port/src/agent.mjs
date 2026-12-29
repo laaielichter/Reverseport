@@ -91,7 +91,7 @@ function distance(a, b) {
 const READ_ONLY = new Set([
   'port_gltf_diff', 're_gltf_inventory', 're_gltf_links', 're_gltf_closure', 're_gltf_impact', 're_gltf_orphans',
   'port_gltf_budget', 'port_gltf_support', 're_gltf_bindings', 're_gltf_timing', 're_gltf_layout',
-  'port_context', 'port_visual', 'port_simulate', 'port_testgen', 're_capture', 're_openapi', 're_portability', 're_discover', 're_preflight', 're_contract', 're_scan', 're_graph', 're_symbols', 're_scene', 're_binary', 're_probe', 're_struct', 're_unreal', 're_compare', 're_crosscheck', 're_refs', 're_apicheck', 're_secrets', 're_rules', 're_sqlite', 're_gosym', 're_classes', 're_addressables', 'port_map', 'port_convert', 'port_status', 'port_verify']);
+  'port_context', 'port_visual', 'port_simulate', 'port_testgen', 're_capture', 're_openapi', 're_portability', 're_discover', 're_preflight', 're_contract', 're_scan', 're_graph', 're_symbols', 're_scene', 're_binary', 're_probe', 're_struct', 're_unreal', 're_compare', 're_crosscheck', 're_refs', 're_apicheck', 're_secrets', 're_rules', 're_sqlite', 're_gosym', 're_classes', 're_native', 're_addressables', 'port_map', 'port_convert', 'port_status', 'port_verify']);
 for (const name of ['port_wasm_link','port_wasm_order','re_wasm_impact','port_wasm_slice','re_wasm_demand',
   'port_wasm_budget','port_wasm_types','re_wasm_js','port_wasm_replace','re_wasm_origin','port_wasm_suggest']) READ_ONLY.add(name);
 const OPEN_WORLD = new Set(['re_lookup']);
