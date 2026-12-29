@@ -22,8 +22,8 @@ reverseport investigate ./Build
    components. The largest files that nothing claims get `re_probe`.
 3. **Follow.** A result plans more steps. A pack is unpacked into the investigation folder and scanned as a target
    of its own, so a Godot `.pck` becomes a project with a dependency graph and a port order; compiled Godot scripts
-   and binary scenes go through `re_decode` first. A .NET assembly is listed, a Go or Rust binary goes to
-   `re_gosym`, a larger native binary to `re_classes`, source maps to `re_sourcemap` and then a scan of the
+   and binary scenes go through `re_decode` first. A .NET assembly, such as the `Assembly-CSharp.dll` of a Unity Mono
+   build, is written as C# by [`re_csharp`](csharp.md) and scanned as source. A Go or Rust binary goes to `re_gosym`, a larger native binary to `re_classes`, source maps to `re_sourcemap` and then a scan of the
    recovered tree.
 4. **Record.** Findings go into the notebook. The same fact from another step is stored once; when two different
    tools report it, it is marked `corroborated`.
@@ -115,7 +115,8 @@ Everything is in `workspace/investigations/<id>/` (the workspace is `~/.reversep
 | `DOSSIER.md`                | The report, rewritten after every run                                           |
 | `dossier.json`              | The same as data: stack, route, limitations, findings                           |
 | `unpacked/`, `decoded/`     | What was unpacked or decoded from packs in the target                           |
-| `sourcemaps/`, `il2cpp/`    | Sources recovered from source maps, C# skeletons from IL2CPP metadata           |
+| `sourcemaps/`, `csharp/`    | Sources recovered from source maps, C# from .NET assemblies                     |
+| `il2cpp/`                   | C# skeletons from IL2CPP metadata                                               |
 
 A finding:
 
@@ -190,8 +191,8 @@ The route is chosen from the findings, most direct first:
 - a source tree (the target itself, or one unpacked or decoded from a pack) → `port_plan {source, to}`;
 - recovered sources from source maps → `re_scan` on that folder;
 - an IL2CPP build → names survive but method bodies are native code, so `re_blueprint` from the class skeleton;
-- .NET assemblies → readable C# with the deep-analysis engine (`inspect_managed_artifact`);
-- only native code → the deep-analysis engine (`open_binary`) or a clean-room `re_blueprint`;
+- .NET assemblies that were not exported yet → `re_csharp`;
+- only native code → [`re_native`](native.md), the deep-analysis engine (`open_binary`) or a clean-room `re_blueprint`;
 - protection or encryption → reported and never bypassed.
 
 ## With a proof case

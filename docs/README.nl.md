@@ -40,19 +40,21 @@ plaats van setup, niet ernaast:
 
 ## Wat het leest
 
-| Doelwit           | Wat je krijgt                                                                                                  |
-| ----------------- | -------------------------------------------------------------------------------------------------------------- |
-| Godot 3 tot 4.8   | `.pck`, ook in de `.exe`, terug naar een bewerkbaar project: scripts, scènes, textures, audio en vertalingen   |
-| Unity             | Asset bundles en `.assets` (textures, meshes, audio), IL2CPP-types en -methodes, Addressables, `.unitypackage` |
-| Unreal            | `.pak`-bestanden, tabellen uit `.uasset` en `.umap`, IoStore-lijsten, teksten en saves                         |
-| Ren'Py, GameMaker | Gecompileerde scripts terug naar `.rpy` en `.gml`                                                              |
-| Android en iOS    | Het manifest en de resources van een `.apk`, de `Info.plist` van een `.ipa`                                    |
-| Executables       | Packer, installer en compiler, imports, versie-info, namen uit Go, Rust en C++                                 |
-| Web en data       | Broncode uit source maps, WebAssembly, SQLite, protobuf, opgeslagen HAR-verkeer en OpenAPI-contracten          |
-| Onbekend formaat  | De indeling, afgeleid uit twee of meer voorbeeldbestanden ([uitleg](re-struct.md))                             |
+| Doelwit           | Wat je krijgt                                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------------------------------ |
+| Godot 3 tot 4.8   | `.pck`, ook in de `.exe`, terug naar een bewerkbaar project: scripts, scènes, textures, audio en vertalingen |
+| Unity             | De C# van een Mono-build, IL2CPP-types en -methodes, asset bundles (textures, meshes, audio), Addressables   |
+| Unreal            | `.pak`-bestanden, tabellen uit `.uasset` en `.umap`, IoStore-lijsten, teksten en saves                       |
+| Ren'Py, GameMaker | Gecompileerde scripts terug naar `.rpy` en `.gml`                                                            |
+| Android en iOS    | Het manifest en de resources van een `.apk`, de `Info.plist` van een `.ipa`                                  |
+| .NET              | C#-broncode uit `.dll` en `.exe`, zonder .NET SDK ([uitleg](csharp.md))                                      |
+| Executables       | Functies met leesbare listings, wie een tekst gebruikt ([uitleg](native.md)); packer, compiler, imports      |
+| Web en data       | Broncode uit source maps, WebAssembly, SQLite, protobuf, opgeslagen HAR-verkeer en OpenAPI-contracten        |
+| Onbekend formaat  | De indeling, afgeleid uit twee of meer voorbeeldbestanden ([uitleg](re-struct.md))                           |
 
-[Alle formaten, met wat gelezen en wat alleen gemeld wordt](capabilities.md) (Engels). Voor het decompileren van native
-code gebruikt ReversePort de Ghidra, Hopper, IDA of JADX die je zelf hebt geïnstalleerd.
+[Alle formaten, met wat gelezen en wat alleen gemeld wordt](capabilities.md) (Engels). Voor pseudocode
+van native code gebruikt ReversePort de Ghidra, Hopper, IDA of JADX die je zelf hebt geïnstalleerd. Of je eigen functie
+naar precies dezelfde machinecode compileert, controleert [`re_match`](matching.md).
 
 Verder vergelijkt ReversePort builds, onderzoekt het een hele build in één [aanroep](investigate.md), bewaart het
 [bewijs bij elke conclusie](proof-and-memory.nl.md) en markeert het [tekst die voor je agent bedoeld is](injection-shield.md).
@@ -84,7 +86,7 @@ Voor een lange port: [laat een agent in stappen werken](agent-porting.md) (Engel
 
 ## Tools en skills
 
-ReversePort heeft 101 eigen tools. Een agent ziet er 103, of 125 met de engine voor diepe analyse. Negen skills leren de
+ReversePort heeft 104 eigen tools. Een agent ziet er 106, of 128 met de engine voor diepe analyse. Tien skills leren de
 agent welke tool de volgende is. [Alle tools](tool-overview.md) · [Skills](agent-skills.md) ·
 [Commandoregel](getting-started/cli.md) (Engels) ·
 [Changelog](https://github.com/laaielichter/reverseport/blob/main/CHANGELOG.md)

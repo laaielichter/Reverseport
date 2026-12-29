@@ -111,8 +111,8 @@ Every agent can reach every tool. What changes is how much is listed up front:
 
 | Profile              | Lists                                                                                   | Tools                              | For                                                |
 | -------------------- | --------------------------------------------------------------------------------------- | ---------------------------------- | -------------------------------------------------- |
-| `compact`            | 13 ReversePort tools for recon and porting + 6 engine essentials, one-line descriptions | 23 tools (15 without the engine)   | small or older models, small context windows       |
-| `standard` (default) | all 101 ReversePort tools + 20 core engine tools                                        | 125 tools (103 without the engine) | most agents                                        |
+| `compact`            | 15 ReversePort tools for recon and porting + 6 engine essentials, one-line descriptions | 25 tools (17 without the engine)   | small or older models, small context windows       |
+| `standard` (default) | all 104 ReversePort tools + 20 core engine tools                                        | 128 tools (106 without the engine) | most agents                                        |
 | `full`               | every tool                                                                              | over 200 tools                     | large-context agents whose client allows that many |
 
 The counts include `set_tool_profile` and `run_batch`, and with the engine `engine_tools` and `engine_call`.

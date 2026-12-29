@@ -22,7 +22,7 @@
   "vitepress": {
     "entry": ["docs/.vitepress/config.ts"]
   },
-  "ignoreBinaries": ["^g\\+\\+$", "mkfifo"],
+  "ignoreBinaries": ["^g\\+\\+$", "cc", "mkfifo", "objdump", "strip"],
   "ignoreDependencies": [
     "@stryker-mutator/command-runner",
     "electron",
