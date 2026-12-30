@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.45.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.44.0...reverseport-1.45.0) (2026-12-30)
+
+
+### Features
+
+* **re_sbom:** recognise miniaudio, stb_image and dr_libs ([#393](https://github.com/laaielichter/Reverseport/issues/393)) ([742bc3a](https://github.com/laaielichter/Reverseport/commit/742bc3ae94acd72c107b125404f485d74e5fa3ee))
+* **shield:** recognize injection phrasings in Polish, German, Spanish, French and Portuguese ([#388](https://github.com/laaielichter/Reverseport/issues/388)) ([8f9b3bc](https://github.com/laaielichter/Reverseport/commit/8f9b3bcc45a873a5670712a077854e43204c4974))
+
+
+### Documentation
+
+* thank the contributors of 1.43.0 and 1.44.0 ([#392](https://github.com/laaielichter/Reverseport/issues/392)) ([ca21d0c](https://github.com/laaielichter/Reverseport/commit/ca21d0c6847665da5ae5e8cdd30294c0b49224e5))
+
 ## [1.44.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.43.0...reverseport-1.44.0) (2026-12-30)
 
 
