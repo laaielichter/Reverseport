@@ -1,7 +1,7 @@
 REA third-party npm runtime copyright, license and NOTICE texts
 Collected from integrity-verified locked npm archives. Release-specific supplements and upstream notice gaps are identified in their entries.
 External engines are separately obtained; see THIRD_PARTY_NOTICES.md.
-Runtime dependency fingerprint (SHA-256): 2ce71e5dad6072d0e6f389fddb99dc4cc984d6554fc5d691cb4d5cbfff868702
+Runtime dependency fingerprint (SHA-256): 768e7d9ede7d9bf87f294a78a70c9f5f84fdcd1d3bd69c63b9b1a4d522583ef1
 
 ===== @babel/helper-string-parser@8.0.6 =====
 Declared license: MIT
@@ -11051,10 +11051,10 @@ THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH RE
 
 
 
-===== ws@8.23.0 =====
+===== ws@8.23.2 =====
 Declared license: MIT
-Archive: https://registry.npmjs.org/ws/-/ws-8.23.0.tgz
-Integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==
+Archive: https://registry.npmjs.org/ws/-/ws-8.23.2.tgz
+Integrity: sha512-k8Zc7HsqpROHbKpQHKLrwhmxCjtQjinQaM0+9KTmMvwl+kKvLKS3DZWvJYcBVcc1bRX0lo9T0zgVwmmclQ9V7g==
 Scope: npm runtime dependency, including optional platform packages.
 
 --- package/LICENSE ---

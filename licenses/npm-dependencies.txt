@@ -2990,11 +2990,11 @@ js-tokens@10.0.0 | development | MIT
   Package: https://www.npmjs.com/package/js-tokens/v/10.0.0
   Archive: https://registry.npmjs.org/js-tokens/-/js-tokens-10.0.0.tgz
   Integrity: sha512-lM/UBzQmfJRo9ABXbPWemivdCW8V2G8FHaHdypQaIy523snUjog0W71ayWXTjiR+ixeMyVHN2XcpnTd/liPg/Q==
-js-yaml@4.3.2 | development | MIT
+js-yaml@4.3.3 | development | MIT
   Lockfile path: node_modules/js-yaml
-  Package: https://www.npmjs.com/package/js-yaml/v/4.3.2
-  Archive: https://registry.npmjs.org/js-yaml/-/js-yaml-4.3.2.tgz
-  Integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==
+  Package: https://www.npmjs.com/package/js-yaml/v/4.3.3
+  Archive: https://registry.npmjs.org/js-yaml/-/js-yaml-4.3.3.tgz
+  Integrity: sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==
 jscpd@5.0.12 | development | MIT
   Lockfile path: node_modules/jscpd
   Package: https://www.npmjs.com/package/jscpd/v/5.0.12
@@ -4655,11 +4655,11 @@ write-file-atomic@7.0.0 | runtime | ISC
   Package: https://www.npmjs.com/package/write-file-atomic/v/7.0.0
   Archive: https://registry.npmjs.org/write-file-atomic/-/write-file-atomic-7.0.0.tgz
   Integrity: sha512-YnlPC6JqnZl6aO4uRc+dx5PHguiR9S6WeoLtpxNT9wIG+BDya7ZNE1q7KOjVgaA73hKhKLpVPgJ5QA9THQ5BRg==
-ws@8.23.0 | runtime | MIT
+ws@8.23.2 | runtime | MIT
   Lockfile path: node_modules/ws
-  Package: https://www.npmjs.com/package/ws/v/8.23.0
-  Archive: https://registry.npmjs.org/ws/-/ws-8.23.0.tgz
-  Integrity: sha512-wCkmX8QMOrKjgO8HW2WyDbTSGeqkocxgDzS9iR79rEAexty6/2qzilx3Ag8Tqf9ykop3irLKle0MtVn5qjVnoQ==
+  Package: https://www.npmjs.com/package/ws/v/8.23.2
+  Archive: https://registry.npmjs.org/ws/-/ws-8.23.2.tgz
+  Integrity: sha512-k8Zc7HsqpROHbKpQHKLrwhmxCjtQjinQaM0+9KTmMvwl+kKvLKS3DZWvJYcBVcc1bRX0lo9T0zgVwmmclQ9V7g==
 xmlbuilder@15.1.1 | runtime | MIT
   Lockfile path: node_modules/xmlbuilder
   Package: https://www.npmjs.com/package/xmlbuilder/v/15.1.1
