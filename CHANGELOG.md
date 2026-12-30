@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.44.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.43.0...reverseport-1.44.0) (2026-12-30)
+
+
+### Features
+
+* **draft:** emit C# XML summary comments for GDScript doc comments ([#389](https://github.com/laaielichter/Reverseport/issues/389)) ([961dd76](https://github.com/laaielichter/Reverseport/commit/961dd76e7f5946abccde7be026e059f6aa9181e3))
+* **lua:** read Lua 5.1 chunks from OpenWrt and TP-Link routers ([#374](https://github.com/laaielichter/Reverseport/issues/374)) ([e8dc30b](https://github.com/laaielichter/Reverseport/commit/e8dc30b4dbcbd5464694126fde9c8dcfcfc6cafd))
+* **probe:** recognize Basis Universal (.basis) textures ([#387](https://github.com/laaielichter/Reverseport/issues/387)) ([f0cef9a](https://github.com/laaielichter/Reverseport/commit/f0cef9a7ce9c8c8c35c3f12855d3e5a01ee44a8e))
+
+
+### Documentation
+
+* say everything is free, update the Polish README, and steady the CI cache step ([#386](https://github.com/laaielichter/Reverseport/issues/386)) ([dd1fcf9](https://github.com/laaielichter/Reverseport/commit/dd1fcf9af7104b48b7aeedb18f6eec57c7758087))
+
 ## [1.43.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.42.0...reverseport-1.43.0) (2026-12-29)
 
 
