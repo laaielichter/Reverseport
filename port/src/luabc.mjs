@@ -1,6 +1,7 @@
 // Compiled Lua, read without running it: PUC Lua 5.1, 5.2, 5.3 and 5.4 chunks (luac / string.dump) and LuaJIT
 // bytecode. Gives the function prototype tree, constants, names, the globals a script reads and writes, and an
-// opcode listing for the four PUC versions. The header's own sizes and byte order are honoured.
+// opcode listing for the four PUC versions. The header's own sizes and byte order are honoured. Lua 5.1 chunks from
+// OpenWrt's compiler (LNUM patch, 32-bit integer constants) and from TP-Link's (the same, opcodes renumbered) read too.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { RPError, requireFile, readAt, MiB, fingerprint, compileMatcher } from './util.mjs';
@@ -85,6 +86,10 @@ const OPS54 = [
   op('CALL', 'A B C'), op('TAILCALL', 'A B C k'), op('RETURN', 'A B C k'), op('RETURN0'), op('RETURN1', 'A'), op('FORLOOP', 'A Bx'), op('FORPREP', 'A Bx'), op('TFORPREP', 'A Bx'), op('TFORCALL', 'A C'), op('TFORLOOP', 'A Bx'),
   op('SETLIST', 'A B C k'), op('CLOSURE', 'A Bx', { Bx: 'P' }), op('VARARG', 'A C'), op('VARARGPREP', 'A'), op('EXTRAARG', 'Ax'),
 ];
+// TP-Link's Lua 5.1 for Archer routers keeps every instruction but numbers 37 of the 38 differently (only VARARG stays):
+// enum OpCode in ibase/lua/src/src/lopcodes.h of the GPL source TP-Link publishes, for example for the Archer AX55 V1.
+const OPS51_TPLINK = `GETTABLE GETGLOBAL SETGLOBAL SETUPVAL SETTABLE NEWTABLE SELF LOADNIL LOADK LOADBOOL GETUPVAL LT LE EQ DIV MUL SUB ADD MOD POW
+  UNM NOT LEN CONCAT JMP TEST TESTSET MOVE FORLOOP FORPREP TFORLOOP SETLIST CLOSE CLOSURE CALL RETURN TAILCALL VARARG`.split(/\s+/).map(name => OPS51.find(o => o.name === name));
 const OPS = { 0x51: OPS51, 0x52: OPS52, 0x53: OPS53, 0x54: OPS54 };
 
 /** Split one 32-bit instruction into its fields. */
@@ -106,10 +111,18 @@ function showConstant(c) {
   return String(c.value);
 }
 
-function disassembleFunction(fn, version) {
-  const table = OPS[version], lines = linesOf(fn, version);
-  return fn.code.map((word, pc) => {
-    const f = fields(word, version), spec = table[f.op];
+/** A function's instructions. Lua 5.1 SETLIST with C = 0 keeps its batch number in the next word, which is not an instruction. */
+function* instructionsOf(fn, { version, ops: table }) {
+  for (let pc = 0; pc < fn.code.length; pc++) {
+    const f = fields(fn.code[pc], version), spec = table[f.op], item = { pc, word: fn.code[pc], f, spec };
+    if (version === 0x51 && spec?.name === 'SETLIST' && f.C === 0) item.batch = fn.code[++pc];
+    yield item;
+  }
+}
+
+function disassembleFunction(fn, chunk) {
+  const { version } = chunk, lines = linesOf(fn, version);
+  return Array.from(instructionsOf(fn, chunk), ({ pc, word, f, spec, batch }) => {
     const row = { pc, ...(lines ? { line: lines[pc] } : {}), offset: fn.codeOffset + pc * 4 };
     if (!spec) return { ...row, op: `OP_${f.op}`, raw: word, note: 'opcode number outside the table for this version' };
     const notes = [];
@@ -120,6 +133,7 @@ function disassembleFunction(fn, version) {
       else if (version === 0x54) { if (f.k) notes.push(showConstant(fn.constants[v])); }
       else if (v & 0x100) notes.push(showConstant(fn.constants[v & 0xff])); // RK: bit 8 marks a constant index
     }
+    if (batch !== undefined) notes.push(`batch ${batch}, from the next word`);
     // Jumps whose target rule is the same in every version it is printed for: pc + 1 + offset.
     if (spec.name === 'JMP') notes.push(`to ${pc + 1 + (version === 0x54 ? f.sJ : f.sBx)}`);
     else if (version !== 0x54 && spec.args.includes('sBx')) notes.push(`to ${pc + 1 + f.sBx}`);
@@ -137,12 +151,48 @@ function linesOf(fn, version) {
   return fn.lineinfo.map((d, pc) => (line = d === -128 ? abs.get(pc) ?? line : line + d));
 }
 
+// Operands that are always registers, and instructions that must be followed by a JMP (Lua 5.1 ldebug.c, symbexec).
+const REGISTERS51 = { MOVE: 'B', LOADNIL: 'B', GETTABLE: 'B', SELF: 'B', UNM: 'B', NOT: 'B', LEN: 'B', TESTSET: 'B', CONCAT: 'BC' };
+const BEFORE_JMP51 = new Set(['EQ', 'LT', 'LE', 'TEST', 'TESTSET', 'TFORLOOP']);
+
+/** Could Lua 5.1 run these functions with this opcode table? The main checks Lua itself makes when it loads a chunk. */
+function fits51(functions, ops) {
+  return functions.every(fn => {
+    const last = fn.code.length - 1, name = pc => ops[fields(fn.code[pc], 0x51).op]?.name;
+    const register = v => v < fn.maxStack, constant = v => v < fn.constants.length, target = v => v >= 0 && v <= last;
+    if (last < 0 || name(last) !== 'RETURN') return false;
+    for (const { pc, f, spec, batch } of instructionsOf(fn, { version: 0x51, ops })) {
+      if (!spec || !register(f.A)) return false;
+      if (batch !== undefined && pc + 1 >= last) return false;                    // the batch number cannot be the final RETURN
+      if (spec.args.includes('sBx') && !target(pc + 1 + f.sBx)) return false;
+      for (const [arg, kind] of Object.entries(spec.k ?? {})) {
+        const v = f[arg];
+        if (kind === 'P' ? v >= fn.protos.length : kind === 'K' ? !constant(v) : v & 0x100 ? !constant(v & 0xff) : !register(v)) return false;
+      }
+      for (const arg of REGISTERS51[spec.name] ?? '') if (!register(f[arg])) return false;
+      if (BEFORE_JMP51.has(spec.name) && name(pc + 1) !== 'JMP') return false;
+      if (/^[GS]ETGLOBAL$/.test(spec.name) && fn.constants[f.Bx].type !== 'string') return false;
+      if (/^[GS]ETUPVAL$/.test(spec.name) && f.B >= fn.upvalueCount) return false;
+      if (/^FOR/.test(spec.name) && !register(f.A + 3)) return false;
+    }
+    return true;
+  });
+}
+
+/** OpenWrt's and TP-Link's compilers write the same header, so only the instructions tell their opcode numbers apart. */
+function opcodeOrder51(functions) {
+  // RETURN is 30 in one order and 35 in the other, and every function ends in RETURN: a chunk cannot fit both.
+  if (fits51(functions, OPS51)) return { ops: OPS51, opcodeOrder: 'standard' };
+  if (fits51(functions, OPS51_TPLINK)) return { ops: OPS51_TPLINK, opcodeOrder: 'TP-Link Archer (inferred: the instructions are valid in this order and not in the standard one)' };
+  return { ops: null, opcodeOrder: 'unknown', noListing: 'Opcode listing is not available for this file: its instructions are valid neither with the standard Lua 5.1 opcode numbers nor with the TP-Link Archer ones, so names would be guesses. The file is damaged or its compiler uses another numbering. Prototypes, constants and names are complete.' };
+}
+
 // ------------------------------------------------------------------------------------------------ PUC chunks
 const LUAC_DATA = Buffer.from('\x19\x93\r\n\x1a\n', 'latin1');
 const modified = (what, header) => new RPError('BAD_FORMAT', `${what} This looks like a modified Lua VM (games often ship one); the standard layout cannot be decoded safely. Header values: ${JSON.stringify(header)}. Run re_binary on the game executable to look for its Lua version and custom loader.`);
 
-function readPucHeader(buf) {
-  const r = new Reader(buf, 4);
+function readPucHeader(buf, start) {
+  const r = new Reader(buf, start + 4);
   const version = r.u8(), format = r.u8();
   const h = { version: `5.${version & 0x0f}`, format };
   const sizeCheck = () => {
@@ -151,11 +201,15 @@ function readPucHeader(buf) {
     if (h.numberSize !== 4 && h.numberSize !== 8) throw modified(`lua_Number size is ${h.numberSize}; only 4 and 8 are read.`, h);
   };
   if (version === 0x51 || version === 0x52) {
-    // endianness (1 = little), sizeof int, size_t, Instruction, lua_Number, then "lua_Number is integral"; 5.2 adds LUAC_TAIL
+    // endianness (1 = little), sizeof int, size_t, Instruction, lua_Number, then "lua_Number is integral" (0 or 1); 5.2 adds LUAC_TAIL.
+    // The LNUM patch OpenWrt applies to 5.1 stores sizeof(lua_Integer) in that last byte instead; numbers stay floating-point.
     const endian = r.u8();
-    Object.assign(h, { endianness: endian === 1 ? 'little' : endian === 0 ? 'big' : `unknown (${endian})`, intSize: r.u8(), sizetSize: r.u8(), instructionSize: r.u8(), numberSize: r.u8(), numberIsIntegral: r.u8() !== 0 });
+    Object.assign(h, { endianness: endian === 1 ? 'little' : endian === 0 ? 'big' : `unknown (${endian})`, intSize: r.u8(), sizetSize: r.u8(), instructionSize: r.u8(), numberSize: r.u8() });
+    const last = r.u8(), lnum = version === 0x51 && last === 4;
+    Object.assign(h, { numberIsIntegral: last !== 0 && !lnum, ...(lnum ? { integerSize: last } : {}) });
     if (format !== 0) throw modified(`Format byte is ${format}, not 0 (the official format).`, h);
     if (endian > 1) throw modified('The endianness byte is neither 0 nor 1.', h);
+    if (version === 0x51 && last > 1 && !lnum) throw modified(`The last header byte is ${last}; only 0, 1 (the official format) and 4 (the LNUM patch with 32-bit integers, as in OpenWrt) are read.`, h);
     sizeCheck();
     if (version === 0x52 && !r.bytes(6).equals(LUAC_DATA)) throw modified('The 5.2 header tail (19 93 0D 0A 1A 0A) is wrong.', h);
     r.little = endian === 1;
@@ -179,8 +233,9 @@ function readPucHeader(buf) {
   return { header: h, version, reader: r };
 }
 
-function readPucChunk(buf) {
-  const { header: h, version, reader: r } = readPucHeader(buf);
+function readPucChunk(buf, start) {
+  const { header: h, version, reader: r } = readPucHeader(buf, start);
+  const lnum = version === 0x51 && h.integerSize !== undefined;
   const state = { functions: 0 };
   const int = () => r.int(h.intSize, true);
   // 5.4 writes every size and int as a varint: 7 bits per byte, most significant first, the last byte has bit 7 set.
@@ -209,6 +264,7 @@ function readPucChunk(buf) {
     } else {
       if (t === 1) return { type: 'boolean', value: r.u8() !== 0 };
       if (t === 3) return { type: 'number', value: bigSafe(number()) };
+      if (lnum && t === 9) return { type: 'integer', value: r.int(h.integerSize, true) }; // LNUM: LUA_TINT
       if (version === 0x53 && t === 0x13) return { type: 'integer', value: bigSafe(r.int(h.integerSize, true)) }; // 5.3: 0x13 integer, 3 float
       if (t === 4 || (version === 0x53 && t === 0x14)) return { type: 'string', value: string() ?? '' };
     }
@@ -252,7 +308,7 @@ function readPucChunk(buf) {
     throw new RPError('BAD_FORMAT', `The Lua ${h.version} chunk cannot be decoded: ${e.message}. The file is cut off, or this is a modified Lua VM with a changed chunk layout. Header values: ${JSON.stringify(h)}.`);
   }
   if (r.pos < buf.length) partial = `${buf.length - r.pos} bytes follow the main function`;
-  return { family: 'puc', version, versionName: `Lua ${h.version}`, header: h, main, warnings: partial ? [partial] : [] };
+  return { family: 'puc', version, versionName: `Lua ${h.version}`, header: h, main, warnings: partial ? [partial] : [], ops: OPS[version], ...(lnum ? opcodeOrder51(allFunctions(main)) : {}) };
 }
 const bigSafe = v => (typeof v === 'bigint' ? `${v}` : v);
 
@@ -382,9 +438,8 @@ function globalsOf(chunk, functions) {
   const add = (map, c) => { if (c?.type === 'string') map.set(c.value, (map.get(c.value) ?? 0) + 1); };
   const v = chunk.version;
   for (const fn of functions) {
-    for (const word of fn.code) {
-      const f = fields(word, v);
-      if (v === 0x51) { if (f.op === 5) add(read, fn.constants[f.Bx]); else if (f.op === 7) add(written, fn.constants[f.Bx]); }
+    for (const { f, spec } of instructionsOf(fn, chunk)) {
+      if (v === 0x51) { if (spec?.name === 'GETGLOBAL') add(read, fn.constants[f.Bx]); else if (spec?.name === 'SETGLOBAL') add(written, fn.constants[f.Bx]); }
       else if (v === 0x54) { if (f.op === 11 && isEnv(fn, f.B)) add(read, fn.constants[f.C]); else if (f.op === 15 && isEnv(fn, f.A)) add(written, fn.constants[f.B]); }
       else if (f.op === 6 && isEnv(fn, f.B)) { if (f.C & 0x100) add(read, fn.constants[f.C & 0xff]); }
       else if (f.op === 8 && isEnv(fn, f.A)) { if (f.B & 0x100) add(written, fn.constants[f.B & 0xff]); }
@@ -423,10 +478,16 @@ function listingText(chunk, functions) {
   for (const fn of functions) {
     out.push(`function ${fn.path}  lines ${fn.lineDefined}-${fn.lastLineDefined}  params ${fn.numParams}${fn.isVararg ? ' vararg' : ''}  stack ${fn.maxStack}${fn.source ? `  source ${JSON.stringify(fn.source)}` : ''}`);
     fn.constants.forEach((c, i) => out.push(`  K${i} = ${c.type === 'string' ? JSON.stringify(c.value) : c.type === 'nil' ? 'nil' : String(c.value)}`));
-    for (const row of disassembleFunction(fn, chunk.version)) out.push(`  ${String(row.pc).padStart(5)}  ${row.line !== undefined ? `[${row.line}]`.padEnd(7) : ''}${(row.op ?? '').padEnd(11)} ${row.args ?? row.raw}${row.comment ? `  ; ${row.comment}` : ''}`);
+    for (const row of disassembleFunction(fn, chunk)) out.push(`  ${String(row.pc).padStart(5)}  ${row.line !== undefined ? `[${row.line}]`.padEnd(7) : ''}${(row.op ?? '').padEnd(11)} ${row.args ?? row.raw}${row.comment ? `  ; ${row.comment}` : ''}`);
     out.push('');
   }
   return out.join('\n');
+}
+
+/** Where a PUC chunk starts: at 0, or after a first line that starts with "#", which Lua's own loader skips. -1 when there is none. */
+function pucStart(head) {
+  const start = head[0] === 0x23 ? head.indexOf(0x0a) + 1 : 0;
+  return head.length >= start + 5 && head.toString('latin1', start, start + 4) === '\x1bLua' ? start : -1;
 }
 
 // ------------------------------------------------------------------------------------------------ tool
@@ -447,15 +508,14 @@ export async function luaTool({ file, action = 'inspect', function: where, match
   if (out !== undefined && (typeof out !== 'string' || !out.trim())) throw new RPError('INVALID_ARGUMENT', 'out must be a folder path.');
   const { abs, size } = await requireFile(file);
   const matches = compileMatcher(match), max = clampLimit(limit), skip = clampOffset(offset);
-  const head = await readAt(abs, 0, 8);
+  const head = await readAt(abs, 0, 4096);
   const base = { file: abs, size };
-  const isPuc = head.length >= 5 && head.toString('latin1', 0, 4) === '\x1bLua';
+  const start = pucStart(head), isPuc = start >= 0;
   const isJit = head.length >= 4 && head.toString('latin1', 0, 3) === '\x1bLJ';
   if (!isPuc && !isJit) {
     const other = otherKind(head, path.extname(abs).toLowerCase());
     if (other) return { ...base, ...other };
-    const sample = await readAt(abs, 0, 4096);
-    if (sample.length && !sample.includes(0) && /\b(function|local|end|require|return)\b/.test(sample.toString('latin1'))) return { ...base, kind: 'lua-source', note: 'This is Lua source text, not bytecode.', next: 'Read the file directly; re_scan on its folder maps the whole project.' };
+    if (head.length && !head.includes(0) && /\b(function|local|end|require|return)\b/.test(head.toString('latin1'))) return { ...base, kind: 'lua-source', note: 'This is Lua source text, not bytecode.', next: 'Read the file directly; re_scan on its folder maps the whole project.' };
     throw new RPError('BAD_FORMAT', 'Not compiled Lua: the file starts with neither ESC "Lua" (PUC Lua) nor ESC "LJ" (LuaJIT). If it came from a game, it may be encrypted or packed: run re_binary or re_probe on it, or re_archive on the container it sits in.');
   }
   if (size > MAX_WHOLE) throw new RPError('TOO_LARGE', 'Files over 512 MiB are not read whole; a Lua chunk of that size is not plausible.');
@@ -463,18 +523,18 @@ export async function luaTool({ file, action = 'inspect', function: where, match
   let chunk;
   if (isJit) chunk = readLuaJit(buf);
   else {
-    const version = head[4];
+    const version = head[start + 4];
     if (!OPS[version]) throw new RPError('BAD_FORMAT', `Lua bytecode version byte 0x${version.toString(16)} is not supported (this tool reads 5.1, 5.2, 5.3, 5.4 and LuaJIT). Lua 5.0 and 5.5, Luau and other dialects have different layouts.`);
-    try { chunk = readPucChunk(buf); } catch (e) { if (!(e instanceof Bad)) throw e; throw new RPError('BAD_FORMAT', `The Lua header is cut off: ${e.message}.`); }
+    try { chunk = readPucChunk(buf, start); } catch (e) { if (!(e instanceof Bad)) throw e; throw new RPError('BAD_FORMAT', `The Lua header is cut off: ${e.message}.`); }
   }
   const functions = allFunctions(chunk.main);
-  const head2 = { ...base, kind: chunk.family === 'luajit' ? 'luajit-bytecode' : 'lua-bytecode', version: chunk.versionName };
+  const head2 = { ...base, kind: chunk.family === 'luajit' ? 'luajit-bytecode' : 'lua-bytecode', version: chunk.versionName, ...(chunk.opcodeOrder ? { opcodeOrder: chunk.opcodeOrder } : {}) };
   const warn = chunk.warnings.length ? { warnings: chunk.warnings.slice(0, 20) } : {};
-  const canList = chunk.family === 'puc';
+  const jit = chunk.family === 'luajit', noListing = jit ? NO_LUAJIT_LISTING : chunk.noListing, canList = !noListing;
 
   if (action === 'functions') {
     const rows = functions.filter(fn => matches(fn.path) || (fn.source && matches(fn.source)) || fn.locals.some(l => l.name && matches(l.name)));
-    return { ...head2, functions: page(rows.map(describeFunction), skip, max), ...warn, next: canList ? 'Run re_lua with action "disassemble" and function set to a path to see its instructions.' : 'Run re_lua with action "strings" for the constants; opcode listing is not available for LuaJIT.' };
+    return { ...head2, functions: page(rows.map(describeFunction), skip, max), ...warn, next: canList ? 'Run re_lua with action "disassemble" and function set to a path to see its instructions.' : 'Run re_lua with action "strings" for the constants; opcode listing is not available for this file.' };
   }
   if (action === 'strings') {
     const rows = [];
@@ -485,8 +545,8 @@ export async function luaTool({ file, action = 'inspect', function: where, match
     const fn = findFunction(chunk, where);
     const constants = fn.constants.map((c, index) => ({ index, type: c.type, value: c.type === 'string' ? showText(c.value) : c.value }));
     const result = { ...head2, function: describeFunction(fn), constants: page(constants, 0, Math.min(max, 100)) };
-    if (!canList) return { ...result, disassembly: NO_LUAJIT_LISTING, ...warn, next: 'Use the constants and names; for instructions use a LuaJIT-specific disassembler on the same file.' };
-    const rows = disassembleFunction(fn, chunk.version).filter(r => !match || matches(r.op) || (r.comment && matches(r.comment)));
+    if (!canList) return { ...result, disassembly: noListing, ...warn, next: `Use the constants and names; for instructions use ${jit ? 'a LuaJIT-specific disassembler on the same file' : 'the Lua build this file was made for'}.` };
+    const rows = disassembleFunction(fn, chunk).filter(r => !match || matches(r.op) || (r.comment && matches(r.comment)));
     result.opcodeTable = `${chunk.versionName} (${OPS[chunk.version].length} opcodes)`;
     result.instructions = page(rows, skip, max);
     if (out) {
@@ -512,7 +572,7 @@ export async function luaTool({ file, action = 'inspect', function: where, match
     ...head2, header: chunk.header, stripped,
     sources: sources.slice(0, 20).map(showText),
     counts: { functions: functions.length, instructions, constants: constantCount, strings: counts.size },
-    ...(canList ? { globals: (g => ({ read: page(g.read.filter(x => matches(x.name)), 0, max), written: page(g.written.filter(x => matches(x.name)), 0, max) }))(globalsOf(chunk, functions)) } : { globals: 'not derived for LuaJIT (that needs its opcode table); global names are among the string constants' }),
+    ...(canList ? { globals: (g => ({ read: page(g.read.filter(x => matches(x.name)), 0, max), written: page(g.written.filter(x => matches(x.name)), 0, max) }))(globalsOf(chunk, functions)) } : { globals: `not derived ${jit ? 'for LuaJIT (that needs its opcode table)' : 'without known opcode numbers'}; global names are among the string constants` }),
     strings: page(strings, skip, max),
     ...warn,
     next: canList ? 'Run re_lua with action "functions" for the prototype tree, then "disassemble" with a function path.' : 'Run re_lua with action "functions" for the prototype tree and "strings" for every constant.',

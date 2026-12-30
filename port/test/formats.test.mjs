@@ -50,7 +50,29 @@ test('identifies GPU texture formats (KTX2, PVR, ASTC, QOI) and sorts them as im
   assert.notEqual(identify(Buffer.from([0x50, 0x56, 0x52, 0x02, 0, 0, 0, 0])).id, 'pvr', 'PVR v2 is not v3');
   assert.notEqual(identify(Buffer.from([0x13, 0xab, 0xa1, 0x5d])).id, 'astc', 'wrong ASTC magic');
   // re_scan sorts the texture extensions into the image category.
-  for (const ext of ['.ktx2', '.pvr', '.astc', '.qoi']) assert.equal(categoryOf({ ext, rel: `tex${ext}` }), 'image');
+  for (const ext of ['.ktx2', '.pvr', '.astc', '.qoi', '.basis']) assert.equal(categoryOf({ ext, rel: `tex${ext}` }), 'image');
+});
+
+test('identifies Basis Universal (.basis) textures and rejects look-alikes (#301)', () => {
+  const basis = (ver, headerSize, extra = 0) => {
+    const b = Buffer.alloc(6 + extra);
+    b[0] = 0x73; b[1] = 0x42; // 'sB' (uint16 LE 0x4273)
+    b.writeUInt16LE(ver, 2);
+    b.writeUInt16LE(headerSize, 4);
+    return b;
+  };
+  const valid = identify(basis(0x10, 77, 71));
+  assert.equal(valid.id, 'basis');
+  assert.equal(valid.category, 'image');
+  assert.match(valid.name, /Basis Universal/);
+  // Minimal 6-byte header still matches.
+  assert.equal(identify(basis(0x10, 77)).id, 'basis');
+  // Look-alikes: wrong header size, truncated header, or wrong signature.
+  assert.notEqual(identify(basis(0x10, 76)).id, 'basis', 'header size must be 77');
+  assert.notEqual(identify(basis(0x10, 78)).id, 'basis', 'header size must be 77');
+  assert.notEqual(identify(Buffer.from([0x73, 0x42, 0x10, 0x00, 0x4d])).id, 'basis', 'truncated header');
+  assert.notEqual(identify(Buffer.from([0x73, 0x43, 0x10, 0x00, 0x4d, 0x00])).id, 'basis', 'wrong magic');
+  assert.notEqual(identify(Buffer.from([0x42, 0x73, 0x10, 0x00, 0x4d, 0x00])).id, 'basis', 'swapped magic bytes');
 });
 
 test('identifies compiled shaders and TrueType collections, rejects near misses (#137)', () => {

@@ -895,6 +895,21 @@ function splitGuard(pattern) {
   return { pat: pattern.trim(), guard: null };
 }
 const csComment = c => (c ? c.replace(/^##\s?/, '/// ').replace(/^#\s?(?=region\b|endregion\b)/, '#').replace(/^#(?!region|endregion)\s?/, '// ') : '');
+const isDocComment = c => /^##(?!#)/.test(c);
+const escapeXml = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function emitDocSummary(em, ind, comments) {
+  const lines = comments.map(c => escapeXml(c.replace(/^##[ \t]?/, '')));
+  while (lines.length && !lines[0].trim()) lines.shift();
+  while (lines.length && !lines.at(-1).trim()) lines.pop();
+  if (!lines.length) return;
+  if (lines.length === 1) {
+    em.push(ind, `/// <summary>${lines[0]}</summary>`);
+    return;
+  }
+  em.push(ind, '/// <summary>');
+  for (const line of lines) em.push(ind, line ? `/// ${line}` : '///');
+  em.push(ind, '/// </summary>');
+}
 
 /** Split "target op value" at the top-level assignment operator. */
 function splitAssign(text) {
@@ -1326,7 +1341,23 @@ function emitClass(nodes, ctx, em, ind, { name, top }) {
   const className = name ?? info.className ?? 'Unnamed';
   ctx.className = className;
   const inject = [];
+  // Leading `##` comments before extends/class_name/@tool become the class XML summary.
+  let startIdx = 0;
+  let classDocs = [];
+  if (top) {
+    let i = 0;
+    while (i < nodes.length && !nodes[i].blank && !nodes[i].text && isDocComment(nodes[i].comment)) {
+      classDocs.push(nodes[i].comment);
+      i++;
+    }
+    if (classDocs.length && i < nodes.length && !nodes[i].blank && /^(extends\b|class_name\b|@tool\b|@icon\b)/.test(nodes[i].text)) {
+      startIdx = i;
+    } else {
+      classDocs = [];
+    }
+  }
   const header = () => {
+    if (classDocs.length) emitDocSummary(em, ind, classDocs);
     if (info.tool) em.push(ind, d === 'unity' ? '[ExecuteAlways]' : '[Tool]');
     if (d === 'unity') {
       if (base === 'CharacterBody3D') em.push(ind, '[RequireComponent(typeof(CharacterController))]');
@@ -1354,14 +1385,28 @@ function emitClass(nodes, ctx, em, ind, { name, top }) {
   if (info.className && top && name && info.className !== name) { em.out.push({ ind: ind + 1, code: '', marks: [`class_name ${info.className} differs from the file name: other scripts refer to ${info.className}`] }); ctx.markers.push({ line: 1, note: `class_name ${info.className} differs from the file name ${name}` }); }
   let sawReady = false;
   let carry = [];
+  let docLines = [];
+  const flushPlainDoc = () => {
+    for (const c of docLines) em.push(ind + 1, csComment(c));
+    docLines = [];
+  };
   const readyName = d === 'unity' ? 'Awake' : '_Ready';
-  for (const n of nodes) {
-    if (n.blank) { if (em.out.length > at && em.out.at(-1).code !== '' ) em.out.push({ ind: 0, code: '', blank: true }); continue; }
-    if (!n.text) { em.push(ind + 1, csComment(n.comment)); continue; }
-    if (/^(extends\b|class_name\b|@tool\b|@icon\b)/.test(n.text)) { if (n.comment) em.push(ind + 1, csComment(n.comment)); continue; }
+  for (let i = startIdx; i < nodes.length; i++) {
+    const n = nodes[i];
+    if (n.blank) { flushPlainDoc(); if (em.out.length > at && em.out.at(-1).code !== '' ) em.push(0, ''); continue; }
+    if (!n.text) {
+      if (isDocComment(n.comment)) { docLines.push(n.comment); continue; }
+      flushPlainDoc();
+      em.push(ind + 1, csComment(n.comment));
+      continue;
+    }
+    if (/^(extends\b|class_name\b|@tool\b|@icon\b)/.test(n.text)) { flushPlainDoc(); if (n.comment) em.push(ind + 1, csComment(n.comment)); continue; }
     if (n.carry) { carry.push(...n.carry); continue; }
     const ann = [...carry, ...(n.ann ?? [])];
     carry = [];
+    const pendingDocs = docLines;
+    docLines = [];
+    if (pendingDocs.length) emitDocSummary(em, ind + 1, pendingDocs);
     em.statement(n, ind + 1, () => {
       const t = n.decl ?? n.text;
       let m;
@@ -1394,6 +1439,7 @@ function emitClass(nodes, ctx, em, ind, { name, top }) {
       throw new DraftError('statement outside a function');
     });
   }
+  flushPlainDoc();
   if (inject.length && !sawReady) {
     em.push(ind + 1, d === 'unity' ? `void ${readyName}()` : `public override void ${readyName}()`);
     em.push(ind + 1, '{');
