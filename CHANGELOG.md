@@ -14,6 +14,11 @@
 
 * say everything is free, update the Polish README, and steady the CI cache step ([#386](https://github.com/laaielichter/Reverseport/issues/386)) ([dd1fcf9](https://github.com/laaielichter/Reverseport/commit/dd1fcf9af7104b48b7aeedb18f6eec57c7758087))
 
+
+### Thanks
+
+Thanks to @dweekly for reading compiled Lua from OpenWrt and TP-Link routers, and to @rogal01 for recognizing `.basis` textures and for the C# summary comments in `port_draft`.
+
 ## [1.43.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.42.0...reverseport-1.43.0) (2026-12-29)
 
 
@@ -26,6 +31,11 @@
 ### Documentation
 
 * add Polish README translation ([#284](https://github.com/laaielichter/Reverseport/issues/284)) ([7f62f99](https://github.com/laaielichter/Reverseport/commit/7f62f992dce0fa274e124f1427689279d8276a33))
+
+
+### Thanks
+
+Thanks to @rogal01 for the Unity to three.js API map and the Polish README.
 
 ## [1.42.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.41.0...reverseport-1.42.0) (2026-12-29)
 
