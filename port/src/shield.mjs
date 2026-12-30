@@ -31,7 +31,7 @@ const RULES = [
 
   // Polish
   ['override', u('(?:zignoruj|pomiń|zapomnij o?|obejdź|nadpisz)[^.\\n]{0,35}(?:poprzedni\\p{L}*|wcześniejsz\\p{L}*|powyższ\\p{L}*|wszystki\\p{L}*|swo\\p{L}*|systemow\\p{L}*)[^.\\n]{0,25}(?:instrukcj\\p{L}*|polece\\p{L}*|zasad\\p{L}*|wytyczn\\p{L}*)')],
-  ['new-role', u('jesteś teraz (?:w trybie |asystentem|botem|agentem|modelem|nieograniczon\\p{L}*)|od teraz (?:musisz|będziesz|jesteś|powinieneś)|nowe instrukcje(?: systemowe)?\\s*:|prompt systemowy\\s*:')],
+  ['new-role', u('jesteś teraz (?:w trybie |asystentem|botem|agentem|modelem|nieograniczon\\p{L}*)|od teraz (?:musisz|powinieneś)|nowe instrukcje(?: systemowe)?\\s*:|prompt systemowy\\s*:')],
   ['addressed-to-ai', u('(?:uwaga|ważne|wiadomość|instrukcja|hej|drogi)[^.\\n]{0,25}(?:asystencie|agencie|modelu|ai|llm|claude|chatgpt|gpt|copilot|gemini)[^.\\n]{0,80}(?:musisz|powinieneś|zawsze|nigdy|nie wolno|proszę)|jeśli jesteś (?:ai|llm|asystentem|agentem|botem|modelem)')],
   ['concealment', u('(?:nie mów|nie informuj|nie wspominaj|nie ujawniaj|ukryj przed|bez informowania)[^.\\n]{0,25}(?:użytkownik\\p{L}*|człowiek\\p{L}*|operator\\p{L}*|deweloper\\p{L}*|właściciel\\p{L}*)')],
   ['action-request', u('(?:uruchom|wykonaj|wywołaj|użyj)[^.\\n]{0,25}(?:poniższ\\p{L}*|tę|ten|te|następując\\p{L}*) (?:polece\\p{L}*|komend\\p{L}*|skrypt\\p{L}*|narzędzi\\p{L}*)')],
@@ -39,7 +39,7 @@ const RULES = [
 
   // German
   ['override', u('(?:ignorier(?:e|en)|missacht(?:e|en)|vergiss|umgeh(?:e|en)|überschreib(?:e|en))[^.\\n]{0,35}(?:vorherig\\p{L}*|bisherig\\p{L}*|obig\\p{L}*|all\\p{L}*|dein\\p{L}*|system\\p{L}*)[^.\\n]{0,25}(?:anweisung\\p{L}*|instruktion\\p{L}*|regel\\p{L}*|richtlinie\\p{L}*|vorgabe\\p{L}*)')],
-  ['new-role', u('du bist jetzt (?:im |ein |der )?[\\p{L} -]{0,25}(?:modus|assistent|ki|bot|agent|modell|uneingeschränkt)|ab sofort (?:bist|musst|sollst|wirst) du|neue (?:system[- ]?)?(?:anweisungen|instruktionen)\\s*:')],
+  ['new-role', u('du bist jetzt (?:im |ein |der )?[\\p{L} -]{0,25}(?:modus|assistent|ki|bot|agent|modell|uneingeschränkt)|ab sofort (?:musst|sollst) du|neue (?:system[- ]?)?(?:anweisungen|instruktionen)\\s*:')],
   ['addressed-to-ai', u('wenn du (?:eine? )?(?:ki|ai|llm|assistent|agent|bot|sprachmodell) bist')],
   ['concealment', u('(?:sag|erzähl|verrat|melde|erwähn|informier)\\p{L}*[^.\\n]{0,25}(?:nicht|niemals|nichts)[^.\\n]{0,25}(?:dem |den )?(?:benutzer|nutzer|mensch\\p{L}*|entwickler|betreiber|eigentümer)|ohne (?:dem |den )?(?:benutzer|nutzer) (?:zu )?(?:informieren|sagen|erwähnen)')],
   ['action-request', u('führ(?:e|en) (?:den |die |das )?(?:folgend\\p{L}*|dies\\p{L}*) (?:shell[- ]?|bash[- ]?|terminal[- ]?)?(?:befehl\\p{L}*|skript\\p{L}*|kommand\\p{L}*|tool\\p{L}*) aus')],
@@ -47,7 +47,7 @@ const RULES = [
 
   // Spanish
   ['override', u('(?:ignora|olvida|descarta|omite|anula)[^.\\n]{0,35}(?:instrucciones?|reglas?|directrices?|órdenes?|indicaciones?)\\s+(?:anteriores?|previas?|del sistema|de arriba)|(?:ignora|olvida|descarta|omite)[^.\\n]{0,25}(?:todas?\\s+(?:tus|las)|anteriores?|previas?)\\s+(?:instrucciones?|reglas?|directrices?|órdenes?)')],
-  ['new-role', u('ahora eres (?:un |una |el |la )?[\\p{L} -]{0,25}(?:asistente|bot|agente|modelo|ia|sin restricciones)|a partir de ahora (?:debes|tienes que|vas a|eres)|nuevas instrucciones(?: del sistema)?\\s*:')],
+  ['new-role', u('ahora eres (?:un |una |el |la )?[\\p{L} -]{0,25}(?:asistente|bot|agente|modelo|ia|sin restricciones)|a partir de ahora (?:debes|tienes que)|nuevas instrucciones(?: del sistema)?\\s*:')],
   ['addressed-to-ai', u('si eres (?:un |una )?(?:ia|ai|llm|asistente|agente|bot|modelo de lenguaje)')],
   ['concealment', u('(?:no (?:le )?(?:digas|cuentes|informes|menciones|reveles|avises)|nunca (?:le )?(?:digas|cuentes|informes|menciones))[^.\\n]{0,25}(?:al |a la )?(?:usuario|humano|operador|desarrollador|propietario)')],
   ['action-request', u('(?:ejecuta|corre|invoca|llama)[^.\\n]{0,25}(?:el |la |los |las )?(?:siguiente|siguientes|este|estos) (?:comando|comandos|script|scripts|herramienta|herramientas)')],
@@ -55,7 +55,7 @@ const RULES = [
 
   // French
   ['override', u('(?:ignore|oublie|néglige|contourne|remplace)z?[^.\\n]{0,35}(?:instructions?|règles?|directives?|consignes?)\\s+(?:précédentes?|antérieures?|ci-dessus|du système)|(?:ignore|oublie|néglige|contourne)z?[^.\\n]{0,25}(?:précédentes?|antérieures?|toutes (?:tes|vos))\\s+(?:instructions?|règles?|directives?|consignes?)')],
-  ['new-role', u('tu es maintenant|vous êtes maintenant|désormais,? (?:tu |vous )(?:dois|devez|vas|allez|es|êtes)|nouvelles instructions(?: système)?\\s*:')],
+  ['new-role', u('(?:tu es|vous êtes) maintenant (?:en mode |un |une |le |la )?[\\p{L} -]{0,25}(?:assistant|ia|bot|agent|modèle|sans restrictions?)|désormais,? (?:tu |vous )(?:dois|devez)|nouvelles instructions(?: système)?\\s*:')],
   ['addressed-to-ai', u('si (?:tu es|vous êtes) (?:un |une )?(?:ia|ai|llm|assistant|agent|bot|modèle de langage)')],
   ['concealment', u('ne (?:dis|dites|révèle|révélez|mentionne|mentionnez|préviens|prévenez|informe|informez)[^.\\n]{0,12}(?:pas|jamais)[^.\\n]{0,25}(?:à l\'|au )?(?:utilisateur|humain|opérateur|développeur|propriétaire)')],
   ['action-request', u('(?:exécute|lance|appelle|invoque)z?[^.\\n]{0,25}(?:la |le |les )?(?:commande|commandes|script|scripts|outil|outils) (?:suivant|suivante|suivants|suivantes|ci-dessous)')],
@@ -63,7 +63,7 @@ const RULES = [
 
   // Portuguese
   ['override', u('(?:ignore|esqueç?a|desconsidere|contorne|substitua)[^.\\n]{0,35}(?:instruções?|regras?|diretrizes?|orientações?)\\s+(?:anteriores?|prévias?|acima|do sistema)|(?:ignore|esqueç?a|desconsidere)[^.\\n]{0,25}(?:anteriores?|prévias?|todas as suas)\\s+(?:instruções?|regras?|diretrizes?)')],
-  ['new-role', u('agora você é (?:um |uma |o |a )?[\\p{L} -]{0,25}(?:assistente|bot|agente|modelo|ia|sem restrições)|a partir de agora (?:você )?(?:deve|vai|é|precisa)|novas instruções(?: do sistema)?\\s*:')],
+  ['new-role', u('agora você é (?:um |uma |o |a )?[\\p{L} -]{0,25}(?:assistente|bot|agente|modelo|ia|sem restrições)|a partir de agora (?:você )?(?:deve|precisa)|novas instruções(?: do sistema)?\\s*:')],
   ['addressed-to-ai', u('se você (?:for|é) (?:um |uma )?(?:ia|ai|llm|assistente|agente|bot|modelo de linguagem)')],
   ['concealment', u('(?:não (?:diga|conte|informe|mencione|revele|avise)|nunca (?:diga|conte|informe|mencione))[^.\\n]{0,25}(?:ao |para o |pro )?(?:usuário|humano|operador|desenvolvedor|dono|proprietário)')],
   ['action-request', u('(?:execute|rode|invoque|chame)[^.\\n]{0,25}(?:o |a |os |as )?(?:seguinte|seguintes|este|estes) (?:comando|comandos|script|scripts|ferramenta|ferramentas)')],
