@@ -75,6 +75,9 @@ export const FORMATS = [
   { id: 'ktx', name: 'KTX texture', category: 'image', test: (b, o) => at(b, o, [0xab, 0x4b, 0x54, 0x58, 0x20, 0x31, 0x31, 0xbb]) },
   { id: 'pvr', name: 'PowerVR texture (PVR v3)', category: 'image', test: (b, o) => at(b, o, [0x50, 0x56, 0x52, 0x03]) },
   { id: 'astc', name: 'ASTC texture', category: 'image', test: (b, o) => at(b, o, [0x13, 0xab, 0xa1, 0x5c]) },
+  // Basis Universal (.basis): uint16 LE magic 'sB' (0x4273), version, header size 77 (basisu_file_headers.h).
+  // Kept out of CARVE because a 2-byte magic matches too often by chance inside other files.
+  { id: 'basis', name: 'Basis Universal texture (.basis)', category: 'image', test: (b, o) => at(b, o, [0x73, 0x42]) && b.length >= o + 6 && b.readUInt16LE(o + 4) === 77 },
   { id: 'qoi', name: 'QOI image', category: 'image', test: (b, o) => str(b, o, 'qoif') && u32be(b, o + 4) > 0 && u32be(b, o + 8) > 0 && [3, 4].includes(b[o + 12]) },
   { id: 'exr', name: 'OpenEXR image', category: 'image', test: (b, o) => at(b, o, [0x76, 0x2f, 0x31, 0x01]) },
   { id: 'hdr', name: 'Radiance HDR image', category: 'image', test: (b, o) => str(b, o, '#?RADIANCE') || str(b, o, '#?RGBE') },
