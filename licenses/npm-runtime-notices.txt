@@ -1,7 +1,7 @@
 REA third-party npm runtime copyright, license and NOTICE texts
 Collected from integrity-verified locked npm archives. Release-specific supplements and upstream notice gaps are identified in their entries.
 External engines are separately obtained; see THIRD_PARTY_NOTICES.md.
-Runtime dependency fingerprint (SHA-256): 829a684797b7423b640e330682d53844352b6a11a2ac568b89810dc633f15897
+Runtime dependency fingerprint (SHA-256): 2ce71e5dad6072d0e6f389fddb99dc4cc984d6554fc5d691cb4d5cbfff868702
 
 ===== @babel/helper-string-parser@8.0.6 =====
 Declared license: MIT
@@ -505,10 +505,10 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
-===== @isaacs/nonrecursive-glob-match@1.1.0 =====
+===== @isaacs/nonrecursive-glob-match@1.1.14 =====
 Declared license: BlueOak-1.0.0
-Archive: https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/-/nonrecursive-glob-match-1.1.0.tgz
-Integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==
+Archive: https://registry.npmjs.org/@isaacs/nonrecursive-glob-match/-/nonrecursive-glob-match-1.1.14.tgz
+Integrity: sha512-eqjzNmPw1AyLqUOgS+CPLPCYk05vmZ1yXZeUg+Mv0Fg2YTCtPWVT87/Mf9Ybmhdvp4MSpUQofsme45w6pj+p9Q==
 Scope: npm runtime dependency, including optional platform packages.
 
 --- package/LICENSE.md ---
@@ -2560,10 +2560,10 @@ IN THE SOFTWARE.
 
 
 
-===== brace-expansion@5.0.12 =====
+===== brace-expansion@5.1.6 =====
 Declared license: MIT
-Archive: https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.0.12.tgz
-Integrity: sha512-YovQ3rzhaLMIrDjNDMkNS01tea93qhEhG5xy8f6+R0l+dw3Ki+5sCoIoI942iuLZTHWogWktgwVDhU09iNEimQ==
+Archive: https://registry.npmjs.org/brace-expansion/-/brace-expansion-5.1.6.tgz
+Integrity: sha512-5lEFQ+l0ycwynRkc7f9Cny32Pe2tmBvE2G7qtlXR+bFo270j9N0v5pUDuJQDzbzFPwVjEEijs70FMeAnv4bsSw==
 Scope: npm runtime dependency, including optional platform packages.
 
 --- package/LICENSE ---
@@ -6430,10 +6430,10 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 
-===== minimatch@11.0.11 =====
+===== minimatch@11.0.31 =====
 Declared license: BlueOak-1.0.0
-Archive: https://registry.npmjs.org/minimatch/-/minimatch-11.0.11.tgz
-Integrity: sha512-GGZfWn3zoRfFgA8C/jQuw2NYC9NRF8T9NpQARab2t1QDZg5zTnfOMtq/1RzIVv0/L5AAdtEZOguGVfQYCws6bQ==
+Archive: https://registry.npmjs.org/minimatch/-/minimatch-11.0.31.tgz
+Integrity: sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA==
 Scope: npm runtime dependency, including optional platform packages.
 
 --- package/LICENSE.md ---
