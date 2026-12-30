@@ -248,3 +248,33 @@ test('bad input: errors with a code, broken manifests become warnings', async ()
   assert.match(r.warnings.join(' '), /package\.json: could not be parsed as a npm manifest/);
   assert.deepEqual(r.components.map(c => c.name.length), [161], 'only the over-long requirement survives, cut to 160 chars + ellipsis');
 });
+
+test('single-header libraries: miniaudio, stb_image and dr_libs are recognised from their own strings', async () => {
+  const root = await tree({
+    'audio.exe': binary([
+      [0x100, 'miniaudio:0'],                                   // PulseAudio stream name: "miniaudio:" plus a counter
+      [0x200, 'Invalid seek origin'],                           // assert message in dr_wav
+      [0x300, 'C:\\build\\third_party\\dr_libs\\dr_wav.h'], // __FILE__ of an enabled dr_wav assert
+    ]),
+    'image.exe': binary([
+      [0x100, 'first not IHDR'],                                // stbi__err texts: PNG, JPEG and GIF decoders
+      [0x200, 'bad SOS component count'],
+      [0x300, 'bad Image Descriptor'],
+    ]),
+    'symbols.bin': binary([[0x100, 'miniaudio'], [0x200, 'stbi__jpeg_load'], [0x300, 'drwav_init_file']]),
+    'lookalike.bin': binary([[0x100, 'miniaudiophile'], [0x200, 'dr_wave'], [0x300, 'stbi__']]),
+  });
+  const r = await sbomTool({ path: root });
+  assert.deepEqual(r.components.map(c => [c.name, c.version, c.kind, c.license]), [
+    ['dr_libs', null, 'library', 'MIT-0 OR Unlicense'],
+    ['miniaudio', null, 'library', 'MIT-0 OR Unlicense'],
+    ['stb_image', null, 'library', 'MIT OR Unlicense'],
+  ]);
+  assert.ok(r.components.every(c => c.confidence === 'high'));
+  assert.deepEqual(find(r, 'miniaudio').evidence.map(e => [e.file, e.offset, e.method]), [['audio.exe', 0x100, 'string'], ['symbols.bin', 0x100, 'string']]);
+  const stb = find(r, 'stb_image');
+  assert.deepEqual(stb.evidence.map(e => [e.file, e.offset, e.method]), [['image.exe', 0x100, 'string'], ['image.exe', 0x200, 'string'], ['image.exe', 0x300, 'string']]);
+  assert.equal(stb.evidenceTotal, 4, 'the stbi__ symbol name in symbols.bin is a fourth piece of evidence');
+  assert.deepEqual(find(r, 'dr_libs').evidence.map(e => [e.file, e.offset, e.method]).sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1]), [['audio.exe', 0x200, 'string'], ['audio.exe', 0x31d, 'string'], ['symbols.bin', 0x300, 'string']]);
+  assert.ok(r.components.every(c => c.evidence.every(e => e.file !== 'lookalike.bin')), 'words that only look like the names are not evidence');
+});
