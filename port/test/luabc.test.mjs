@@ -22,6 +22,12 @@ const REAL = {
   luajit20: '1b4c4a010013402f686f6d652f6465762f6d61696e2e6c75615f0001040103000c140203340100000e00010054020180270100001e0100012b0200001e010201350100003401010025020200340300004001030000c00768690a7072696e740a73636f72650101010101010101020202026e00627900000d0034030002000201050a000628000000310100003501010030000080470001000962756d700001808090800401050205056e0002040000',
   luajit21: '1b4c4a020813402f686f6d652f6465762f6d61696e2e6c75615f0001050103000c140203360100000e0001005802018029010000200100012d02000020010201370100003601010027030200360400004401030000c00768690a7072696e740a73636f72650101010101010101020202026e00627900000d0034030002000201050a00062a0000003301000037010100320000804b0001000962756d700001808090800401050205056e0002040000',
 };
+// The same script from the Lua 5.1 compilers of two router vendors: OpenWrt's (LNUM patch) and the one in TP-Link's GPL
+// source for the Archer AX55 V1 (LNUM patch plus renumbered opcodes).
+const ROUTER = {
+  openwrt: '1b4c7561510001040404080414000000402f686f6d652f6465762f6d61696e2e6c75610000000000000000000000020205000000010000006400000000000000474000001e00800002000000030000000000000440040500000062756d700001000000000000000200000005000000010100040e000000450000005a40000016000080414000004c008000840000004c808000470000004580000081c00000c50000005d0080015e0000001e00800004000000040600000073636f726500090000000004060000007072696e74000403000000686900000000000e00000003000000030000000300000003000000030000000300000003000000030000000400000004000000040000000400000004000000050000000100000003000000627900000000000d00000001000000020000006e0005000000010000000500000005000000020000000500000001000000020000006e00010000000400000000000000',
+  tplink: '1b4c7561510001040404080414000000402f686f6d652f6465762f6d61696e2e6c7561000000000000000000000002020500000008000000610000001b000000424000002300800002000000030000000000000440040500000062756d700001000000000000000200000005000000010100040e00000041000000594000001800008048400000510080008a00000051808000420000004180000088c00000c100000064008001630000002300800004000000040600000073636f726500090000000004060000007072696e74000403000000686900000000000e00000003000000030000000300000003000000030000000300000003000000030000000400000004000000040000000400000004000000050000000100000003000000627900000000000d00000001000000020000006e0005000000010000000500000005000000020000000500000001000000020000006e00010000000400000000000000',
+};
 const dir = await tempDir('rp-luabc-');
 const put = async (name, data) => { const p = path.join(dir, name); await fs.writeFile(p, data); return p; };
 const real = name => put(`${name}.luac`, Buffer.from(REAL[name], 'hex'));
@@ -165,6 +171,76 @@ test('big-endian, 32-bit size_t and integral-number chunks follow the header', a
   assert.equal(integral.constants.items[2].value, 7);
 });
 
+test('Lua 5.1 from OpenWrt and TP-Link Archer routers: integer constants and both opcode orders', async () => {
+  const routers = { openwrt: /^standard$/, tplink: /^TP-Link Archer \(inferred/ };
+  for (const [name, order] of Object.entries(routers)) {
+    const file = await put(`${name}.luac`, Buffer.from(ROUTER[name], 'hex'));
+    const r = await luaTool({ file });
+    assert.equal(r.version, 'Lua 5.1'); assert.match(r.opcodeOrder, order);
+    assert.equal(r.header.integerSize, 4); assert.equal(r.header.numberIsIntegral, false);
+    assert.deepEqual(r.globals.read.items, [{ name: 'score', uses: 2 }, { name: 'print', uses: 1 }]);
+    assert.deepEqual(r.globals.written.items, [{ name: 'bump', uses: 1 }, { name: 'score', uses: 1 }]);
+    // expected rows: luac -l -l of the compiler that wrote the chunk
+    const main = await luaTool({ file, action: 'disassemble' });
+    assert.deepEqual(main.instructions.items.map(i => `${i.op} ${i.args}`), ['LOADK 0 0', 'CLOSURE 1 0', 'MOVE 0 0', 'SETGLOBAL 1 1', 'RETURN 0 1']);
+    assert.deepEqual(main.constants.items, [{ index: 0, type: 'number', value: 2.5 }, { index: 1, type: 'string', value: 'bump' }]);
+    const bump = await luaTool({ file, action: 'disassemble', function: '0/0' });
+    assert.deepEqual(bump.instructions.items.map(i => `${i.op} ${i.args}`), ['GETGLOBAL 1 0', 'TEST 1 1', 'JMP 1', 'LOADK 1 1', 'ADD 1 1 0', 'GETUPVAL 2 0', 'ADD 1 1 2', 'SETGLOBAL 1 0', 'GETGLOBAL 1 2', 'LOADK 2 3', 'GETGLOBAL 3 0', 'TAILCALL 1 3 0', 'RETURN 1 0', 'RETURN 0 1']);
+    assert.deepEqual(bump.constants.items[1], { index: 1, type: 'integer', value: 0 });
+  }
+  assert.equal((await luaTool({ file: await real('lua51') })).opcodeOrder, undefined);
+});
+
+test('a first line starting with "#" before a PUC chunk is skipped, and offsets stay file offsets', async () => {
+  const line = Buffer.from('#!/usr/bin/lua\n');
+  for (const bytes of [Buffer.from(ROUTER.openwrt, 'hex'), Buffer.from(REAL.lua54, 'hex')]) {
+    const plain = await luaTool({ file: await put('plain.luac', bytes), action: 'disassemble' });
+    const script = await luaTool({ file: await put('script', Buffer.concat([line, bytes])), action: 'disassemble' });
+    assert.deepEqual(script.instructions.items, plain.instructions.items.map(i => ({ ...i, offset: i.offset + line.length })));
+    assert.equal(script.warnings, undefined);
+  }
+  assert.equal((await luaTool({ file: await put('script.lua', '#!/usr/bin/lua\nlocal x = 1 return x\n') })).kind, 'lua-source');
+});
+
+test('an unknown Lua 5.1 opcode order gives constants and names but no listing or globals', async () => {
+  const bytes = Buffer.from(ROUTER.openwrt, 'hex');
+  const at = bytes.lastIndexOf(Buffer.from('1e008000', 'hex'));
+  bytes[at] = 0x1f;                                                          // the last RETURN of bump becomes another opcode
+  const file = await put('unknown-order.luac', bytes), out = await tempDir('rp-luabc-unknown-');
+  const r = await luaTool({ file });
+  assert.equal(r.opcodeOrder, 'unknown'); assert.match(r.globals, /not derived/); assert.equal(r.counts.functions, 2);
+  const d = await luaTool({ file, action: 'disassemble', out });
+  assert.match(d.disassembly, /names would be guesses/); assert.equal(d.instructions, undefined); assert.deepEqual(await fs.readdir(out), []);
+  assert.deepEqual((await luaTool({ file, action: 'strings' })).strings.items.map(s => s.text), ['bump', 'score', 'print', 'hi']);
+});
+
+/** A stripped Lua 5.1 LNUM chunk with one function and the string constant "x". */
+const oneFunction = (code, { constants = 1 } = {}) => {
+  const words = Buffer.alloc(code.length * 4); code.forEach((w, i) => words.writeUInt32LE(w >>> 0, i * 4));
+  const int = v => { const b = Buffer.alloc(4); b.writeUInt32LE(v); return b; };
+  return Buffer.concat([Buffer.from('1b4c7561510001040404080400000000' + '0000000000000000' + '00000202', 'hex'), int(code.length), words, int(constants), ...Array(constants).fill(Buffer.from('04020000007800', 'hex')), Buffer.alloc(16)]);
+};
+
+test('Lua 5.1 SETLIST with C = 0: the next word is a batch number, not an instruction or a global', async () => {
+  for (const [setlist, batch, end] of [[34, 517, 0x0080001e], [31, 513, 0x00800023]]) { // these numbers would read as GETGLOBAL 8 0
+    const file = await put('setlist.luac', oneFunction([setlist, batch, end]));
+    assert.deepEqual((await luaTool({ file })).globals.read.items, []);
+    const rows = (await luaTool({ file, action: 'disassemble' })).instructions.items;
+    assert.deepEqual(rows.map(i => [i.pc, i.op, i.comment]), [[0, 'SETLIST', `batch ${batch}, from the next word`], [2, 'RETURN', undefined]]);
+  }
+});
+
+test('instructions Lua 5.1 would reject make the opcode order unknown', async () => {
+  const end = 0x0080001e, bad = {
+    'opcode outside the table': [63], 'missing constant': [1 | 1 << 14], 'missing upvalue': [4], 'register outside the stack': [2 << 23],
+    'comparison without a jump': [23], 'loop registers outside the stack': [32 | 131071 << 14], 'batch number in place of the final RETURN': [34],
+  };
+  assert.equal((await luaTool({ file: await put('ok.luac', oneFunction([1, 5, end])) })).opcodeOrder, 'standard');
+  for (const [what, code] of Object.entries(bad)) assert.equal((await luaTool({ file: await put('bad.luac', oneFunction([...code, end])) })).opcodeOrder, 'unknown', what);
+  const number = oneFunction([5, end]); number.set([9, 2, 0, 0, 0], number.indexOf(Buffer.from('0402000000', 'hex')));   // global named by an integer
+  assert.equal((await luaTool({ file: await put('number.luac', Buffer.concat([number.subarray(0, 49), number.subarray(51)])) })).opcodeOrder, 'unknown');
+});
+
 test('modified VMs are refused with the header values', async () => {
   const good = Buffer.from(REAL.lua53, 'hex');
   const num = Buffer.from(good); num.writeDoubleLE(123.25, 25);            // LUAC_NUM check value
@@ -177,6 +253,10 @@ test('modified VMs are refused with the header values', async () => {
   await rejectsWith(luaTool({ file: await put('data.luac', data) }), 'BAD_FORMAT', /LUAC_DATA/);
   const ins = Buffer.from(REAL.lua51, 'hex'); ins[9] = 8;                   // sizeof(Instruction)
   await rejectsWith(luaTool({ file: await put('ins.luac', ins) }), 'BAD_FORMAT', /Instruction size is 8.*"sizetSize":8/s);
+  for (const last of [2, 8, 0x84]) {                                        // other LNUM integer types, and LNUM_COMPLEX
+    const lnum = Buffer.from(ROUTER.openwrt, 'hex'); lnum[11] = last;
+    await rejectsWith(luaTool({ file: await put('lnum.luac', lnum) }), 'BAD_FORMAT', new RegExp(`last header byte is ${last};`));
+  }
   const v = Buffer.from(good); v[4] = 0x55;
   await rejectsWith(luaTool({ file: await put('v55.luac', v) }), 'BAD_FORMAT', /0x55 is not supported/);
   const jit = Buffer.from(REAL.luajit21, 'hex'); jit[3] = 9;
