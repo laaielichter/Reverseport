@@ -1,13 +1,16 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { copyFile, lstat, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { buffer } from "node:stream/consumers";
 import { z } from "zod";
 
 const output = ".cache/ci-build-cache";
 const plan = ".cache/ci-build-plan.json";
 
-function readTasks() {
+async function readTasks() {
+  // Read the pipe as bytes. With readFileSync(0, "utf8") here, Node 24.22.1
+  // aborted now and then in CI with a corrupted heap.
+  const input = (await buffer(process.stdin)).toString("utf8");
   const { tasks } = z
     .object({
       tasks: z
@@ -20,7 +23,7 @@ function readTasks() {
         )
         .min(1),
     })
-    .parse(JSON.parse(readFileSync(0, "utf8")));
+    .parse(JSON.parse(input));
   const identities = new Set();
   for (const { taskId } of tasks) {
     if (identities.has(taskId))
@@ -129,7 +132,7 @@ if (extra.length || !["key", "snapshot"].includes(mode))
 // validation must not leave stale plans or snapshots for downstream reuse.
 if (mode === "snapshot") await rm(output, { recursive: true, force: true });
 else await rm(plan, { force: true });
-const tasks = readTasks();
+const tasks = await readTasks();
 if (mode === "key") {
   const prefix = z
     .string()

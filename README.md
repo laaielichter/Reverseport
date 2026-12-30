@@ -200,6 +200,9 @@ If you work in IDA or Ghidra all day, a server for that tool goes deeper. The de
 
 ## FAQ
 
+**Is anything paid?** No. Everything in ReversePort is free and MIT licensed, with no account and no API key. For
+pseudocode the free Ghidra is enough; IDA and Hopper are optional.
+
 **Is this legal?** Use it on software you own or are allowed to analyse. ReversePort does not decrypt, crack or bypass
 DRM, anti-cheat or licensing. See [RESPONSIBLE-USE.md](RESPONSIBLE-USE.md).
 
@@ -305,7 +308,8 @@ Proof cases are ported from [Digfox](https://github.com/Devaretanmay/digfox) (MI
 [rea-lab](https://github.com/pablodiazjorge/rea-lab)'s generator and oracle (MIT). Third-party components are listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Thanks to everyone who has contributed:
 [@chinmayee5599](https://github.com/chinmayee5599) (Quake PAK support), [@jay23606](https://github.com/jay23606) and
-[@rogal01](https://github.com/rogal01) (GDScript properties in the C# drafts, focus and depth in `re_graph`).
+[@rogal01](https://github.com/rogal01) (GDScript properties in the C# drafts, focus and depth in `re_graph`, the Unity to
+three.js map and the Polish README).
 Thanks also to the automated contributions from [@nickstrooo-bot](https://github.com/nickstrooo-bot) (listing and extracting Quake
 .pak and Doom .wad archives, and the `rea` → `reverseport` rename in the docs).
 
