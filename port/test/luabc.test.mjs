@@ -28,6 +28,23 @@ const ROUTER = {
   openwrt: '1b4c7561510001040404080414000000402f686f6d652f6465762f6d61696e2e6c75610000000000000000000000020205000000010000006400000000000000474000001e00800002000000030000000000000440040500000062756d700001000000000000000200000005000000010100040e000000450000005a40000016000080414000004c008000840000004c808000470000004580000081c00000c50000005d0080015e0000001e00800004000000040600000073636f726500090000000004060000007072696e74000403000000686900000000000e00000003000000030000000300000003000000030000000300000003000000030000000400000004000000040000000400000004000000050000000100000003000000627900000000000d00000001000000020000006e0005000000010000000500000005000000020000000500000001000000020000006e00010000000400000000000000',
   tplink: '1b4c7561510001040404080414000000402f686f6d652f6465762f6d61696e2e6c7561000000000000000000000002020500000008000000610000001b000000424000002300800002000000030000000000000440040500000062756d700001000000000000000200000005000000010100040e00000041000000594000001800008048400000510080008a00000051808000420000004180000088c00000c100000064008001630000002300800004000000040600000073636f726500090000000004060000007072696e74000403000000686900000000000e00000003000000030000000300000003000000030000000300000003000000030000000400000004000000040000000400000004000000050000000100000003000000627900000000000d00000001000000020000006e0005000000010000000500000005000000020000000500000001000000020000006e00010000000400000000000000',
 };
+// Output of `luajit -b -g` from LuaJIT 2.1 (v2.1 branch, July 2026 or later for the second). The scripts were:
+//   local t = {1, 2, x = "y", f()}
+//   local function add(a, ...)
+//     local s = -0.5
+//     for i = 1, a do s = s + i * 3 end
+//     for k, v in pairs(t) do if k == "x" then t[1] = v end end
+//     total = s
+//     while a ~= nil and a < 10 do a = a + 1 end
+//     return g(s, ...)
+//   end
+//   return add, 7LL, t
+// and
+//   return function(a, b) return ~a & b | 3 ~ (a << 2) end
+const LUAJIT = {
+  operands: '1b4c4a020c0d402e2e2f2e2e2f74312e6c7561e8010201090104031f4802072a0100002902010012030000290401004d02038018060105200106014f02fd7f360200002d040000420202044805048007050100580702802d0700003e060107460503035205fa7f370102000a0000005802068029020a00010002005802038055020280160002005802f87f3602030012040100470501004302010000c006670a746f74616c06780a706169727301808080ff0b0602010202020202020203030303030303030303040505050505050505060606067400610000207300021e010304020004030004690001020406070500070600076b00010476000004005f0700050004010a15000b3500000036010100420101003f01000033010200120201002803030012040000320000804a020400020700000666010301000301030206780679078080c0990401010101090a0a0a0a0a740005066164640001050000',
+  bitOperators: '1b4c4a02180d402e2e2f2e2e2f74322e6c75613b80020500000008110100590200005a020102290302005d030300290403005c0303045b0203024c02020000000000000000006100000962000009001b8300010001000304000233000000320000804c000200000101010000',
+};
 const dir = await tempDir('rp-luabc-');
 const put = async (name, data) => { const p = path.join(dir, name); await fs.writeFile(p, data); return p; };
 const real = name => put(`${name}.luac`, Buffer.from(REAL[name], 'hex'));
@@ -134,26 +151,111 @@ test('strings: constants with their function and index, match and paging', async
   assert.deepEqual(p.strings.items.map(s => s.text), ['score', 'print']); assert.equal(p.strings.truncated, true); assert.equal(p.strings.total, 4);
 });
 
-test('LuaJIT 2.0 and 2.1: header flags, prototypes and constants, no opcode guessing', async () => {
+const rowsOf = d => d.instructions.items.map(i => `${i.pc} [${i.line}] ${i.op} ${i.args}${i.comment ? ` ; ${i.comment}` : ''}`);
+
+test('LuaJIT 2.0 and 2.1: header flags, prototypes, constants, globals and instructions', async () => {
   for (const [name, version, fr2] of [['luajit20', 'LuaJIT 2.0', false], ['luajit21', 'LuaJIT 2.1', true]]) {
     const r = await luaTool({ file: await real(name) });
     assert.equal(r.kind, 'luajit-bytecode'); assert.equal(r.version, version);
     assert.deepEqual(r.header, { bytecodeVersion: fr2 ? 2 : 1, flags: fr2 ? 8 : 0, endianness: 'little', stripped: false, ffi: false, fr2 });
     assert.deepEqual(r.sources, ['@/home/dev/main.lua']);
     assert.deepEqual(r.counts, { functions: 2, instructions: 17, constants: 6, strings: 4 });
-    assert.equal(typeof r.globals, 'string');
+    assert.deepEqual(r.globals.read.items, [{ name: 'score', uses: 2 }, { name: 'print', uses: 1 }]); assert.deepEqual(r.globals.written.items, [{ name: 'bump', uses: 1 }, { name: 'score', uses: 1 }]);
     const f = await luaTool({ file: await real(name), action: 'functions' });
     assert.deepEqual(f.functions.items.map(x => [x.path, x.params, x.instructions, x.lines]), [['0', 0, 5, [0, 6]], ['0/0', 1, 12, [2, 5]]]);
     assert.deepEqual(f.functions.items[1].upvalues, ['n']); assert.deepEqual(f.functions.items[1].locals, ['by']); assert.deepEqual(f.functions.items[0].locals, ['n']);
     const d = await luaTool({ file: await real(name), action: 'disassemble' });
-    assert.match(d.disassembly, /not available for LuaJIT/);
-    assert.equal(d.instructions, undefined);
-    assert.deepEqual(d.constants.items, [{ index: 0, type: 'string', value: 'bump' }, { index: 1, type: 'function', value: null }, { index: 2, type: 'number', value: 2.5 }]);
+    assert.match(d.opcodeTable, new RegExp(`^${version} `));
+    assert.deepEqual(rowsOf(d), ['0 [1] KNUM 0 0 ; 2.5', '1 [5] FNEW 1 0 ; function 0/0', '2 [2] GSET 1 1 ; "bump"', '3 [5] UCLO 0 0 ; to 4', '4 [5] RET0 0 1']);
+    assert.deepEqual(d.constants.items, [{ index: 0, operand: 'KGC1', type: 'string', value: 'bump' }, { index: 1, operand: 'KGC0', type: 'function', value: 'function 0/0' }, { index: 2, operand: 'KN0', type: 'number', value: 2.5 }]);
   }
-  // a stripped dump (flag 2) has no chunk name and no debug sizes: header, one 10-byte prototype, terminator
-  const stripped = Buffer.from('1b4c4a0202' + '0a' + '0200010000' + '0001' + '4b000100' + '00', 'hex');
+  // a stripped dump (flag 2) has no chunk name and no debug sizes: header, one 11-byte prototype, terminator
+  const stripped = Buffer.from('1b4c4a0202' + '0b' + '0200010000' + '0001' + '4b000100' + '00', 'hex');
   const s = await luaTool({ file: await put('stripped.ljbc', stripped) });
   assert.equal(s.stripped, true); assert.deepEqual(s.counts, { functions: 1, instructions: 1, constants: 0, strings: 0 });
+});
+
+test('LuaJIT listing: the operands, constants and jump targets that `luajit -bl` shows', async () => {
+  const file = await put('operands.ljbc', Buffer.from(LUAJIT.operands, 'hex'));
+  const main = await luaTool({ file, action: 'disassemble' });
+  assert.deepEqual(rowsOf(main), [
+    '0 [1] TDUP 0 0 ; table (3 array slots, 1 keys)', '1 [1] GGET 1 1 ; "f"', '2 [1] CALL 1 0 1', '3 [1] TSETM 1 0 ; from index 3', '4 [9] FNEW 1 2 ; function 0/0',
+    '5 [10] MOV 2 1', '6 [10] KCDATA 3 3 ; 7LL', '7 [10] MOV 4 0', '8 [10] UCLO 0 0 ; to 9', '9 [10] RET 2 4',
+  ]);
+  const add = await luaTool({ file, action: 'disassemble', function: '0/0' });
+  assert.deepEqual(rowsOf(add), [
+    '0 [3] KNUM 1 0 ; -0.5', '1 [4] KSHORT 2 1', '2 [4] MOV 3 0', '3 [4] KSHORT 4 1', '4 [4] FORI 2 3 ; to 8', '5 [4] MULVN 6 5 1 ; 3', '6 [4] ADDVV 1 1 6', '7 [4] FORL 2 -3 ; to 5',
+    '8 [5] GGET 2 0 ; "pairs"', '9 [5] UGET 4 0 ; t', '10 [5] CALL 2 4 2', '11 [5] ISNEXT 5 4 ; to 16', '12 [5] ISNES 5 1 ; "x"', '13 [5] JMP 7 2 ; to 16', '14 [5] UGET 7 0 ; t', '15 [5] TSETB 6 7 1',
+    '16 [5] ITERN 5 3 3', '17 [5] ITERL 5 -6 ; to 12', '18 [6] GSET 1 2 ; "total"', '19 [7] ISEQP 0 0 ; nil', '20 [7] JMP 2 6 ; to 27', '21 [7] KSHORT 2 10', '22 [7] ISGE 0 2', '23 [7] JMP 2 3 ; to 27',
+    '24 [7] LOOP 2 2 ; to 27', '25 [7] ADDVN 0 0 2 ; 1', '26 [7] JMP 2 -8 ; to 19', '27 [8] GGET 2 3 ; "g"', '28 [8] MOV 4 1', '29 [8] VARG 5 0 1', '30 [8] CALLMT 2 1',
+  ]);
+  assert.deepEqual(main.constants.items.find(c => c.type === 'function'), { index: main.constants.items.findIndex(c => c.type === 'function'), operand: 'KGC2', type: 'function', value: 'function 0/0' });
+  const out = path.join(dir, 'jit-listing');
+  const text = await fs.readFile((await luaTool({ file, action: 'disassemble', out })).written.path, 'utf8');
+  assert.match(text, /KCDATA +3 3 {2}; 7LL/); assert.match(text, /^ {2}KGC3 = 7LL$/m); assert.match(text, /^ {2}KGC2 = function 0\/0$/m); assert.match(text, /^ {2}KN0 = /m); assert.doesNotMatch(text, /\[object Object\]/);
+});
+
+test('LuaJIT bit operators (header flag 16)', async () => {
+  const file = await put('bits.ljbc', Buffer.from(LUAJIT.bitOperators, 'hex'));
+  assert.equal((await luaTool({ file })).header.bitOperators, true);
+  const d = await luaTool({ file, action: 'disassemble', function: '0/0' });
+  assert.deepEqual(d.instructions.items.map(i => `${i.op} ${i.args}`), ['BNOT 2 0', 'BAND 2 2 1', 'KSHORT 3 2', 'BSHL 3 0 3', 'KSHORT 4 3', 'BXOR 3 4 3', 'BOR 2 2 3', 'RET1 2 2']);
+});
+
+test('LuaJIT with renumbered opcodes: constants and names, but no listing and no globals', async () => {
+  const good = Buffer.from(LUAJIT.operands, 'hex'), at = pc => add.instructions.items[pc].offset;
+  const add = await luaTool({ file: await put('operands.ljbc', good), action: 'disassemble', function: '0/0' });
+  const main = await luaTool({ file: await put('operands.ljbc', good), action: 'disassemble' });
+  const breaks = {
+    'an opcode outside the table': b => { b[at(0)] = 0xf0; },
+    'no return at the end': b => { b[at(30)] = b[at(28)]; },
+    'a number where a string belongs': b => { b[at(8) + 2] = 200; },
+    'a write to an upvalue that is never assigned': b => { b[at(9)] = b[at(9)] + 1; b[at(9) + 1] = 0; b[at(9) + 2] = 4; },
+    'a register outside the frame': b => { b[at(1) + 1] = 200; },
+    'a loop end that jumps forward': b => { b.writeUInt16LE(0x8001, at(17) + 2); },
+    'RET0 with a value': b => { const m = main.instructions.items[9].offset; b[m] += 1; },
+    'an instruction only the JIT compiler writes': b => { b[at(24)] += 1; },
+    'a missing upvalue': b => { b[at(9) + 2] = 9; },
+    'a jump out of the function': b => { b[at(26) + 3] = 0xff; },
+    'a test without its jump': b => { b[at(20)] = b[at(28)]; },
+    'a for loop without its end': b => { b[at(7)] = b[at(26)]; },
+  };
+  for (const [reason, change] of Object.entries(breaks)) {
+    const b = Buffer.from(good); change(b);
+    const file = await put('renumbered.ljbc', b), d = await luaTool({ file, action: 'disassemble', function: '0/0' });
+    assert.match(d.disassembly, /do not make sense with the standard LuaJIT opcode numbers/, reason);
+    assert.equal(d.opcodeOrder, 'unknown'); assert.equal(d.instructions, undefined); assert.equal(d.constants.total, 7);
+    assert.match((await luaTool({ file })).globals, /not derived/);
+  }
+});
+
+test('LuaJIT files that claim more than they hold are refused', async () => {
+  const head = '1b4c4a0202', ret0 = '4b000100';
+  const proto = (kgc, body) => { const b = Buffer.concat([Buffer.from([0, 0, 1, 0, kgc.length, 0, 1]), Buffer.from(ret0, 'hex'), Buffer.from(kgc), body ?? Buffer.alloc(0)]); return Buffer.concat([Buffer.from([b.length]), b]); };
+  const file = (...protos) => Buffer.concat([Buffer.from(head, 'hex'), ...protos, Buffer.from([0])]);
+  assert.equal((await luaTool({ file: await put('ok.ljbc', file(proto([]), proto([0]))) })).counts.functions, 2);
+  // the first function counts the instructions of the ones after it as its own
+  const greedy = proto([]); greedy[7] = 5;
+  await rejectsWith(luaTool({ file: await put('greedy.ljbc', file(greedy, proto([]), proto([]), proto([]))) }), 'BAD_FORMAT', /implausible count 5/);
+  await rejectsWith(luaTool({ file: await put('deep.ljbc', file(proto([]), ...Array.from({ length: 201 }, () => proto([0])))) }), 'BAD_FORMAT', /nested deeper/);
+  const tail = await luaTool({ file: await put('tail.ljbc', Buffer.concat([file(proto([])), Buffer.from('more')])) });
+  assert.match(tail.warnings[0], /4 bytes follow the end/);
+  // debug info that is shorter than its line numbers: a warning, no invented lines
+  const short = Buffer.from(REAL.luajit21, 'hex');
+  assert.equal(short[33], 20); short[33] = 3;                                // debug size of the first function, 0/0
+  const cut = await luaTool({ file: await put('debug.ljbc', short), action: 'disassemble', function: '0/0' });
+  assert.match(cut.warnings[0], /debug info .* not readable/); assert.equal(cut.instructions.items[0].line, undefined);
+  const old = Buffer.from(REAL.luajit20, 'hex'); old[4] = 8;
+  await rejectsWith(luaTool({ file: await put('old.ljbc', old) }), 'BAD_FORMAT', /unknown flag bits \(8\)/);
+});
+
+test('LuaJIT big-endian dump: same listing as the little-endian one', async () => {
+  const little = Buffer.from(REAL.luajit21, 'hex'), big = Buffer.from(little); big[4] |= 1;
+  const list = async (name, data) => { const file = await put(name, data); return Promise.all(['0', '0/0'].map(where => luaTool({ file, action: 'disassemble', function: where }))); };
+  const want = await list('le.ljbc', little);
+  for (const d of want) for (const { offset } of d.instructions.items) big.subarray(offset, offset + 4).reverse();
+  const last = want[1].instructions.items.at(-1).offset + 4; big.subarray(last, last + 2).reverse();   // the one upvalue reference
+  assert.deepEqual((await list('be.ljbc', big)).map(rowsOf), want.map(rowsOf));
 });
 
 test('big-endian, 32-bit size_t and integral-number chunks follow the header', async () => {
