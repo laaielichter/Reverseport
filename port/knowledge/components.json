@@ -591,6 +591,35 @@
       ]
     },
     {
+      "id": "stb-image",
+      "name": "stb_image",
+      "kind": "library",
+      "license": "MIT OR Unlicense",
+      "note": "stb_image (PNG, JPEG, GIF, BMP, TGA, PSD, HDR, PNM image loader): a single-header library compiled into the binary; target engines import these formats natively.",
+      "strings": [
+        {
+          "literal": "stbi__",
+          "regex": "stbi__[A-Za-z0-9_]+",
+          "version": null
+        },
+        {
+          "literal": "first not IHDR",
+          "regex": "first not IHDR",
+          "version": null
+        },
+        {
+          "literal": "bad SOS component count",
+          "regex": "bad SOS component count",
+          "version": null
+        },
+        {
+          "literal": "bad Image Descriptor",
+          "regex": "bad Image Descriptor",
+          "version": null
+        }
+      ]
+    },
+    {
       "id": "sdl2",
       "name": "SDL",
       "kind": "library",
@@ -654,6 +683,20 @@
       "files": [
         {
           "regex": "^(?:soft_oal\\.dll|OpenAL32\\.dll|libopenal\\.so(?:\\.[\\d.]+)?|libopenal(?:\\.[\\d.]+)?\\.dylib)$"
+        }
+      ]
+    },
+    {
+      "id": "miniaudio",
+      "name": "miniaudio",
+      "kind": "library",
+      "license": "MIT-0 OR Unlicense",
+      "note": "miniaudio (audio playback and capture: WASAPI, CoreAudio, ALSA, PulseAudio, JACK, WebAudio): a single-header library compiled into the binary; a port routes audio through the target engine's audio buses or keeps it as the audio backend.",
+      "strings": [
+        {
+          "literal": "miniaudio",
+          "regex": "miniaudio(?![A-Za-z0-9_])",
+          "version": null
         }
       ]
     },
@@ -723,6 +766,30 @@
       "files": [
         {
           "regex": "^(?:(?:lib)?FLAC(?:-\\d+)?\\.dll|libFLAC\\.so(?:\\.[\\d.]+)?)$"
+        }
+      ]
+    },
+    {
+      "id": "dr-libs",
+      "name": "dr_libs",
+      "kind": "library",
+      "license": "MIT-0 OR Unlicense",
+      "note": "dr_libs (dr_wav: WAV decoder and writer): a single-header library compiled into the binary; target engines play .wav natively.",
+      "strings": [
+        {
+          "literal": "drwav_",
+          "regex": "drwav_[a-z0-9_]+",
+          "version": null
+        },
+        {
+          "literal": "dr_wav",
+          "regex": "dr_wav(?![A-Za-z0-9_])",
+          "version": null
+        },
+        {
+          "literal": "Invalid seek origin",
+          "regex": "Invalid seek origin",
+          "version": null
         }
       ]
     },
