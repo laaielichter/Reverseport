@@ -669,3 +669,39 @@ test('Godot C#: a setter that declares its own "value" stays marked, and lambda 
   assert.match(process, /var f = \(delta\) => delta \+ 1;/);
   assert.match(process, /\(float\)delta/, 'outside the lambda it is the frame time');
 });
+
+test('C#: GDScript doc comments (##) become XML summary comments with escaped special characters (#345)', () => {
+  const { content: c, markers } = gd(`
+## Player controller for a <hero> & allies.
+class_name Hero
+extends Node
+
+## Current speed in units/sec.
+## Clamped to 0 < speed < 10 & non-negative.
+@export var speed: float = 5.0
+
+## Applies damage & checks < 0.
+func hit(amount: int) -> void:
+	# regular comment inside method stays //
+	pass
+
+## Helper data container.
+class Stats:
+	## Tick count.
+	var ticks: int = 0
+
+## Detached doc note.
+
+# plain comment
+var plain: int = 1
+`, { className: 'Hero' });
+  assert.match(c, /\/\/\/ <summary>Player controller for a &lt;hero&gt; &amp; allies\.<\/summary>\n\[GlobalClass\]\npublic partial class Hero : Node/);
+  assert.match(c, /\/\/\/ <summary>\n    \/\/\/ Current speed in units\/sec\.\n    \/\/\/ Clamped to 0 &lt; speed &lt; 10 &amp; non-negative\.\n    \/\/\/ <\/summary>\n    \[Export\]\n    public float Speed \{ get; set; \} = 5\.0f;/);
+  assert.match(c, /\/\/\/ <summary>Applies damage &amp; checks &lt; 0\.<\/summary>\n    public void Hit\(int amount\)/);
+  assert.match(c, /\/\/ regular comment inside method stays \/\//);
+  assert.match(c, /\/\/\/ <summary>Helper data container\.<\/summary>\n    public partial class Stats : RefCounted\n    \{\n        \/\/\/ <summary>Tick count\.<\/summary>\n        public int Ticks = 0;/);
+  assert.match(c, /\/\/\/ Detached doc note\./, 'doc comment separated by a blank line stays a plain /// comment');
+  assert.match(c, /\/\/ plain comment\n    public int Plain = 1;/);
+  assert.equal(markers.length, 0, JSON.stringify(markers));
+  assert.ok(balanced(c));
+});
