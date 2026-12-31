@@ -30,7 +30,7 @@ npx reverseport setup
 
 [Website](https://laaielichter.github.io/Reverseport/) · [Quick start](#quick-start) · [What it reads](#what-it-reads) · [Porting](#porting) · [How it compares](#how-it-compares) · [FAQ](#faq) · [Docs](#documentation)
 
-**English** · [Nederlands](docs/README.nl.md) · [Polski](docs/README.pl.md)
+**English** · [日本語](docs/README.ja.md) · [Nederlands](docs/README.nl.md) · [Polski](docs/README.pl.md)
 
 </div>
 
