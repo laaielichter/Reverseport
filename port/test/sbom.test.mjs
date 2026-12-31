@@ -278,3 +278,28 @@ test('single-header libraries: miniaudio, stb_image and dr_libs are recognised f
   assert.deepEqual(find(r, 'dr_libs').evidence.map(e => [e.file, e.offset, e.method]).sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1]), [['audio.exe', 0x200, 'string'], ['audio.exe', 0x31d, 'string'], ['symbols.bin', 0x300, 'string']]);
   assert.ok(r.components.every(c => c.evidence.every(e => e.file !== 'lookalike.bin')), 'words that only look like the names are not evidence');
 });
+
+test('Dear ImGui is recognised from its own strings, with a version when present', async () => {
+  const root = await tree({
+    'ui.exe': binary([
+      [0x100, 'Dear ImGui 1.91.8'],                  // runtime GetVersion() text
+      [0x200, 'Dear ImGui %s'],                      // format string in the About demo
+      [0x300, 'imgui.ini'],                          // default config file name
+    ]),
+    'demo.exe': binary([[0x100, 'Dear ImGui %s']]),
+    'lookalike.bin': binary([[0x100, 'Dear ImGuiX'], [0x200, 'myimgui.ini'], [0x300, 'imgui.ini.bak']]),
+  });
+  const r = await sbomTool({ path: root });
+  assert.deepEqual(r.components.map(c => [c.name, c.version, c.kind, c.license]), [
+    ['Dear ImGui', '1.91.8', 'library', 'MIT'],
+    ['Dear ImGui', null, 'library', 'MIT'],
+  ]);
+  assert.ok(r.components.every(c => c.confidence === 'high'));
+  const withVersion = r.components.find(c => c.version === '1.91.8');
+  assert.deepEqual(withVersion.evidence.map(e => [e.file, e.offset, e.method]), [['ui.exe', 0x100, 'version-string']]);
+  const noVersion = r.components.find(c => c.version === null);
+  assert.deepEqual(noVersion.evidence.map(e => [e.file, e.offset, e.method]), [
+    ['demo.exe', 0x100, 'string'], ['ui.exe', 0x200, 'string'], ['ui.exe', 0x300, 'string'],
+  ]);
+  assert.ok(r.components.every(c => c.evidence.every(e => e.file !== 'lookalike.bin')), 'look-alike words are not evidence');
+});
