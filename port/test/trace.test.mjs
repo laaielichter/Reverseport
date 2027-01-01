@@ -41,3 +41,22 @@ test('harnesses exist for every engine and compare finds the divergence', async 
   assert.ok((await fs.readFile(t.file, 'utf8')).includes('class ReversePortTrace'));
   await fs.rm(dir, { recursive: true, force: true });
 });
+
+test('CLI strict gate prints diagnostics on failure, and default exit semantics are unchanged', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const root = new URL('../../', import.meta.url);
+  const run = (...args) => {
+    const child = spawnSync(process.execPath, ['bin/reverseport.mjs', ...args], { cwd: root, encoding: 'utf8' });
+    assert.ok(child.stdout, child.stderr);
+    return { status: child.status, report: JSON.parse(child.stdout) };
+  };
+  const a = 'examples/trace/original.json', b = 'examples/trace/regression.json';
+  const base = ['trace', 'compare', '--a', a, '--b'];
+  const fail = run(...base, b, '--strict');
+  assert.equal(fail.status, 1);
+  assert.equal(fail.report.firstFailure.property, 'hp');
+  assert.equal(fail.report.firstFailure.tick, 1);
+  assert.equal(run(...base, b).status, 0);
+  assert.equal(run(...base, 'examples/trace/corrected.json', '--strict').status, 0);
+  assert.equal(run('port_testgen', '--baseline', a, '--candidate', b, '--strict').status, 1);
+});

@@ -179,7 +179,7 @@ Porting
   upgrade <path>             Godot 3 → Godot 4: converted copy of a whole project
   shader <file> <to>         port a shader to another engine (first draft, PORT: markers)
   equiv <path> --to <target> code that behaves differently in the target; --action inputs|compare tests one function
-  trace <action> <engine>    per-tick trace logger + comparer to prove behaviour parity
+  trace <action> <engine>    log or compare ticks. Use compare --strict for CI
   rpgmaker <path> [out]      RPG Maker MV/MZ project → runnable Godot 4 project
   material <path> [out]      Unity .mat materials → Godot StandardMaterial3D .tres (--write false: report only)
 
@@ -333,7 +333,9 @@ export async function main(argv = process.argv.slice(2)) {
   try {
     const args = await readRequest(rest);
     Object.assign(args, parseArgs(name, rest));
-    print(await callTool(name, args));
+    const result = await callTool(name, args);
+    print(result);
+    if ((name === 'port_trace' || name === 'port_testgen') && args.strict && result.passed === false) return 1;
     return 0;
   } catch (e) { return printError(e); }
 }

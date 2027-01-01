@@ -89,7 +89,7 @@ Understand anything (no build needed)
   reverseport save <file> [other]    save file: layers, fields with roles, checksums, diff against another save; --action schema
   reverseport shader <file> <godot|threejs|unity>  first draft of a shader in another engine, leftovers listed
   reverseport rpgmaker <project> [out]  RPG Maker MV/MZ → runnable Godot 4 project + list of what is left
-  reverseport trace harness <engine> | trace compare --a <json> --b <json>  prove behaviour parity per tick
+  reverseport trace harness <engine> | trace compare --a <json> --b <json> [--strict]  check recorded behaviour
   reverseport report <folder>        ARCHITECTURE.md
   reverseport port help              every ReversePort command and option
 

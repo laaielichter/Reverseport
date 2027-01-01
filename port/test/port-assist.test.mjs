@@ -99,3 +99,43 @@ test('agent views follow the plan graph, page and leave existing work untouched'
   assert.equal(await fs.readFile(file, 'utf8'), data);
   assert.deepEqual(await fs.readdir(folder), ['plan.json']);
 });
+
+test('strict coverage cannot pass a missed transient, an unmatched tail or a snapshot', async t => {
+  const pulse = [{ x: 0 }, { x: 8 }, { x: 0 }], flat = [{ x: 0 }, { x: 0 }];
+  const rates = [60, 30];
+  assert.equal((await pair(t, pulse, flat, {}, rates)).passed, true);
+  const strict = { strict: true };
+  const skipped = await pair(t, pulse, flat, strict, rates);
+  assert.equal(skipped.coverage.fullDuration, true);
+  assert.deepEqual(skipped.coverage.blockers, ['RATE_MISMATCH', 'LENGTH_MISMATCH']);
+  assert.equal(skipped.passed, false);
+  assert.equal(skipped.firstFailure, null);
+  const short = await pair(t, pulse, pulse.slice(0, 2), strict);
+  assert.equal(short.passed, false);
+  assert.deepEqual(short.coverage.blockers, ['LENGTH_MISMATCH']);
+  assert.equal((await pair(t, flat, flat, strict, rates)).passed, false);
+  assert.equal((await pair(t, [pulse[0]], [pulse[0]], strict)).passed, false);
+  assert.equal((await pair(t, pulse, pulse, strict)).passed, true);
+  await assert.rejects(pair(t, flat, flat, { strict: 'maybe' }), /true or false/);
+});
+
+test('first failure includes earlier gaps across properties and never passes missing data', async t => {
+  const a = [{ x: 0, hp: 2 }, { x: 1, hp: 1 }];
+  const r = await pair(t, a, [{ x: 0 }, { x: 2, hp: 1 }], { strict: true });
+  assert.equal(r.passed, false);
+  assert.deepEqual(r.firstFailure, { property: 'hp', tick: 0, seconds: 0, reason: 'MISSING_OR_INCOMPATIBLE' });
+});
+
+test('strict replay requires declared rates and preserves the gate in the pinned request', async t => {
+  const dir = await temp(t);
+  const baseline = path.join(dir, 'base.json'), candidate = path.join(dir, 'candidate.json');
+  const ticks = [{ hp: 1 }, { hp: 2 }];
+  await fs.writeFile(candidate, JSON.stringify({ ticks }));
+  await fs.writeFile(baseline, JSON.stringify({ tickRate: 60, ticks }));
+  const r = await callTool('port_testgen', { baseline, strict: true });
+  assert.equal(r.replay.arguments.strict, true);
+  const result = await callTool('port_testgen', { ...r.replay.arguments, candidate });
+  assert.equal(result.passed, false);
+  assert.deepEqual(result.report.coverage.blockers, ['UNDECLARED_RATE']);
+  await assert.rejects(callTool('port_testgen', { baseline: candidate, strict: true }), /tickRate/);
+});

@@ -45,7 +45,7 @@ What is ./MyGame made with? Show me the evidence, then plan a port to Unity.
 
 ## Quick start
 
-With Node.js 22.23.4 or newer (24.22.1+ on Node 24):
+Use Node.js 22.x from 22.23.4, 24.x from 24.22.1, or 26.12.1 and later:
 
 ```bash
 npx reverseport setup
@@ -165,7 +165,7 @@ A port that compiles can still be wrong. These tools check it:
   `port_locale_audit` compares translation files ([guide](docs/guides/port/localization.md)) and `port_wasm_link`
   finds WebAssembly imports that do not fit
   ([guide](docs/guides/wasm/wasm-artifacts.md#check-a-bundle-before-loading)).
-- **Same movement?** `port_trace` compares both games tick by tick, `port_visual` compares screenshots.
+- **Same movement?** `port_trace` compares both games tick by tick, `port_visual` compares screenshots. See [strict CI checks and the training lab](docs/agent-porting.md#require-complete-recordings-in-ci).
 - **Anything missing?** `port_verify` finds leftovers, missing functions and empty bodies.
 
 For a long port, `port_autopilot` works in small steps and stops when a decision is needed. Several agents can share

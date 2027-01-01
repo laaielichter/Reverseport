@@ -195,3 +195,19 @@ test('mcp legacy clients are unchanged next to the modern path', async () => {
     assert.equal(list.result.ttlMs, undefined);
   } finally { s.close(); }
 });
+
+test('MCP exposes strict trace coverage and returns failed comparisons as evidence', async () => {
+  const s = session();
+  try {
+    const list = await s.call(1, 'tools/list');
+    const tool = list.result.tools.find(t => t.name === 'port_trace');
+    assert.equal(tool.inputSchema.properties.strict.type, 'boolean');
+    const file = name => path.join(ROOT, '..', 'examples', 'trace', name + '.json');
+    const r = await s.call(2, 'tools/call', { name: 'port_trace', arguments: {
+      action: 'compare', strict: true, a: file('original'), b: file('undersampled'),
+    } });
+    assert.equal(r.result.isError, false);
+    assert.equal(r.result.structuredContent.passed, false);
+    assert.ok(r.result.structuredContent.coverage.blockers.includes('RATE_MISMATCH'));
+  } finally { s.close(); }
+});
