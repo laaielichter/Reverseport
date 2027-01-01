@@ -82,12 +82,13 @@ export async function context({ planId, unit, focus, budget = 3000 }) {
 }
 
 // Generate a pinned, executable regression specification from a baseline and optional source.
-export async function testgen({ baseline, candidate, tolerance = 0.01, planId, unit, expectedHash }) {
+export async function testgen({ baseline, candidate, strict = false, tolerance = 0.01, planId, unit, expectedHash }) {
   const props = new Set();
   const original = await readTrace(baseline, props);
   const { file, ticks, digest } = original;
   if (expectedHash && expectedHash !== digest) reject('Baseline changed. Review it before regenerating the test.');
-  const self = compareSamples(original, original, props, { tolerance });
+  const self = compareSamples(original, original, props, { tolerance, strict });
+  if (strict && self.coverage.blockers.length) reject('Strict replay needs an explicit baseline tickRate and at least two ticks.');
   if (!self.passed) reject('Baseline has missing or incompatible values.');
   const keys = [...props];
   const rules = keys.map(property => {
@@ -96,7 +97,7 @@ export async function testgen({ baseline, candidate, tolerance = 0.01, planId, u
     return { property, tolerance: discrete ? 0 : tolerance, mode: discrete ? 'step' : 'linear' };
   });
   const result = { baseline: file, expectedHash: digest, rules, ticks: ticks.length, rate: self.sampleRate,
-    replay: { tool: 'port_testgen', arguments: { baseline: file, expectedHash: digest, tolerance, candidate: candidate ?? '<candidate.json>' } } };
+    replay: { tool: 'port_testgen', arguments: { ...(strict ? { strict } : {}), baseline: file, expectedHash: digest, tolerance, candidate: candidate ?? '<candidate.json>' } } };
   if (planId || unit) {
     const plan = await loadPlan(planId), u = findUnit(plan, unit);
     const source = await readText(safeJoin(plan.source, u.source));
@@ -107,8 +108,8 @@ export async function testgen({ baseline, candidate, tolerance = 0.01, planId, u
     }
   }
   if (candidate) {
-    const report = compareSamples(original, await readTrace(candidate, props), props, { rules, tolerance });
-    const fullDuration = Math.abs((report.a.ticks - 1) / report.a.tickRate - (report.b.ticks - 1) / report.b.tickRate) < 1e-9;
+    const report = compareSamples(original, await readTrace(candidate, props), props, { rules, tolerance, strict });
+    const { fullDuration } = report.coverage;
     result.passed = report.passed && fullDuration;
     result.fullDuration = fullDuration;
     result.report = report;

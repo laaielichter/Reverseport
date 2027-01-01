@@ -80,3 +80,58 @@ Results cover the overlapping time span at the slower rate. Faster transients an
 comparison. Use equal rates and durations when those matter. Use consecutive zero-based ticks (or omit t),
 finite numbers or vectors of 1–16 components, up to 128 properties and 100,000 rows per trace (64 MiB).
 Axis mapping applies to 3D vectors. Reduce the search or split long recordings above 20 million sample comparisons.
+
+### Require complete recordings in CI
+
+Use this check when both engines should record every tick. From a checkout run:
+
+```bash
+node bin/reverseport.mjs trace compare --strict \
+  --a examples/trace/original.json --b examples/trace/corrected.json
+```
+
+Replace `corrected.json` with `regression.json` to see the first mismatch
+(`hp`, tick 1), or `undersampled.json` for a 30 Hz run that misses the 60 Hz
+pulse. Both fail with exit 1 and a JSON report. Without `--strict`, comparison
+still reports only the shared interval and exits zero on a completed comparison.
+
+In MCP use `port_trace` with `{"action":"compare","strict":true,"a":"original.json","b":"candidate.json"}`.
+Check `strict === true` and `passed === true` before accepting the result, including
+when using a client connected to an older server. A negative comparison is a
+successful tool call. `coverage.blockers` lists reasons the recordings cannot
+certify every tick. Both must declare the same rate and contain the same number
+of rows, at least two. The existing tolerances still apply. `firstFailure` locates
+the earliest observed gap or error at the comparison rate. It can be null when
+only coverage failed. Use property rules to require fields absent from both runs.
+These checks cannot establish whether the two loggers omitted the same events.
+
+For a replay pinned to the original recording use `port_testgen` with
+`strict: true`, `baseline` and `candidate`. The replay retains strict mode.
+The same field works inside the trace object of `port_autopilot`. Check its
+returned verdict explicitly in automation.
+
+### Train a diagnostic policy on synthetic traces
+
+Run `node port/trace-lab.mjs` for a deterministic Q-learning exercise or
+`sh port/trace-sandbox.sh` for the same exercise inside Docker on Linux.
+The latter requires tar and a Docker daemon. The first run may download
+the pinned Node image. The container runs as a non-root user without a
+network, host mounts or Linux capabilities. Its root filesystem is read-only.
+It uses a 2 MiB temporary workspace, 256 MiB memory, one CPU and 32 processes.
+Run only the trusted bundled simulator. This is not a service for executing
+untrusted submissions.
+
+Import `createLab` and `actions` from `port/src/trace-lab.mjs` to exercise a
+policy. Call `reset(seed)` with a uint32 and `step(action)` until terminated or
+truncated. Observations contain coverage blockers, failing fields, the verdict
+and remaining steps. Four actions restore sampling, duration, scale or health
+timing in memory. Accepting a repaired recording earns +1. Premature acceptance
+or exhausting six steps earns -1. Other steps cost 0.05. Rewards use the
+simulator state independently of the comparison. No game files change.
+
+Training draws 2,048 episodes from seeds 0–511. Evaluation freezes the policy
+and runs seeds 16000–16159 before and after training. The initial policy always
+chooses the first action on ties. A simple alternative applies all four fixes
+and accepts in five steps. Evaluation varies recording parameters within the
+same 16 fault combinations. It does not measure transfer to unfamiliar faults,
+real games, language models or the separate web AgentEnv workflow.
