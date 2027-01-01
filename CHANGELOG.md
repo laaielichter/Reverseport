@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.46.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.45.0...reverseport-1.46.0) (2027-01-01)
+
+
+### Features
+
+* **trace:** check complete recordings and train a diagnostic policy ([#402](https://github.com/laaielichter/Reverseport/issues/402)) ([8f28aa7](https://github.com/laaielichter/Reverseport/commit/8f28aa703b70752313546a44bb8a881b74ab2519))
+
 ## [1.45.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.44.0...reverseport-1.45.0) (2026-12-30)
 
 
