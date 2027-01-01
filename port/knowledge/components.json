@@ -953,6 +953,30 @@
           "regex": "^(?:(?:lib)?Bullet(?:Dynamics|Collision)\\.(?:dll|so)(?:\\.[\\d.]+)?|libbulletc\\.(?:dll|so))$"
         }
       ]
+    },
+    {
+      "id": "dear-imgui",
+      "name": "Dear ImGui",
+      "kind": "library",
+      "license": "MIT",
+      "note": "Dear ImGui (immediate-mode UI): compiled into the binary as imgui.cpp/imgui_draw.cpp; rebuild the UI with the target engine's controls (e.g. Godot Control nodes).",
+      "strings": [
+        {
+          "literal": "Dear ImGui ",
+          "regex": "Dear ImGui (\\d+\\.\\d+(?:\\.\\d+)?)",
+          "version": "$1"
+        },
+        {
+          "literal": "Dear ImGui %s",
+          "regex": "Dear ImGui %s",
+          "version": null
+        },
+        {
+          "literal": "imgui.ini",
+          "regex": "(?<![A-Za-z0-9_])imgui\\.ini(?![A-Za-z0-9_.])",
+          "version": null
+        }
+      ]
     }
   ]
 }
