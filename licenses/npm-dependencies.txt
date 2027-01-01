@@ -4655,11 +4655,11 @@ write-file-atomic@7.0.0 | runtime | ISC
   Package: https://www.npmjs.com/package/write-file-atomic/v/7.0.0
   Archive: https://registry.npmjs.org/write-file-atomic/-/write-file-atomic-7.0.0.tgz
   Integrity: sha512-YnlPC6JqnZl6aO4uRc+dx5PHguiR9S6WeoLtpxNT9wIG+BDya7ZNE1q7KOjVgaA73hKhKLpVPgJ5QA9THQ5BRg==
-ws@8.23.2 | runtime | MIT
+ws@8.23.4 | runtime | MIT
   Lockfile path: node_modules/ws
-  Package: https://www.npmjs.com/package/ws/v/8.23.2
-  Archive: https://registry.npmjs.org/ws/-/ws-8.23.2.tgz
-  Integrity: sha512-k8Zc7HsqpROHbKpQHKLrwhmxCjtQjinQaM0+9KTmMvwl+kKvLKS3DZWvJYcBVcc1bRX0lo9T0zgVwmmclQ9V7g==
+  Package: https://www.npmjs.com/package/ws/v/8.23.4
+  Archive: https://registry.npmjs.org/ws/-/ws-8.23.4.tgz
+  Integrity: sha512-fCvBW950sCPQdxt9hnxMvBNfEuoVX+yoX47AfFV1lrNkH2UVa51ek9M44MbNYqJ8yL6akB3JNdzSYGjeDv3DMw==
 xmlbuilder@15.1.1 | runtime | MIT
   Lockfile path: node_modules/xmlbuilder
   Package: https://www.npmjs.com/package/xmlbuilder/v/15.1.1
