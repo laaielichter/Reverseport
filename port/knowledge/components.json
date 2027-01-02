@@ -427,6 +427,33 @@
       ]
     },
     {
+      "id": "zstd",
+      "name": "Zstandard",
+      "kind": "library",
+      "license": "BSD-3-Clause",
+      "note": "Zstandard compression: available in most target engines or via a small library.",
+      "strings": [{ "literal": "ZSTD_", "regex": "ZSTD_[a-z][A-Za-z]+" }],
+      "files": [{ "regex": "^(?:libzstd\\.dll|libzstd\\.so(?:\\.[\\d.]+)?|libzstd(?:\\.[\\d.]+)?\\.dylib)$" }]
+    },
+    {
+      "id": "lz4",
+      "name": "LZ4",
+      "kind": "library",
+      "license": "BSD-2-Clause",
+      "note": "LZ4 compression: available in most target engines or via a small library.",
+      "strings": [{ "literal": "LZ4_", "regex": "LZ4_[a-z][A-Za-z]+" }],
+      "files": [{ "regex": "^(?:liblz4\\.dll|liblz4\\.so(?:\\.[\\d.]+)?|liblz4(?:\\.[\\d.]+)?\\.dylib)$" }]
+    },
+    {
+      "id": "brotli",
+      "name": "Brotli",
+      "kind": "library",
+      "license": "MIT",
+      "note": "Brotli compression: available in most target engines or via a small library.",
+      "strings": [{ "literal": "BrotliDecoder", "regex": "BrotliDecoder[A-Z][A-Za-z]+" }],
+      "files": [{ "regex": "^(?:brotli(?:common|dec|enc)?\\.dll|libbrotli(?:common|dec|enc)\\.so(?:\\.[\\d.]+)?|libbrotli(?:common|dec|enc)(?:\\.[\\d.]+)?\\.dylib)$" }]
+    },
+    {
       "id": "zlib",
       "name": "zlib",
       "kind": "library",
