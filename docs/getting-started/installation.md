@@ -549,8 +549,9 @@ If ReversePort exits with `ERR_MODULE_NOT_FOUND` before `doctor` can produce a r
 inspect the missing path in the error. A path under npm's `_npx/<key>/node_modules`
 identifies a package-runner installation. In [#5259](https://github.com/morluto/rea/issues/5259),
 the missing file was `@modelcontextprotocol/client/dist/index.mjs`. That file is
-present in a clean Windows installation of ReversePort 6.7.0; its absence alone does not
-establish an incompatible dependency release or explain how the file went missing.
+present in a clean Windows installation of upstream REA 6.7.0; its absence alone
+does not establish an incompatible dependency release or explain how the file went
+missing. This upstream report is not a ReversePort package verification.
 
 `npm cache verify` checks npm's downloaded content cache; it does not restore
 missing files in an already extracted npx installation. Repeating the same npx
@@ -630,16 +631,21 @@ selects the npm release, and managed MCP registrations bind the installation
 that performed setup. Installing newer instructions does not update a
 running server or its registration.
 
-The deep-analysis engine in this release is based on
-[ReversePort](https://github.com/laaielichter/reverseport) 6.8.0. ReversePort's own registry check of its
-6.4.0 package (2026-10-11) accepted dry-run setup plans for 17 client IDs,
-including Qwen Code, Pi and Hermes; `droid`, `dsh`, `kimi`, `qoder`, `trae`,
-`workbuddy`, `zcode` and `freebuff` arrived in later ReversePort releases and are part of
-this engine. OpenCode's plan selected `OPENCODE_CONFIG_DIR` even when that
-directory did not yet exist. These checks used an isolated home on macOS with
-Node 24; they verify planning and argument admission, without writing client
-configuration or establishing live integration with every client (for example
-the DeepSeek API).
+ReversePort and its deep-analysis engine have separate version histories.
+ReversePort's own npm package uses the `1.x` release series; its deep-analysis
+engine is based on [REA: Reverse Engineer Anything](https://github.com/morluto/rea)
+main at [`72d5e72e6`](https://github.com/morluto/rea/tree/72d5e72e6d7b7997c4ecb11972fc405be8ec67d2),
+after REA 6.8.0. See the [README credits](https://github.com/laaielichter/Reverseport/blob/main/README.md#credits)
+for engine provenance.
+
+The [upstream REA registry check](https://github.com/morluto/rea/blob/72d5e72e6d7b7997c4ecb11972fc405be8ec67d2/docs/getting-started/installation.md#released-package-and-main)
+of the `rea-agents@6.4.0` package (2026-10-11) accepted dry-run setup plans
+for 17 client IDs, including Qwen Code, Pi and Hermes. OpenCode's plan selected
+`OPENCODE_CONFIG_DIR` even when that directory did not yet exist. These checks
+used an isolated home on macOS with Node 24; they verify upstream planning and
+argument admission, not installation of a ReversePort release or live integration
+with every client (for example the DeepSeek API). See [Supported agents](#supported-agents)
+for ReversePort's client availability.
 
 Main's catalog describes the current code. A source build or a subsequent
 release containing changes after this checkpoint is required for newer
@@ -721,7 +727,7 @@ hosted connector; see [its configuration](client-configuration.md#other-client-s
 require `reverseport@1.11.0` or later. Older releases reject them as unsupported
 clients.
 
-`lm_studio` requires a release after 6.8.0.
+`lm_studio` requires `reverseport@1.18.0` or later.
 
 See [client configuration and troubleshooting](client-configuration.md) for
 configuration paths, profiles, trust policies, and schema-limit workarounds.
@@ -2049,15 +2055,15 @@ To review a version-pinned installer before running it, select the release
 version, download its tagged script, and inspect the downloaded file:
 
 ```bash
-rea_version=6.7.0
-curl -fsSL "https://raw.githubusercontent.com/laaielichter/reverseport/rea-agents-${rea_version}/install.sh" -o rea-install.sh
-less rea-install.sh
+reverseport_version=1.47.0
+curl -fsSL "https://raw.githubusercontent.com/laaielichter/reverseport/reverseport-${reverseport_version}/install.sh" -o reverseport-install.sh
+less reverseport-install.sh
 ```
 
 After reviewing it, install the same package version:
 
 ```bash
-bash rea-install.sh --version "$rea_version"
+bash reverseport-install.sh --version "$reverseport_version"
 ```
 
 The tag pins the selected script revision; `--version` selects the npm package

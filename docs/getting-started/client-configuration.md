@@ -798,10 +798,9 @@ FreeBuff or ZCode product applicability is established or unresolved, the same
 malformed shared file stops uninstall before removals. See
 [Diagnose, update, and remove](installation.md#diagnose-update-and-remove).
 
-FreeBuff setup support requires `reverseport@6.8.0` or later (including the
-current npm `latest` release). Older versions reject
-`reverseport setup --client freebuff` as an unsupported client. See the
-[installation guide](installation.md#supported-agents) for client availability.
+See the [installation guide](installation.md#supported-agents) for the minimum
+ReversePort release supporting FreeBuff. Older versions reject
+`reverseport setup --client freebuff` as an unsupported client.
 
 ## DeepSeek Harness
 
