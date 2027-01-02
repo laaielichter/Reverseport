@@ -224,6 +224,34 @@
       ]
     },
     {
+      "id": "luasocket",
+      "name": "LuaSocket",
+      "kind": "library",
+      "license": "MIT",
+      "note": "LuaSocket 3.x networking library for Lua; socket.core exports _VERSION from src/luasocket.h (LUASOCKET_VERSION). Godot has no built-in LuaSocket: port networking to Godot's HTTPClient / StreamPeerTCP or embed via GDExtension.",
+      "strings": [
+        {
+          "literal": "LuaSocket 3.",
+          "regex": "LuaSocket (3\\.\\d+(?:\\.\\d+)?(?:-rc\\d+)?)",
+          "version": "$1"
+        }
+      ]
+    },
+    {
+      "id": "lpeg",
+      "name": "LPeg",
+      "kind": "library",
+      "license": "MIT",
+      "note": "LPeg parsing expression grammar library for Lua; lptree.c exports _VERSION as 'LPeg <VERSION>'. Godot has no built-in LPeg: port grammars to GDScript or embed via GDExtension.",
+      "strings": [
+        {
+          "literal": "LPeg 1.",
+          "regex": "LPeg (1\\.\\d+\\.\\d+)",
+          "version": "$1"
+        }
+      ]
+    },
+    {
       "id": "qt",
       "name": "Qt",
       "kind": "library",

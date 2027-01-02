@@ -278,3 +278,24 @@ test('single-header libraries: miniaudio, stb_image and dr_libs are recognised f
   assert.deepEqual(find(r, 'dr_libs').evidence.map(e => [e.file, e.offset, e.method]).sort((a, b) => a[0].localeCompare(b[0]) || a[1] - b[1]), [['audio.exe', 0x200, 'string'], ['audio.exe', 0x31d, 'string'], ['symbols.bin', 0x300, 'string']]);
   assert.ok(r.components.every(c => c.evidence.every(e => e.file !== 'lookalike.bin')), 'words that only look like the names are not evidence');
 });
+
+test('LuaSocket 3.x and LPeg are recognised from their own version strings', async () => {
+  const root = await tree({
+    'game.exe': binary([
+      [0x100, 'LuaSocket 3.1.0'],
+      [0x200, 'LPeg 1.1.0'],
+      [0x300, '$LuaVersion: Lua 5.4.6  Copyright (C) 1994-2023 Lua.org, PUC-Rio $'],
+    ]),
+    'older.dll': binary([[0x100, 'LuaSocket 3.0-rc1'], [0x200, 'LPeg 1.0.2']]),
+    'lookalike.bin': binary([[0x100, 'LuaSocket 2.0.2'], [0x200, 'LPeg prose without a version'], [0x300, 'LuaSocket 3.x.y-not-a-version']]),
+  });
+  const r = await sbomTool({ path: root });
+  assert.deepEqual(r.components.map(c => [c.name, c.version, c.kind, c.license]), [
+    ['Lua', '5.4.6', 'runtime', 'MIT'],
+    ['LPeg', '1.0.2', 'library', 'MIT'], ['LPeg', '1.1.0', 'library', 'MIT'],
+    ['LuaSocket', '3.0-rc1', 'library', 'MIT'], ['LuaSocket', '3.1.0', 'library', 'MIT'],
+  ]);
+  assert.deepEqual(r.components.find(c => c.name === 'LuaSocket' && c.version === '3.1.0').evidence.map(e => [e.file, e.offset, e.method]), [['game.exe', 0x100, 'version-string']]);
+  assert.ok(r.components.every(c => c.confidence === 'high'));
+  assert.ok(r.components.every(c => c.evidence.every(e => e.file !== 'lookalike.bin')));
+});
