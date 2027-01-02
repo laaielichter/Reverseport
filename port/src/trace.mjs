@@ -271,7 +271,7 @@ export async function readTrace(file, props = new Set()) {
       if (props.size > 128) bad();
     }
   }
-  return { file: abs, engine, ticks, tickRate, digest: createHash('sha256').update(raw).digest('hex') };
+  return { file: abs, engine, ticks, tickRate, rateDeclared: Object.hasOwn(data, 'tickRate'), digest: createHash('sha256').update(raw).digest('hex') };
 }
 
 function sample(trace, key, step, rate, hold) {
@@ -314,7 +314,8 @@ export async function compareTraces({ a, b, ...options } = {}) {
   return compareSamples(await readTrace(a, keys), await readTrace(b, keys), keys, options);
 }
 
-export function compareSamples(A, B, keys, { tolerance = 0.01, resample = true, axisMap, rules = [], maxLag = 0 } = {}) {
+export function compareSamples(A, B, keys, { tolerance = 0.01, resample = true, axisMap, rules = [], maxLag = 0, strict = false } = {}) {
+  if (typeof strict !== 'boolean') invalid('strict must be a boolean.');
   if (!validTolerance(tolerance) || !Number.isInteger(maxLag) || maxLag < 0 || maxLag > 60) invalid('Use nonnegative tolerance and integer maxLag from 0 to 60.');
   if (axisMap !== undefined && (!Array.isArray(axisMap) || axisMap.length !== 3 ||
       !axisMap.every(i => ['string', 'number'].includes(typeof i) && /^-?[012]$/.test(String(i))) || new Set(axisMap.map(Math.abs)).size !== 3)) invalid('axisMap needs three distinct signed axes.');
@@ -334,6 +335,14 @@ export function compareSamples(A, B, keys, { tolerance = 0.01, resample = true, 
   const seconds = Math.min((A.ticks.length - 1) / rateA, (B.ticks.length - 1) / rateB);
   const steps = Math.floor(seconds * rate + 1e-9);
   if ((steps + 1) * props.size * (1 + 2 * maxLag) > 20000000) invalid('Reduce maxLag, property count or trace duration.');
+  // The overlap is useful for diagnosis even when the recordings cannot certify every tick.
+  const fullDuration = Math.abs((A.ticks.length - 1) / rateA - (B.ticks.length - 1) / rateB) < 1e-9;
+  const blockers = [];
+  if (!A.rateDeclared || !B.rateDeclared) blockers.push('UNDECLARED_RATE');
+  if (rateA !== rateB) blockers.push('RATE_MISMATCH');
+  if (A.ticks.length !== B.ticks.length) blockers.push('LENGTH_MISMATCH');
+  if (Math.min(A.ticks.length, B.ticks.length) < 2) blockers.push('NO_INTERVAL');
+  let firstFailure = null;
   const result = Object.create(null);
   for (const p of props) {
     const rule = settings.get(p) ?? { tolerance, mode: 'linear' };
@@ -346,6 +355,10 @@ export function compareSamples(A, B, keys, { tolerance = 0.01, resample = true, 
       let vb = sample(B, p, s, rate, hold);
       if (axisMap && vector(vb) && vb.length === 3) vb = axisMap.map(i => String(i).startsWith('-') ? -vb[Math.abs(i)] : vb[i]);
       const err = (Number.isFinite(va) && Number.isFinite(vb)) || (vector(va) && vector(vb)) ? distance(va, vb) : NaN;
+      if ((!Number.isFinite(err) || err > rule.tolerance) && (!firstFailure || s < firstFailure.tick)) {
+        firstFailure = { property: p, tick: s, seconds: s / rate,
+          reason: Number.isFinite(err) ? 'OUT_OF_TOLERANCE' : 'MISSING_OR_INCOMPATIBLE' };
+      }
       if (!Number.isFinite(err)) { active = null; continue; }
       if (maxLag) { xs.push(va); ys.push(vb); }
       n++;
@@ -371,7 +384,8 @@ export function compareSamples(A, B, keys, { tolerance = 0.01, resample = true, 
   }
   const failing = Object.entries(result).filter(([, r]) => !r.matches).map(([p]) => p);
   const hints = [];
-  if (Math.abs((A.ticks.length - 1) / rateA - (B.ticks.length - 1) / rateB) > 1e-9)
+  if (strict && blockers.length) hints.push('Record both runs with the same explicit tickRate and row count, including at least two ticks.');
+  if (!fullDuration)
     hints.push('Different durations: only the common time range was compared.');
   if (rateA !== rateB) hints.push(`tick rates differ (${rateA} vs ${rateB} Hz): traces were resampled by time; per-tick amounts without delta scale by ${Math.round((rateB / rateA) * 1000) / 1000}`);
   for (const p of failing) {
@@ -381,11 +395,14 @@ export function compareSamples(A, B, keys, { tolerance = 0.01, resample = true, 
     else if (r.firstDivergence && r.firstDivergence.seconds === 0) hints.push(`${p}: differs from the first tick → initial state, units or axes differ (axisMap, unit factor, spawn position)`);
     else hints.push(`${p}: diverges at ${r.firstDivergence?.seconds}s → an event (input, collision, random draw) happened differently there`);
   }
-  return { a: { file: A.file, engine: A.engine, tickRate: rateA, ticks: A.ticks.length }, b: { file: B.file, engine: B.engine, tickRate: rateB, ticks: B.ticks.length }, sampleRate: rate, comparedSeconds: steps / rate, tolerance, properties: result, passed: failing.length === 0, failing, hints };
+  return { a: { file: A.file, engine: A.engine, tickRate: rateA, ticks: A.ticks.length }, b: { file: B.file, engine: B.engine, tickRate: rateB, ticks: B.ticks.length }, sampleRate: rate, comparedSeconds: steps / rate, tolerance, properties: result,
+    coverage: { fullDuration, sampleCount: steps + 1, blockers }, firstFailure,
+    passed: !failing.length && (!strict || !blockers.length), strict, failing, hints };
 }
 
-export async function portTraceTool({ action = 'harness', engine, node, properties, ticks, out, a, b, tolerance, axisMap, rules, maxLag } = {}) {
-  if (action === 'compare') { if (!a || !b) throw new RPError('INVALID_ARGUMENT', 'compare needs a and b: two trace JSON files.'); return compareTraces({ a, b, tolerance, axisMap, rules, maxLag }); }
+export async function portTraceTool({ action = 'harness', engine, node, properties, ticks, out, a, b, tolerance, axisMap, rules, maxLag, strict } = {}) {
+  if (action === 'compare') { if (!a || !b) throw new RPError('INVALID_ARGUMENT', 'compare needs a and b: two trace JSON files.'); return compareTraces({ a, b, tolerance, axisMap, rules, maxLag, strict }); }
+  if (strict !== undefined) invalid('strict applies to trace compare only.');
   if (action !== 'harness') throw new RPError('INVALID_ARGUMENT', 'action must be harness or compare.');
   if (!engine) throw new RPError('INVALID_ARGUMENT', 'harness needs engine: godot, unity, threejs or unreal.');
   const h = traceHarness({ engine, node, properties, ticks });
