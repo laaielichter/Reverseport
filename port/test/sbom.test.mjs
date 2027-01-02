@@ -21,7 +21,19 @@ async function tree(files) {
 }
 const find = (r, name) => r.components.find(c => c.name === name);
 
-test('compression libraries are recognized by file name', async () => { const root = await tree({ 'libzstd.so.1': binary([]), 'liblz4.dylib': binary([]), 'brotlidec.dll': binary([]) }); const r = await sbomTool({ path: root }); assert.equal(find(r, 'Zstandard')?.evidence[0].method, 'file-name'); assert.equal(find(r, 'LZ4')?.evidence[0].method, 'file-name'); assert.equal(find(r, 'Brotli')?.evidence[0].method, 'file-name'); }); test('version strings in one binary: version, licence by version, evidence with offsets', async () => {
+test('compression libraries are recognized by file name', async () => {
+  const root = await tree({
+    'libzstd.so.1': binary([]),
+    'liblz4.dylib': binary([]),
+    'brotlidec.dll': binary([]),
+  });
+  const r = await sbomTool({ path: root });
+  assert.equal(find(r, 'Zstandard')?.evidence[0].method, 'file-name');
+  assert.equal(find(r, 'LZ4')?.evidence[0].method, 'file-name');
+  assert.equal(find(r, 'Brotli')?.evidence[0].method, 'file-name');
+});
+
+test('version strings in one binary: version, licence by version, evidence with offsets', async () => {
   const root = await tree({ 'game.exe': binary([
     [0x100, ' deflate 1.2.13 Copyright 1995-2022 Jean-loup Gailly and Mark Adler '],
     [0x200, ' inflate 1.2.13 Copyright 1995-2022 Mark Adler '],
