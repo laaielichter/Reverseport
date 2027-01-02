@@ -168,3 +168,51 @@ test('Godot → three.js map: models, collision suffixes and the lit look', asyn
   const left = leftovers('const body = gltf.scene.getObjectByName("Body-convcol");\nconst color = "#fff"; el.style.setProperty("--col", "1");\n', 'godot', 'threejs');
   assert.deepEqual(left.filter(l => l.id === 'collision-suffix').map(l => l.count), [1]);
 });
+
+test('Godot → three.js map: navigation, particles, instancing and saving', async () => {
+  const { leftovers, apiHits, portMapTool } = await import('../src/knowledge.mjs');
+  const map = portMapTool({ from: 'godot', to: 'threejs' });
+  const expected = [
+    ['navigation-agent', 'navigation'],
+    ['navigation-region', 'navigation'],
+    ['gpu-particles', 'particles'],
+    ['cpu-particles', 'particles'],
+    ['multimesh', 'rendering'],
+    ['file-access', 'saving'],
+    ['config-file', 'saving'],
+    ['resource-saver', 'saving'],
+    ['dir-access', 'saving'],
+    ['json-parse', 'saving'],
+  ];
+  for (const [id, topic] of expected) {
+    const entry = map.entries.find(e => e.id === id);
+    assert.ok(entry, `missing entry ${id}`);
+    assert.equal(entry.topic, topic);
+    assert.ok(entry.from && entry.to && entry.notes, `${id} needs from, to and notes`);
+  }
+
+  const gd = [
+    'var agent: NavigationAgent3D',
+    'var region: NavigationRegion3D',
+    'var fx: GPUParticles3D',
+    'var burst: CPUParticles3D',
+    'var crowd: MultiMeshInstance3D',
+    'var f := FileAccess.open("user://save.json", FileAccess.READ)',
+    'var cfg := ConfigFile.new()',
+    'ResourceSaver.save(res, "user://slot1.tres")',
+    'var d := DirAccess.open("user://saves")',
+    'var data = JSON.parse_string(f.get_as_text())',
+  ].join('\n');
+  const hits = apiHits(gd, 'godot', 'threejs');
+  const lineOf = id => hits.find(h => h.id === id)?.lines?.[0];
+  expected.forEach(([id], idx) => {
+    assert.equal(lineOf(id), idx + 1, `${id} should hit line ${idx + 1}`);
+  });
+
+  const cleanTs = 'const mesh = new THREE.InstancedMesh(geo, mat, 100);\nconst pts = new THREE.Points(pGeo, pMat);\nconst saved = JSON.parse(localStorage.getItem("save") ?? "{}");\n';
+  assert.deepEqual(leftovers(cleanTs, 'godot', 'threejs'), []);
+
+  const dirtyTs = 'const a = new NavigationAgent3D();\nconst p = new GPUParticles3D();\nFileAccess.open("user://save.json");\nJSON.parse_string(raw);\n';
+  const leftIds = leftovers(dirtyTs, 'godot', 'threejs').map(l => l.id).sort();
+  assert.deepEqual(leftIds, ['file-access', 'gpu-particles', 'json-parse', 'navigation-agent']);
+});
