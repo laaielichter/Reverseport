@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.48.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.47.0...reverseport-1.48.0) (2027-01-02)
+
+
+### Documentation
+
+* **install:** distinguish ReversePort releases from upstream REA ([#407](https://github.com/laaielichter/Reverseport/issues/407)) ([cd77084](https://github.com/laaielichter/Reverseport/commit/cd77084112b050035ee328c071eb53e16793757b))
+
 ## [1.47.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.46.0...reverseport-1.47.0) (2027-01-02)
 
 
