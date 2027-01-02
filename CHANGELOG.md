@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.47.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.46.0...reverseport-1.47.0) (2027-01-02)
+
+
+### Bug Fixes
+
+* **deps:** unblock the glob update and align minimatch ([#405](https://github.com/laaielichter/Reverseport/issues/405)) ([892121e](https://github.com/laaielichter/Reverseport/commit/892121ebe443745033122c2e6c0947cd8a801e86))
+
 ## [1.46.0](https://github.com/laaielichter/Reverseport/compare/reverseport-1.45.0...reverseport-1.46.0) (2027-01-01)
 
 
